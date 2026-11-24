@@ -50,7 +50,7 @@ export function BkashSimulatorModal({
       <div onClick={onClose} className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm" />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-150">
+      <div className="relative w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 duration-150 transition-colors">
         {/* bKash Pink Header */}
         <div className="bg-[#E2136E] text-white p-5 text-center relative">
           <button
@@ -75,7 +75,7 @@ export function BkashSimulatorModal({
         <form onSubmit={handleNextStep} className="p-6 space-y-4">
           {step === 1 && (
             <div className="space-y-3">
-              <label className="text-xs font-semibold text-slate-700 block">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
                 Your bKash Account Number
               </label>
               <input
@@ -84,9 +84,9 @@ export function BkashSimulatorModal({
                 value={walletNumber}
                 onChange={(e) => setWalletNumber(e.target.value)}
                 placeholder="e.g. 017XXXXXXXX"
-                className="w-full text-center text-base font-mono font-bold tracking-wider py-2.5 px-3 border border-slate-300 rounded-xl focus:border-[#E2136E] outline-none"
+                className="w-full text-center text-base font-mono font-bold tracking-wider py-2.5 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl focus:border-[#E2136E] outline-none"
               />
-              <p className="text-[11px] text-slate-500 leading-tight">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
                 By clicking Confirm, you agree to the Terms & Conditions of bKash payment gateway.
               </p>
             </div>
@@ -95,10 +95,10 @@ export function BkashSimulatorModal({
           {step === 2 && (
             <div className="space-y-3">
               <div className="text-center">
-                <span className="text-xs font-semibold text-slate-600 block">
-                  Verification Code sent to <strong className="text-slate-900">{walletNumber}</strong>
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 block">
+                  Verification Code sent to <strong className="text-slate-900 dark:text-white">{walletNumber}</strong>
                 </span>
-                <span className="text-[10px] text-emerald-600 font-medium">
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
                   (Sandbox Mock OTP: 123456)
                 </span>
               </div>
@@ -109,7 +109,7 @@ export function BkashSimulatorModal({
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
                 placeholder="6-digit OTP"
-                className="w-full text-center text-lg font-mono font-black tracking-widest py-2.5 px-3 border border-slate-300 rounded-xl focus:border-[#E2136E] outline-none"
+                className="w-full text-center text-lg font-mono font-black tracking-widest py-2.5 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl focus:border-[#E2136E] outline-none"
               />
             </div>
           )}
@@ -117,10 +117,10 @@ export function BkashSimulatorModal({
           {step === 3 && (
             <div className="space-y-3">
               <div className="text-center">
-                <span className="text-xs font-semibold text-slate-700 block">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
                   Enter Your bKash PIN
                 </span>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-slate-400 dark:text-slate-500">
                   (Sandbox Mock PIN: 1234)
                 </span>
               </div>
@@ -131,7 +131,7 @@ export function BkashSimulatorModal({
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 placeholder="••••"
-                className="w-full text-center text-xl font-mono tracking-widest py-2.5 px-3 border border-slate-300 rounded-xl focus:border-[#E2136E] outline-none"
+                className="w-full text-center text-xl font-mono tracking-widest py-2.5 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl focus:border-[#E2136E] outline-none"
               />
             </div>
           )}

@@ -20,7 +20,7 @@ export function Footer() {
   };
 
   return (
-    <footer className="bg-slate-900 text-slate-400 text-sm mt-auto border-t border-slate-800">
+    <footer className="bg-slate-900 dark:bg-slate-950 text-slate-400 text-sm mt-auto border-t border-slate-800">
       {/* Upper Newsletter Section */}
       <div className="border-b border-slate-800 py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">

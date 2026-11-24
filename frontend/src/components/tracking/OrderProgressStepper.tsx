@@ -46,28 +46,28 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
   const isCancelled = order.orderStatus === "Cancelled";
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-subtle space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-subtle space-y-6 transition-colors">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
         <div>
-          <span className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider">
+          <span className="text-xs font-mono font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
             Order Reference
           </span>
-          <h3 className="text-xl font-black text-slate-900 font-mono">
+          <h3 className="text-xl font-black text-slate-900 dark:text-white font-mono">
             {order.orderNumber}
           </h3>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-500 font-medium">Status:</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Status:</span>
           <span
             className={`text-xs font-extrabold px-3 py-1 rounded-full ${
               order.orderStatus === "Delivered"
-                ? "bg-emerald-100 text-emerald-800"
+                ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
                 : order.orderStatus === "Shipped" || order.orderStatus === "Out for Delivery"
-                ? "bg-blue-100 text-blue-800"
+                ? "bg-blue-100 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
                 : order.orderStatus === "Cancelled"
-                ? "bg-red-100 text-red-800"
-                : "bg-amber-100 text-amber-800"
+                ? "bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-800"
+                : "bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
             }`}
           >
             {order.orderStatus}
@@ -76,7 +76,7 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
       </div>
 
       {isCancelled ? (
-        <div className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl text-xs font-semibold">
+        <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/80 text-red-800 dark:text-red-300 p-4 rounded-xl text-xs font-semibold">
           This order has been cancelled. If any online payment was completed, a refund will be processed within 3-5 business days.
         </div>
       ) : (
@@ -84,7 +84,7 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
         <div className="py-2">
           <div className="relative flex flex-col md:flex-row justify-between gap-4 md:gap-0">
             {/* Connecting Bar (Desktop) */}
-            <div className="hidden md:block absolute top-4 left-6 right-6 h-0.5 bg-slate-200 z-0" />
+            <div className="hidden md:block absolute top-4 left-6 right-6 h-0.5 bg-slate-200 dark:bg-slate-800 z-0" />
             <div
               className="hidden md:block absolute top-4 left-6 h-0.5 bg-emerald-500 z-0 transition-all duration-500"
               style={{ width: `${(currentStageIndex / (STAGES.length - 1)) * 90}%` }}
@@ -104,7 +104,7 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
                         ? "bg-emerald-600 text-white shadow-sm"
                         : isCurrent
                         ? "bg-emerald-600 text-white ring-4 ring-emerald-500/20 shadow-md animate-pulse"
-                        : "bg-slate-100 text-slate-400 border border-slate-300"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-700"
                     }`}
                   >
                     {isCompleted ? <Check className="w-4 h-4" /> : idx + 1}
@@ -115,15 +115,15 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
                     <p
                       className={`text-xs font-bold ${
                         isCurrent
-                          ? "text-emerald-700"
+                          ? "text-emerald-700 dark:text-emerald-400"
                           : isCompleted
-                          ? "text-slate-900"
-                          : "text-slate-400"
+                          ? "text-slate-900 dark:text-white"
+                          : "text-slate-400 dark:text-slate-500"
                       }`}
                     >
                       {language === "bn" ? stage.labelBn : stage.labelEn}
                     </p>
-                    <p className="text-[11px] text-slate-400 hidden md:block mt-0.5">
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 hidden md:block mt-0.5">
                       {language === "bn" ? stage.descBn : stage.descEn}
                     </p>
                   </div>
@@ -136,17 +136,17 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
 
       {/* Courier Consignment Card (if assigned) */}
       {order.courierName && (
-        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+        <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-blue-100 text-blue-700 rounded-lg">
+            <div className="p-2 bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 rounded-lg">
               <Truck className="w-5 h-5" />
             </div>
             <div>
-              <p className="font-bold text-slate-900">
+              <p className="font-bold text-slate-900 dark:text-white">
                 Dispatched via {order.courierName}
               </p>
-              <p className="text-slate-500 font-mono">
-                Consignment ID: <strong className="text-slate-800">{order.courierConsignmentId || "Assigned"}</strong>
+              <p className="text-slate-500 dark:text-slate-400 font-mono">
+                Consignment ID: <strong className="text-slate-800 dark:text-slate-200">{order.courierConsignmentId || "Assigned"}</strong>
               </p>
             </div>
           </div>
@@ -156,7 +156,7 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
               href={order.courierTrackingUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:border-emerald-600 text-slate-700 hover:text-emerald-700 px-3 py-1.5 rounded-lg font-bold text-xs shadow-subtle transition"
+              className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-emerald-600 dark:hover:border-emerald-400 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 px-3 py-1.5 rounded-lg font-bold text-xs shadow-subtle transition"
             >
               <span>{language === "bn" ? "কুরিয়ার ট্র্যাকিং দেখুন" : "Open Courier Tracking"}</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -167,8 +167,8 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
 
       {/* Timeline Milestones Log */}
       {order.timeline && order.timeline.length > 0 && (
-        <div className="space-y-2 pt-2 border-t border-slate-100">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
             Activity History
           </h4>
           <div className="space-y-2">
@@ -177,10 +177,10 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
                 <span className="w-2 h-2 rounded-full bg-emerald-500 mt-1 shrink-0" />
                 <div className="flex-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-800">{entry.status}</span>
-                    <span className="text-slate-400 text-[11px] font-mono">{formatDate(entry.timestamp, language)}</span>
+                    <span className="font-bold text-slate-800 dark:text-white">{entry.status}</span>
+                    <span className="text-slate-400 dark:text-slate-500 text-[11px] font-mono">{formatDate(entry.timestamp, language)}</span>
                   </div>
-                  {entry.note && <p className="text-slate-500 text-[11px] mt-0.5">{entry.note}</p>}
+                  {entry.note && <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">{entry.note}</p>}
                 </div>
               </div>
             ))}

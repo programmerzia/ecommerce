@@ -106,19 +106,19 @@ export default function CheckoutPage() {
 
   if (items.length === 0) {
     return (
-      <div className="min-h-screen flex flex-col bg-slate-50">
+      <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
         <Navbar />
-        <main className="max-w-md mx-auto my-16 p-8 bg-white rounded-2xl border border-slate-200 shadow-subtle text-center space-y-4">
-          <ShoppingBag className="w-12 h-12 text-slate-400 mx-auto" />
-          <h2 className="text-lg font-bold text-slate-900">
+        <main className="max-w-md mx-auto my-16 p-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle text-center space-y-4">
+          <ShoppingBag className="w-12 h-12 text-slate-400 dark:text-slate-500 mx-auto" />
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             {language === "bn" ? "কার্ট খালি থাকায় চেকআউট করা সম্ভব নয়" : "No Items to Checkout"}
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {language === "bn" ? "অনুগ্রহ করে কার্টে পণ্য যোগ করুন।" : "Please add products to your cart before proceeding to checkout."}
           </p>
           <Link
             href="/products"
-            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5 py-2.5 rounded-full transition"
+            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-full transition"
           >
             <span>{language === "bn" ? "শপিং করুন" : "Browse Products"}</span>
             <ArrowRight className="w-4 h-4" />
@@ -130,30 +130,30 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 w-full py-8 flex-1">
         {/* Breadcrumb */}
-        <nav className="flex items-center space-x-2 text-xs text-slate-500 mb-6">
-          <Link href="/" className="hover:text-emerald-600 transition">Home</Link>
+        <nav className="flex items-center space-x-2 text-xs text-slate-500 dark:text-slate-400 mb-6">
+          <Link href="/" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Home</Link>
           <ChevronRight className="w-3.5 h-3.5" />
-          <Link href="/cart" className="hover:text-emerald-600 transition">Cart</Link>
+          <Link href="/cart" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Cart</Link>
           <ChevronRight className="w-3.5 h-3.5" />
-          <span className="text-slate-900 font-semibold">{t("checkout")}</span>
+          <span className="text-slate-900 dark:text-white font-semibold">{t("checkout")}</span>
         </nav>
 
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-8">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 mb-8">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
               {language === "bn" ? "নিরাপদ চেকআউট" : "Express Checkout"}
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {language === "bn" ? "ঠিকানা প্রদান করুন এবং পেমেন্ট মাধ্যম বেছে নিন" : "Complete your contact details and select payment method"}
             </p>
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-white border border-slate-200 px-3 py-1.5 rounded-full shadow-subtle">
-            <Lock className="w-3.5 h-3.5 text-emerald-600" />
+          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-full shadow-subtle">
+            <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>256-Bit SSL Encrypted</span>
           </div>
         </div>
@@ -163,17 +163,17 @@ export default function CheckoutPage() {
             {/* Left Steps: Contact, Address, Payment */}
             <div className="lg:col-span-7 space-y-6">
               {/* Step 1: Contact Details */}
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-subtle space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center font-bold">1</span>
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle space-y-4 transition-colors">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                  <h3 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-slate-900 dark:bg-emerald-600 text-white text-xs flex items-center justify-center font-bold">1</span>
                     <span>{language === "bn" ? "গ্রাহকের তথ্য ও মোবাইল নম্বর" : "Customer Contact Details"}</span>
                   </h3>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
                       {language === "bn" ? "পূর্ণ নাম" : "Full Name"} <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -182,16 +182,16 @@ export default function CheckoutPage() {
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="e.g. Tanvir Hossain"
-                      className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-emerald-600 outline-none font-medium"
+                      className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-medium text-slate-900 dark:text-white"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
                       {language === "bn" ? "মোবাইল নম্বর (এসএমএস ও ডেলিভারি আপডেট)" : "Mobile Phone Number"} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-slate-500">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-slate-500 dark:text-slate-400">
                         +88
                       </span>
                       <input
@@ -200,14 +200,14 @@ export default function CheckoutPage() {
                         value={customerPhone}
                         onChange={(e) => setCustomerPhone(e.target.value)}
                         placeholder="01XXXXXXXXX"
-                        className="w-full text-xs pl-11 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-emerald-600 outline-none font-mono font-semibold"
+                        className="w-full text-xs pl-11 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-mono font-semibold text-slate-900 dark:text-white"
                       />
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
                     {language === "bn" ? "ইমেইল ঠিকানা (ইনভয়েস পাওয়ার জন্য, ঐচ্ছিক)" : "Email Address (For Invoice Copy, Optional)"}
                   </label>
                   <input
@@ -215,13 +215,13 @@ export default function CheckoutPage() {
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-emerald-600 outline-none"
+                    className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
 
               {/* Step 2: 3-Tier Address Cascader */}
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-subtle">
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle transition-colors">
                 <AddressCascader
                   address={address}
                   onChange={setAddress}
@@ -230,7 +230,7 @@ export default function CheckoutPage() {
               </div>
 
               {/* Step 3: Payment Method Selector */}
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-subtle">
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle transition-colors">
                 <PaymentSelector
                   selectedMethod={paymentMethod}
                   onChange={setPaymentMethod}
@@ -240,32 +240,32 @@ export default function CheckoutPage() {
 
             {/* Right Summary Sidebar */}
             <div className="lg:col-span-5 space-y-6">
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-subtle p-6 space-y-5 sticky top-28">
-                <h3 className="font-extrabold text-slate-900 text-base pb-3 border-b border-slate-200 flex justify-between items-center">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle p-6 space-y-5 sticky top-28 transition-colors">
+                <h3 className="font-extrabold text-slate-900 dark:text-white text-base pb-3 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
                   <span>{language === "bn" ? "অর্ডারের বিবরণ" : "Order Summary"}</span>
-                  <span className="text-xs font-mono text-slate-400 font-normal">
+                  <span className="text-xs font-mono text-slate-400 dark:text-slate-500 font-normal">
                     {items.length} items
                   </span>
                 </h3>
 
                 {/* Items Mini List */}
-                <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 pr-1">
+                <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pr-1">
                   {items.map((item) => (
                     <div key={item.variantId} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <img
                           src={item.image}
                           alt={item.nameEn}
-                          className="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0"
+                          className="w-10 h-10 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-50 dark:bg-slate-800"
                         />
                         <div className="truncate">
-                          <p className="font-semibold text-slate-900 truncate">
+                          <p className="font-semibold text-slate-900 dark:text-white truncate">
                             {language === "bn" ? item.nameBn : item.nameEn}
                           </p>
-                          <p className="text-[11px] text-slate-500">{item.variantName} × {item.quantity}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.variantName} × {item.quantity}</p>
                         </div>
                       </div>
-                      <span className="font-bold text-slate-900 font-mono shrink-0">
+                      <span className="font-bold text-slate-900 dark:text-white font-mono shrink-0">
                         {formatPrice(item.price * item.quantity, language)}
                       </span>
                     </div>
@@ -273,26 +273,26 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Pricing Summary */}
-                <div className="space-y-2 text-xs text-slate-600 border-t border-slate-200 pt-4">
+                <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-4">
                   <div className="flex justify-between">
                     <span>{t("subtotal")}</span>
-                    <span className="font-bold text-slate-900 font-mono">{formatPrice(subtotal, language)}</span>
+                    <span className="font-bold text-slate-900 dark:text-white font-mono">{formatPrice(subtotal, language)}</span>
                   </div>
                   {discount > 0 && (
-                    <div className="flex justify-between text-emerald-600 font-medium">
+                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                       <span>{t("discount")} {coupon && `(${coupon.code})`}</span>
                       <span className="font-bold font-mono">-{formatPrice(discount, language)}</span>
                     </div>
                   )}
                   <div className="flex justify-between">
                     <span>{t("deliveryCharge")}</span>
-                    <span className="font-bold text-slate-900 font-mono">
+                    <span className="font-bold text-slate-900 dark:text-white font-mono">
                       {deliveryFee === 0 ? "FREE" : formatPrice(deliveryFee, language)}
                     </span>
                   </div>
-                  <div className="flex justify-between text-base font-black text-slate-950 border-t border-slate-200 pt-3">
+                  <div className="flex justify-between text-base font-black text-slate-950 dark:text-white border-t border-slate-200 dark:border-slate-800 pt-3">
                     <span>{t("total")}</span>
-                    <span className="font-mono text-emerald-600 text-xl">
+                    <span className="font-mono text-emerald-600 dark:text-emerald-400 text-xl">
                       {formatPrice(grandTotal, language)}
                     </span>
                   </div>
@@ -312,7 +312,7 @@ export default function CheckoutPage() {
                   </span>
                 </button>
 
-                <p className="text-[11px] text-center text-slate-500">
+                <p className="text-[11px] text-center text-slate-500 dark:text-slate-400">
                   By clicking Confirm Order, you agree to the Terms of Service & Privacy Policy of Vivacom E-Commerce.
                 </p>
               </div>

@@ -65,9 +65,9 @@ export function PaymentSelector({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 pb-2 border-b border-slate-200">
-        <ShieldCheck className="w-4 h-4 text-emerald-600" />
-        <h4 className="text-sm font-bold text-slate-900">
+      <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+        <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+        <h4 className="text-sm font-bold text-slate-900 dark:text-white">
           {language === "bn" ? "পেমেন্ট মাধ্যম নির্বাচন করুন" : "Select Payment Method"}
         </h4>
       </div>
@@ -82,8 +82,8 @@ export function PaymentSelector({
               onClick={() => onChange(method.id)}
               className={`p-4 rounded-xl border-2 transition cursor-pointer flex items-start justify-between gap-3 ${
                 isSelected
-                  ? "border-emerald-600 bg-emerald-50/50 shadow-subtle ring-2 ring-emerald-500/10"
-                  : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                  ? "border-emerald-600 dark:border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30 shadow-subtle ring-2 ring-emerald-500/10"
+                  : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-850"
               }`}
             >
               <div className="flex items-start gap-3.5">
@@ -93,13 +93,13 @@ export function PaymentSelector({
                     name="payment_method"
                     checked={isSelected}
                     onChange={() => onChange(method.id)}
-                    className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer"
+                    className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-700 cursor-pointer"
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-bold text-slate-900">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white">
                       {language === "bn" ? method.titleBn : method.titleEn}
                     </span>
                     {method.badge && (
@@ -108,7 +108,7 @@ export function PaymentSelector({
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                     {language === "bn" ? method.descBn : method.descEn}
                   </p>
                 </div>

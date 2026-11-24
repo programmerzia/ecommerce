@@ -44,22 +44,22 @@ export default function WishlistPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Navbar />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 w-full py-8 flex-1 space-y-6">
         {/* Navigation Tabs Bar */}
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-6">
             <Link
               href="/account"
-              className="text-sm font-bold text-slate-500 hover:text-slate-900 pb-3 -mb-3.5 transition"
+              className="text-sm font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white pb-3 -mb-3.5 transition"
             >
               {language === "bn" ? "প্রোফাইল সারাংশ" : "Account Overview"}
             </Link>
             <Link
               href="/account/orders"
-              className="text-sm font-bold text-slate-500 hover:text-slate-900 pb-3 -mb-3.5 transition"
+              className="text-sm font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white pb-3 -mb-3.5 transition"
             >
               {language === "bn" ? "অর্ডার হিস্ট্রি" : "Order History"}
             </Link>
@@ -73,7 +73,7 @@ export default function WishlistPage() {
 
           <Link
             href="/products"
-            className="text-xs text-emerald-600 hover:text-emerald-500 font-bold hidden sm:inline-flex items-center gap-1"
+            className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 dark:hover:text-emerald-300 font-bold hidden sm:inline-flex items-center gap-1"
           >
             <span>Continue Shopping</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -92,15 +92,15 @@ export default function WishlistPage() {
 
         {/* Wishlist Items Grid */}
         {wishlistItems.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-4 shadow-subtle">
-            <div className="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center space-y-4 shadow-subtle">
+            <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto">
               <Heart className="w-8 h-8" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {language === "bn" ? "আপনার উইশলিস্ট খালি" : "Your Wishlist is Empty"}
               </h3>
-              <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">
                 {language === "bn"
                   ? "পছন্দের পণ্যের হার্ট আইকনে ক্লিক করে সংরক্ষণ করুন পরবর্তীতে সহজে কেনার জন্য।"
                   : "Explore our catalog and save items you want to purchase later."}
@@ -124,11 +124,11 @@ export default function WishlistPage() {
               return (
                 <div
                   key={product.id}
-                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-subtle flex flex-col justify-between group"
+                  className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-subtle flex flex-col justify-between group"
                 >
                   <div className="p-4 space-y-3">
                     {/* Image and Badges */}
-                    <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-slate-100">
+                    <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800">
                       <Image
                         src={product.images[0]}
                         alt={product.nameEn}
@@ -137,7 +137,7 @@ export default function WishlistPage() {
                       />
                       <button
                         onClick={() => handleRemove(product.id)}
-                        className="absolute top-2.5 right-2.5 w-8 h-8 bg-white/90 backdrop-blur-sm text-slate-400 hover:text-red-600 rounded-full flex items-center justify-center shadow-sm transition"
+                        className="absolute top-2.5 right-2.5 w-8 h-8 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm text-slate-400 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-full flex items-center justify-center shadow-sm transition border border-slate-100 dark:border-slate-800"
                         title="Remove from wishlist"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -156,11 +156,11 @@ export default function WishlistPage() {
 
                     {/* Content */}
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                         {product.brand}
                       </span>
-                      <h4 className="text-xs font-bold text-slate-900 line-clamp-2 mt-0.5">
-                        <Link href={`/products/${product.slug}`} className="hover:text-emerald-600 transition">
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2 mt-0.5">
+                        <Link href={`/products/${product.slug}`} className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">
                           {language === "bn" ? product.nameBn : product.nameEn}
                         </Link>
                       </h4>
@@ -168,17 +168,17 @@ export default function WishlistPage() {
                       <div className="flex items-center gap-1.5 mt-1 text-[11px] text-amber-500">
                         <Star className="w-3.5 h-3.5 fill-current" />
                         <span className="font-bold">{product.rating}</span>
-                        <span className="text-slate-400">({product.reviewCount})</span>
+                        <span className="text-slate-400 dark:text-slate-500">({product.reviewCount})</span>
                       </div>
                     </div>
 
                     {/* Price */}
                     <div className="flex items-baseline gap-2 pt-1">
-                      <span className="font-mono font-black text-sm text-emerald-600">
+                      <span className="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
                         {formatPrice(price, language)}
                       </span>
                       {regularPrice > price && (
-                        <span className="font-mono text-xs text-slate-400 line-through">
+                        <span className="font-mono text-xs text-slate-400 dark:text-slate-500 line-through">
                           {formatPrice(regularPrice, language)}
                         </span>
                       )}
@@ -190,7 +190,7 @@ export default function WishlistPage() {
                     <button
                       onClick={() => handleMoveToCart(product)}
                       disabled={!product.inStock}
-                      className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2 active:scale-95 shadow-sm"
+                      className="w-full bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-600 text-white font-bold text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2 active:scale-95 shadow-sm"
                     >
                       <ShoppingBag className="w-4 h-4" />
                       <span>{language === "bn" ? "কার্টে নিন" : "Move to Cart"}</span>

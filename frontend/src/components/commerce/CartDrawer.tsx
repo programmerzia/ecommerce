@@ -54,18 +54,18 @@ export function CartDrawer() {
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-white shadow-2xl flex flex-col border-l border-slate-200">
+        <div className="w-screen max-w-md bg-white dark:bg-slate-900 shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800 transition-colors">
           {/* Header */}
-          <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-emerald-100 rounded-lg text-emerald-700">
+              <div className="p-2 bg-emerald-100 dark:bg-emerald-950/80 rounded-lg text-emerald-700 dark:text-emerald-300">
                 <ShoppingBag className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900 text-base">
+                <h3 className="font-bold text-slate-900 dark:text-white text-base">
                   {language === "bn" ? "আপনার শপিং কার্ট" : "Your Shopping Cart"}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {itemCount} {language === "bn" ? "টি পণ্য যুক্ত আছে" : "items in cart"}
                 </p>
               </div>
@@ -73,7 +73,7 @@ export function CartDrawer() {
 
             <button
               onClick={closeDrawer}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+              className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition"
               aria-label="Close cart"
             >
               <X className="w-5 h-5" />
@@ -81,17 +81,17 @@ export function CartDrawer() {
           </div>
 
           {/* Cart Items List */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 divide-y divide-slate-100">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 divide-y divide-slate-100 dark:divide-slate-800">
             {items.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
-                <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
+                <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 dark:text-slate-500">
                   <ShoppingBag className="w-8 h-8" />
                 </div>
                 <div>
-                  <h4 className="text-base font-bold text-slate-900">
+                  <h4 className="text-base font-bold text-slate-900 dark:text-white">
                     {language === "bn" ? "কার্টটি বর্তমানে খালি" : "Your Cart is Empty"}
                   </h4>
-                  <p className="text-xs text-slate-500 mt-1 max-w-xs">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
                     {language === "bn"
                       ? "পণ্য ব্রাউজ করে আপনার পছন্দের পণ্য কার্টে যোগ করুন।"
                       : "Explore our featured categories and add items to your cart."}
@@ -99,7 +99,7 @@ export function CartDrawer() {
                 </div>
                 <button
                   onClick={closeDrawer}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5 py-2.5 rounded-full transition shadow-sm"
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-full transition shadow-sm"
                 >
                   {language === "bn" ? "কেনাকাটা শুরু করুন" : "Start Shopping"}
                 </button>
@@ -110,46 +110,46 @@ export function CartDrawer() {
                   <img
                     src={item.image}
                     alt={item.nameEn}
-                    className="w-16 h-16 object-cover rounded-xl border border-slate-200 shrink-0 bg-slate-50"
+                    className="w-16 h-16 object-cover rounded-xl border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-50 dark:bg-slate-800"
                   />
                   <div className="flex-1 min-w-0">
-                    <h4 className="text-sm font-semibold text-slate-900 truncate">
+                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                       {language === "bn" ? item.nameBn : item.nameEn}
                     </h4>
-                    <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
                       {item.variantName}
                     </p>
-                    <p className="text-sm font-bold text-emerald-600 font-mono mt-1">
+                    <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-1">
                       {formatPrice(item.price, language)}
                     </p>
 
                     {/* Quantity controls */}
                     <div className="flex items-center justify-between mt-2.5">
-                      <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 overflow-hidden">
+                      <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-800 overflow-hidden">
                         <button
                           onClick={() => updateQuantity(item.variantId, item.quantity - 1)}
                           disabled={item.quantity <= 1}
-                          className="p-1.5 hover:bg-slate-200 disabled:opacity-40 transition"
+                          className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 transition"
                           aria-label="Decrease quantity"
                         >
-                          <Minus className="w-3.5 h-3.5 text-slate-600" />
+                          <Minus className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                         </button>
-                        <span className="w-8 text-center text-xs font-bold text-slate-900 font-mono">
+                        <span className="w-8 text-center text-xs font-bold text-slate-900 dark:text-white font-mono">
                           {item.quantity}
                         </span>
                         <button
                           onClick={() => updateQuantity(item.variantId, item.quantity + 1)}
                           disabled={item.quantity >= item.maxStock}
-                          className="p-1.5 hover:bg-slate-200 disabled:opacity-40 transition"
+                          className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 transition"
                           aria-label="Increase quantity"
                         >
-                          <Plus className="w-3.5 h-3.5 text-slate-600" />
+                          <Plus className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                         </button>
                       </div>
 
                       <button
                         onClick={() => removeItem(item.variantId)}
-                        className="text-slate-400 hover:text-red-500 p-1 transition"
+                        className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 p-1 transition"
                         title="Remove item"
                         aria-label="Remove item"
                       >
@@ -164,18 +164,18 @@ export function CartDrawer() {
 
           {/* Footer Checkout Summary */}
           {items.length > 0 && (
-            <div className="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 space-y-3.5">
+            <div className="p-4 sm:p-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3.5">
               {/* Coupon Form */}
               <div className="space-y-1.5">
                 {coupon ? (
-                  <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs px-3 py-2 rounded-lg font-medium">
+                  <div className="flex items-center justify-between bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-300 text-xs px-3 py-2 rounded-lg font-medium">
                     <div className="flex items-center gap-1.5">
-                      <Tag className="w-3.5 h-3.5 text-emerald-600" />
+                      <Tag className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       <span>{coupon.code} applied (-{formatPrice(discount, language)})</span>
                     </div>
                     <button
                       onClick={removeCoupon}
-                      className="text-emerald-700 hover:text-red-600 text-[11px] font-bold"
+                      className="text-emerald-700 dark:text-emerald-400 hover:text-red-600 dark:hover:text-red-400 text-[11px] font-bold"
                     >
                       {language === "bn" ? "মুছুন" : "Remove"}
                     </button>
@@ -187,11 +187,11 @@ export function CartDrawer() {
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value)}
                       placeholder={language === "bn" ? "কুপন কোড (যেমন: WELCOME200)" : "Coupon (e.g. WELCOME200)"}
-                      className="flex-1 bg-white border border-slate-300 text-xs px-3 py-2 rounded-lg uppercase outline-none focus:border-emerald-600"
+                      className="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs px-3 py-2 rounded-lg uppercase outline-none focus:border-emerald-600 dark:focus:border-emerald-400"
                     />
                     <button
                       type="submit"
-                      className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-lg transition"
+                      className="bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold px-3 py-2 rounded-lg transition"
                     >
                       {t("apply")}
                     </button>
@@ -200,7 +200,7 @@ export function CartDrawer() {
                 {couponStatus.message && (
                   <p
                     className={`text-[11px] font-medium flex items-center gap-1 ${
-                      couponStatus.type === "success" ? "text-emerald-600" : "text-red-500"
+                      couponStatus.type === "success" ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"
                     }`}
                   >
                     {couponStatus.type === "success" ? (
@@ -214,26 +214,26 @@ export function CartDrawer() {
               </div>
 
               {/* Price Rows */}
-              <div className="space-y-1.5 text-xs text-slate-600 border-t border-slate-200 pt-3">
+              <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-3">
                 <div className="flex justify-between">
                   <span>{t("subtotal")}</span>
-                  <span className="font-bold text-slate-900 font-mono">{formatPrice(subtotal, language)}</span>
+                  <span className="font-bold text-slate-900 dark:text-white font-mono">{formatPrice(subtotal, language)}</span>
                 </div>
                 {discount > 0 && (
-                  <div className="flex justify-between text-emerald-600 font-medium">
+                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                     <span>{t("discount")}</span>
                     <span className="font-bold font-mono">-{formatPrice(discount, language)}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
                   <span>{t("deliveryCharge")}</span>
-                  <span className="font-bold text-slate-900 font-mono">
+                  <span className="font-bold text-slate-900 dark:text-white font-mono">
                     {deliveryFee === 0 ? "FREE" : formatPrice(deliveryFee, language)}
                   </span>
                 </div>
-                <div className="flex justify-between text-sm font-extrabold text-slate-950 border-t border-slate-200 pt-2">
+                <div className="flex justify-between text-sm font-extrabold text-slate-950 dark:text-white border-t border-slate-200 dark:border-slate-800 pt-2">
                   <span>{t("total")}</span>
-                  <span className="font-mono text-emerald-600 text-base">{formatPrice(grandTotal, language)}</span>
+                  <span className="font-mono text-emerald-600 dark:text-emerald-400 text-base">{formatPrice(grandTotal, language)}</span>
                 </div>
               </div>
 

@@ -73,9 +73,9 @@ export function AddressCascader({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 pb-2 border-b border-slate-200">
-        <MapPin className="w-4 h-4 text-emerald-600" />
-        <h4 className="text-sm font-bold text-slate-900">
+      <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+        <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+        <h4 className="text-sm font-bold text-slate-900 dark:text-white">
           {language === "bn" ? "ডেলিভারি ঠিকানা ও এলাকা" : "Delivery Address & Zone"}
         </h4>
       </div>
@@ -84,16 +84,16 @@ export function AddressCascader({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {/* Division */}
         <div>
-          <label className="text-xs font-semibold text-slate-700 block mb-1">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
             {language === "bn" ? "বিভাগ" : "Division"} <span className="text-red-500">*</span>
           </label>
           <select
             value={selectedDivision}
             onChange={handleDivisionChange}
-            className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-emerald-600 outline-none font-medium cursor-pointer"
+            className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-medium cursor-pointer text-slate-900 dark:text-white"
           >
             {BANGLADESH_DIVISIONS.map((div) => (
-              <option key={div.id} value={div.id}>
+              <option key={div.id} value={div.id} className="dark:bg-slate-900 text-slate-900 dark:text-white">
                 {language === "bn" ? div.nameBn : div.nameEn}
               </option>
             ))}
@@ -102,16 +102,16 @@ export function AddressCascader({
 
         {/* District */}
         <div>
-          <label className="text-xs font-semibold text-slate-700 block mb-1">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
             {language === "bn" ? "জেলা" : "District"} <span className="text-red-500">*</span>
           </label>
           <select
             value={selectedDistrict}
             onChange={handleDistrictChange}
-            className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-emerald-600 outline-none font-medium cursor-pointer"
+            className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-medium cursor-pointer text-slate-900 dark:text-white"
           >
             {districts.map((dist) => (
-              <option key={dist.id} value={dist.id}>
+              <option key={dist.id} value={dist.id} className="dark:bg-slate-900 text-slate-900 dark:text-white">
                 {language === "bn" ? dist.nameBn : dist.nameEn}
               </option>
             ))}
@@ -120,16 +120,16 @@ export function AddressCascader({
 
         {/* Upazila / Thana */}
         <div>
-          <label className="text-xs font-semibold text-slate-700 block mb-1">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
             {language === "bn" ? "উপজেলা / থানা" : "Upazila / Thana"} <span className="text-red-500">*</span>
           </label>
           <select
             value={selectedUpazila}
             onChange={handleUpazilaChange}
-            className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-emerald-600 outline-none font-medium cursor-pointer"
+            className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-medium cursor-pointer text-slate-900 dark:text-white"
           >
             {upazilas.map((up) => (
-              <option key={up.id} value={up.id}>
+              <option key={up.id} value={up.id} className="dark:bg-slate-900 text-slate-900 dark:text-white">
                 {language === "bn" ? up.nameBn : up.nameEn}
               </option>
             ))}
@@ -139,7 +139,7 @@ export function AddressCascader({
 
       {/* Street Address Details */}
       <div>
-        <label className="text-xs font-semibold text-slate-700 block mb-1">
+        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
           {language === "bn" ? "বিস্তারিত ঠিকানা (বাড়ি, রোড, এলাকা)" : "Detailed Street Address (House, Road, Area)"} <span className="text-red-500">*</span>
         </label>
         <textarea
@@ -148,14 +148,14 @@ export function AddressCascader({
           value={address.streetAddress}
           onChange={(e) => onChange({ ...address, streetAddress: e.target.value })}
           placeholder={language === "bn" ? "যেমন: বাড়ি ১২, রোড ৪, ব্লক সি, ধানমন্ডি" : "e.g. House 42, Road 7/A, Dhanmondi R/A"}
-          className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-emerald-600 outline-none"
+          className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none text-slate-900 dark:text-white"
         />
       </div>
 
       {/* Zone Status Notice */}
-      <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-2.5 rounded-xl text-xs flex items-center justify-between">
+      <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-300 p-2.5 rounded-xl text-xs flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>
             {selectedDistrict === "dhaka-city"
               ? language === "bn"

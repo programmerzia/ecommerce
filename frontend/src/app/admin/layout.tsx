@@ -16,10 +16,13 @@ import {
   Bell,
   Search,
   ChevronRight,
-  Truck
+  Truck,
+  Activity,
+  CheckCircle2
 } from "lucide-react";
 import { useOrders } from "@/context/OrderContext";
 import { useLocale } from "@/context/LocaleContext";
+import { ThemeToggle } from "@/components/common/ThemeToggle";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -46,7 +49,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   ];
 
   return (
-    <div className="min-h-screen bg-slate-900 flex text-slate-100 font-sans antialiased">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex text-slate-900 dark:text-slate-100 font-sans antialiased transition-colors duration-200">
       {/* Mobile Sidebar Overlay */}
       {isMobileMenuOpen && (
         <div
@@ -57,7 +60,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* Sidebar Navigation */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-slate-950 border-r border-slate-800 flex flex-col justify-between transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between transition-transform duration-200 lg:translate-x-0 ${
           isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -69,10 +72,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 V
               </div>
               <div>
-                <span className="font-extrabold text-sm tracking-tight text-white block">
+                <span className="font-extrabold text-sm tracking-tight text-slate-900 dark:text-white block">
                   Vivacom Admin
                 </span>
-                <span className="text-[10px] font-mono text-emerald-400 font-bold block">
+                <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold block">
                   Operations Suite
                 </span>
               </div>
@@ -80,7 +83,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
             <button
               onClick={() => setIsMobileMenuOpen(false)}
-              className="lg:hidden p-1.5 text-slate-400 hover:text-white"
+              className="lg:hidden p-1.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             >
               <X className="w-5 h-5" />
             </button>
@@ -88,7 +91,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
           {/* Navigation Links */}
           <nav className="space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 block mb-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 block mb-2">
               Management
             </span>
             {NAV_ITEMS.map((item) => {
@@ -103,7 +106,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition ${
                     isActive
                       ? "bg-emerald-500 text-slate-950 shadow-sm"
-                      : "text-slate-400 hover:text-white hover:bg-slate-900"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-900"
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -116,7 +119,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                       className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
                         isActive
                           ? "bg-slate-950 text-white"
-                          : "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                          : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
                       }`}
                     >
                       {item.badge}
@@ -129,23 +132,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
 
         {/* Bottom Storefront & Logistics Status */}
-        <div className="p-4 border-t border-slate-800/80 space-y-3 bg-slate-950/50">
-          <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 text-[11px] space-y-1.5">
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <Truck className="w-3.5 h-3.5 text-emerald-400" />
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800/80 space-y-3 bg-slate-50/50 dark:bg-slate-950/50">
+          <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px] space-y-1.5 shadow-subtle">
+            <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+              <span className="flex items-center gap-1.5 font-bold">
+                <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 Carrier APIs
               </span>
-              <span className="text-[10px] font-bold text-emerald-400">Connected</span>
+              <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Connected
+              </span>
             </div>
-            <p className="text-slate-400 text-[10px]">
+            <p className="text-slate-500 dark:text-slate-400 text-[10px]">
               Steadfast • Pathao • REDX Sandboxes Ready
             </p>
           </div>
 
           <Link
             href="/"
-            className="flex items-center justify-center gap-2 w-full bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-bold py-2.5 rounded-xl border border-slate-800 transition"
+            className="flex items-center justify-center gap-2 w-full bg-slate-900 dark:bg-slate-900 hover:bg-slate-800 dark:hover:bg-slate-800 text-white text-xs font-bold py-2.5 rounded-xl border border-slate-800 transition shadow-sm"
           >
             <span>View Public Storefront</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -154,36 +160,52 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen bg-slate-950/95">
+      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen bg-slate-50 dark:bg-slate-950/95">
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-30 bg-slate-950/80 backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 py-3.5 flex items-center justify-between">
+        <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 py-3 flex items-center justify-between transition-colors">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setIsMobileMenuOpen(true)}
-              className="lg:hidden p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-900"
+              className="lg:hidden p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-900"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <span className="text-xs font-bold text-slate-400 hidden sm:inline-block">
-              Operations Control Panel
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-300">
+                Operations Control Center
+              </span>
+              <span className="hidden md:inline-flex items-center gap-1 text-[10px] bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-400 px-2 py-0.5 rounded-full font-bold">
+                <Activity className="w-3 h-3 animate-pulse" />
+                Live Hub
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Theme Toggle Button */}
+            <ThemeToggle />
+
             {/* Language Switcher */}
             <button
               onClick={toggleLanguage}
-              className="bg-slate-900 border border-slate-800 text-slate-300 hover:text-white px-2.5 py-1 rounded-lg text-xs font-bold transition"
+              className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-2.5 py-1.5 rounded-xl text-xs font-bold transition"
             >
               {language === "en" ? "বাংলা" : "EN"}
             </button>
 
             {/* Admin Avatar */}
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-800 text-xs">
-              <div className="w-7 h-7 rounded-full bg-emerald-500 text-slate-950 font-bold flex items-center justify-center text-xs">
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-800 text-xs">
+              <div className="w-8 h-8 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-xs shadow-sm">
                 OP
               </div>
-              <span className="font-bold text-slate-300 hidden md:inline-block">Principal Admin</span>
+              <div className="hidden md:block text-left">
+                <span className="font-bold text-slate-900 dark:text-slate-200 block text-xs leading-none">
+                  Principal Admin
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                  HQ Dhaka
+                </span>
+              </div>
             </div>
           </div>
         </header>
