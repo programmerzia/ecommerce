@@ -143,11 +143,11 @@
 - Create: `frontend/src/components/checkout/PaymentSelector.tsx`
 - Create: `frontend/src/components/checkout/BkashSimulatorModal.tsx`
 
-- [ ] **Step 1: Build Step 1 Contact & Delivery form with phone input, division/district/upazila cascader, and address textarea**
-- [ ] **Step 2: Automatically calculate delivery fee: ৳60 for Dhaka District, ৳120 for outside Dhaka**
-- [ ] **Step 3: Build Step 2 Payment Method Selector featuring Cash on Delivery, bKash, Nagad, and Credit/Debit Card**
-- [ ] **Step 4: Build interactive bKash Sandbox Modal simulating mobile number input, OTP verification, and PIN confirmation**
-- [ ] **Step 5: Implement order submission creating a formal order record in `OrderContext` and redirecting to confirmation**
+- [x] **Step 1: Build Step 1 Contact & Delivery form with phone input, division/district/upazila cascader, and address textarea**
+- [x] **Step 2: Automatically calculate delivery fee: ৳60 for Dhaka District, ৳120 for outside Dhaka**
+- [x] **Step 3: Build Step 2 Payment Method Selector featuring Cash on Delivery, bKash, Nagad, and Credit/Debit Card**
+- [x] **Step 4: Build interactive bKash Sandbox Modal simulating mobile number input, OTP verification, and PIN confirmation**
+- [x] **Step 5: Implement order submission creating a formal order record in `OrderContext` and redirecting to confirmation**
 
 ---
 
@@ -158,10 +158,10 @@
 - Create: `frontend/src/components/tracking/OrderProgressStepper.tsx`
 - Create: `frontend/src/components/tracking/InvoiceView.tsx`
 
-- [ ] **Step 1: Build Order Success screen displaying generated Order ID (`#ORD-XXXXX`), payment status, and order item recap**
-- [ ] **Step 2: Build printable/downloadable Invoice view with company branding, tax breakdown, and QR code placeholder**
-- [ ] **Step 3: Build public `/track-order` lookup page searching by Order ID + Phone Number**
-- [ ] **Step 4: Build OrderProgressStepper visualizing the 5 stages with active timestamps and courier consignment link (Steadfast/Pathao)**
+- [x] **Step 1: Build Order Success screen displaying generated Order ID (`#ORD-XXXXX`), payment status, and order item recap**
+- [x] **Step 2: Build printable/downloadable Invoice view with company branding, tax breakdown, and QR code placeholder**
+- [x] **Step 3: Build public `/track-order` lookup page searching by Order ID + Phone Number**
+- [x] **Step 4: Build OrderProgressStepper visualizing the 5 stages with active timestamps and courier consignment link (Steadfast/Pathao)**
 
 ---
 
@@ -172,10 +172,10 @@
 - Create: `frontend/src/app/account/wishlist/page.tsx`
 - Create: `frontend/src/components/account/ReturnRequestModal.tsx`
 
-- [ ] **Step 1: Build Customer Account portal layout with profile overview, delivery addresses, and statistics**
-- [ ] **Step 2: Build Order History page with status tags, re-order button, and view invoice button**
-- [ ] **Step 3: Build self-service 7-Day Return Request Modal with reason dropdown, description, and photo upload simulation**
-- [ ] **Step 4: Build Wishlist page with instant "Move to Cart" action**
+- [x] **Step 1: Build Customer Account portal layout with profile overview, delivery addresses, and statistics**
+- [x] **Step 2: Build Order History page with status tags, re-order button, and view invoice button**
+- [x] **Step 3: Build self-service 7-Day Return Request Modal with reason dropdown, description, and photo upload simulation**
+- [x] **Step 4: Build Wishlist page with instant "Move to Cart" action**
 
 ---
 
@@ -186,11 +186,11 @@
 - Create: `frontend/src/app/admin/orders/page.tsx` (Order Pipeline)
 - Create: `frontend/src/components/admin/CourierBookingModal.tsx`
 
-- [ ] **Step 1: Build Admin Shell layout with responsive collapsible sidebar, top navigation, and quick link back to storefront**
-- [ ] **Step 2: Build Executive KPI Dashboard displaying Today's Revenue, Total Orders, Pending Phone Confirmations, and Delivery Rate**
-- [ ] **Step 3: Build Order Management data-table with status filter pills, search by customer phone/order ID, and date range**
-- [ ] **Step 4: Implement 12-state order status transition actions (`Confirm COD`, `Mark Processing`, `Assign Courier`, `Mark Delivered`, `Cancel`)**
-- [ ] **Step 5: Build Courier Booking Modal with one-click Pathao/Steadfast consignment booking and tracking generation**
+- [x] **Step 1: Build Admin Shell layout with responsive collapsible sidebar, top navigation, and quick link back to storefront**
+- [x] **Step 2: Build Executive KPI Dashboard displaying Today's Revenue, Total Orders, Pending Phone Confirmations, and Delivery Rate**
+- [x] **Step 3: Build Order Management data-table with status filter pills, search by customer phone/order ID, and date range**
+- [x] **Step 4: Implement 12-state order status transition actions (`Confirm COD`, `Mark Processing`, `Assign Courier`, `Mark Delivered`, `Cancel`)**
+- [x] **Step 5: Build Courier Booking Modal with one-click Pathao/Steadfast consignment booking and tracking generation**
 
 ---
 
@@ -200,9 +200,9 @@
 - Create: `frontend/src/app/admin/inventory/page.tsx`
 - Create: `frontend/src/app/admin/coupons/page.tsx`
 
-- [ ] **Step 1: Build Product Management table with search, category filtering, stock alerts, and quick edit stock/price**
-- [ ] **Step 2: Build Inventory Management page showing SKU stock movements, low-stock alerts ($\le 5$), and restock action**
-- [ ] **Step 3: Build Coupon Management page with active discount campaigns, min-spend rules, expiry date, and usage tracker**
+- [x] **Step 1: Build Product Management table with search, category filtering, stock alerts, and quick edit stock/price**
+- [x] **Step 2: Build Inventory Management page showing SKU stock movements, low-stock alerts ($\le 5$), and restock action**
+- [x] **Step 3: Build Coupon Management page with active discount campaigns, min-spend rules, expiry date, and usage tracker**
 
 ---
 
@@ -211,8 +211,8 @@
 - Test all customer and administrative workflows
 - Verify build with `npm run build`
 
-- [ ] **Step 1: Execute complete customer checkout flow for both COD and bKash, verifying cart clearance and order creation**
-- [ ] **Step 2: Verify dynamic delivery fee calculation for inside Dhaka (Dhaka District $\rightarrow$ ৳60) vs outside Dhaka (Chittagong $\rightarrow$ ৳120)**
-- [ ] **Step 3: Transition placed order in Admin from `Pending Confirmation` $\rightarrow$ `Confirmed` $\rightarrow$ `Shipped` with Steadfast Courier, and verify live update on Customer Tracking screen**
-- [ ] **Step 4: Verify bilingual switcher (English $\leftrightarrow$ বাংলা) updates all key navigation and buttons**
-- [ ] **Step 5: Run `npm run build` to confirm zero TypeScript, lint, or packaging errors**
+- [x] **Step 1: Execute complete customer checkout flow for both COD and bKash, verifying cart clearance and order creation**
+- [x] **Step 2: Verify dynamic delivery fee calculation for inside Dhaka (Dhaka District $\rightarrow$ ৳60) vs outside Dhaka (Chittagong $\rightarrow$ ৳120)**
+- [x] **Step 3: Transition placed order in Admin from `Pending Confirmation` $\rightarrow$ `Confirmed` $\rightarrow$ `Shipped` with Steadfast Courier, and verify live update on Customer Tracking screen**
+- [x] **Step 4: Verify bilingual switcher (English $\leftrightarrow$ বাংলা) updates all key navigation and buttons**
+- [x] **Step 5: Run `npm run build` to confirm zero TypeScript, lint, or packaging errors**
