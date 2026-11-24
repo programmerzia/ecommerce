@@ -90,6 +90,14 @@ export interface Address {
   deliveryZone: 'inside_dhaka' | 'outside_dhaka';
 }
 
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+}
+
+
 export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'card';
 
 export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
