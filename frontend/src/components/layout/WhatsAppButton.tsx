@@ -19,7 +19,7 @@ export function WhatsAppButton() {
     <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2">
       {/* Tooltip prompt */}
       {showTooltip && (
-        <div className="hidden sm:flex items-center gap-2 bg-white text-slate-800 text-xs font-semibold px-3.5 py-2 rounded-full shadow-floating border border-slate-200 animate-in slide-in-from-right-4">
+        <div className="hidden sm:flex items-center gap-2 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs font-semibold px-3.5 py-2 rounded-full shadow-floating border border-slate-200 dark:border-slate-800 animate-in slide-in-from-right-4">
           <span>{language === "bn" ? "সাহায্য প্রয়োজন? চ্যাট করুন" : "Need Help? Chat on WhatsApp"}</span>
           <button
             onClick={() => setShowTooltip(false)}

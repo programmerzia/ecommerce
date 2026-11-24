@@ -57,16 +57,16 @@ export function CategoryGrid() {
     <section className="my-10">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
             {language === "bn" ? "জনপ্রিয় ক্যাটাগরি ব্রাউজ করুন" : "Browse Popular Categories"}
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {language === "bn" ? "আপনার পছন্দের ক্যাটাগরি নির্বাচন করুন" : "Carefully selected premium categories for nationwide shoppers"}
           </p>
         </div>
         <Link
           href="/products"
-          className="text-xs sm:text-sm font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 transition"
+          className="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center gap-1 transition"
         >
           <span>{language === "bn" ? "সবগুলো দেখুন" : "View All"}</span>
           <ArrowRight className="w-4 h-4" />
@@ -78,7 +78,7 @@ export function CategoryGrid() {
           <Link
             key={cat.id}
             href={`/products?category=${cat.id}`}
-            className="group relative rounded-xl overflow-hidden aspect-[4/5] bg-slate-900 border border-slate-200 shadow-subtle hover:shadow-card transition-all duration-300 flex flex-col justify-end p-3.5"
+            className="group relative rounded-xl overflow-hidden aspect-[4/5] bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-subtle hover:shadow-card transition-all duration-300 flex flex-col justify-end p-3.5"
           >
             <img
               src={cat.image}
