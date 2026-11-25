@@ -42,6 +42,16 @@ const QUICK_DISTRICTS = [
 
 const TRENDING_TERMS = ["Galaxy S24", "Jamdani", "Keychron", "Anker", "Panjabi"];
 
+const SEARCH_CATEGORIES = [
+  { id: "all", en: "All Categories", bn: "সকল ক্যাটাগরি" },
+  { id: "smartphones", en: "Smartphones & Tablets", bn: "স্মার্টফোন ও ট্যাব" },
+  { id: "audio", en: "Audio & Headphones", bn: "অডিও ও হেডফোন" },
+  { id: "mens-fashion", en: "Men's Fashion", bn: "পুরুষদের ফ্যাশন" },
+  { id: "womens-fashion", en: "Women's Fashion", bn: "নারীদের ফ্যাশন" },
+  { id: "computers", en: "Computers & Gaming", bn: "কম্পিউটার ও গেমিং" },
+  { id: "leather", en: "Leather Goods", bn: "লেদার পণ্য" },
+];
+
 export function Navbar() {
   const { language, toggleLanguage, t, deliveryDistrict, setDeliveryDistrict, isInsideDhaka } = useLocale();
   const { itemCount, subtotal, openDrawer, setDeliveryFee } = useCart();
@@ -50,6 +60,7 @@ export function Navbar() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCat, setSearchCat] = useState("all");
+  const [isSearchCatOpen, setIsSearchCatOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isLocationOpen, setIsLocationOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
@@ -74,6 +85,7 @@ export function Navbar() {
     function handleClickOutside(event: MouseEvent) {
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
         setIsSearchOpen(false);
+        setIsSearchCatOpen(false);
       }
       if (locationRef.current && !locationRef.current.contains(event.target as Node)) {
         setIsLocationOpen(false);
@@ -239,20 +251,50 @@ export function Navbar() {
               onSubmit={handleSearchSubmit}
               className="flex items-center bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 focus-within:border-emerald-600 dark:focus-within:border-emerald-500 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-full p-1 transition"
             >
-              <select
-                value={searchCat}
-                onChange={(e) => setSearchCat(e.target.value)}
-                aria-label="Search Category"
-                className="bg-transparent text-xs font-bold text-slate-600 dark:text-slate-300 pl-3.5 pr-2 py-2 border-r border-slate-200 dark:border-slate-700 outline-none cursor-pointer hidden lg:block"
-              >
-                <option value="all" className="dark:bg-slate-900">{language === "bn" ? "সকল ক্যাটাগরি" : "All Categories"}</option>
-                <option value="smartphones" className="dark:bg-slate-900">{language === "bn" ? "স্মার্টফোন" : "Smartphones"}</option>
-                <option value="audio" className="dark:bg-slate-900">{language === "bn" ? "অডিও" : "Audio"}</option>
-                <option value="mens-fashion" className="dark:bg-slate-900">{language === "bn" ? "পুরুষদের ফ্যাশন" : "Men's Fashion"}</option>
-                <option value="womens-fashion" className="dark:bg-slate-900">{language === "bn" ? "নারীদের ফ্যাশন" : "Women's Fashion"}</option>
-                <option value="computers" className="dark:bg-slate-900">{language === "bn" ? "কম্পিউটার" : "Computers"}</option>
-                <option value="leather" className="dark:bg-slate-900">{language === "bn" ? "লেদার" : "Leather"}</option>
-              </select>
+              {/* Custom Sleek Category Scope Selector (Replaces OS select) */}
+              <div className="relative hidden lg:block">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSearchCatOpen((prev) => !prev);
+                    setIsSearchOpen(false);
+                  }}
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 pl-3.5 pr-3 py-2 border-r border-slate-200 dark:border-slate-700 transition whitespace-nowrap"
+                >
+                  <span>
+                    {language === "bn"
+                      ? SEARCH_CATEGORIES.find((c) => c.id === searchCat)?.bn
+                      : SEARCH_CATEGORIES.find((c) => c.id === searchCat)?.en}
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isSearchCatOpen ? "rotate-180" : ""}`} />
+                </button>
+
+                {isSearchCatOpen && (
+                  <div className="absolute left-0 top-full mt-2 w-60 bg-white dark:bg-slate-900 rounded-2xl shadow-floating border border-slate-200 dark:border-slate-800 p-1.5 z-50 animate-in fade-in duration-150">
+                    {SEARCH_CATEGORIES.map((cat) => {
+                      const active = searchCat === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => {
+                            setSearchCat(cat.id);
+                            setIsSearchCatOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
+                            active
+                              ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold"
+                              : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          }`}
+                        >
+                          <span>{language === "bn" ? cat.bn : cat.en}</span>
+                          {active && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               <input
                 type="text"
