@@ -6,11 +6,13 @@ import { usePathname } from "next/navigation";
 import { Home, LayoutGrid, Flame, ShoppingCart, User } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useLocale } from "@/context/LocaleContext";
+import { useAuth } from "@/context/AuthContext";
 
 export function MobileBottomNav() {
   const pathname = usePathname();
   const { itemCount, openDrawer } = useCart();
   const { language } = useLocale();
+  const { user, openLoginModal } = useAuth();
 
   if (pathname?.startsWith("/admin")) {
     return null;
@@ -70,17 +72,28 @@ export function MobileBottomNav() {
           <span>{language === "bn" ? "কার্ট" : "Cart"}</span>
         </button>
 
-        <Link
-          href="/account"
-          className={`flex flex-col items-center gap-0.5 py-1 rounded-xl transition ${
-            pathname?.startsWith("/account")
-              ? "text-emerald-600 dark:text-emerald-400"
-              : "text-slate-500 dark:text-slate-400"
-          }`}
-        >
-          <User className="w-5 h-5" />
-          <span>{language === "bn" ? "অ্যাকাউন্ট" : "Account"}</span>
-        </Link>
+        {user ? (
+          <Link
+            href="/account"
+            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl transition ${
+              pathname?.startsWith("/account")
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-slate-500 dark:text-slate-400"
+            }`}
+          >
+            <User className="w-5 h-5" />
+            <span>{language === "bn" ? "অ্যাকাউন্ট" : "Account"}</span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={openLoginModal}
+            className="flex flex-col items-center gap-0.5 py-1 rounded-xl text-emerald-600 dark:text-emerald-400 transition"
+          >
+            <User className="w-5 h-5" />
+            <span>{language === "bn" ? "লগইন" : "Login"}</span>
+          </button>
+        )}
       </div>
     </nav>
   );

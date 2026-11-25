@@ -11,20 +11,17 @@ interface AuthContextType {
   toggleAdminMode: () => void;
   login: (phone: string, name?: string) => void;
   logout: () => void;
+  isLoginModalOpen: boolean;
+  openLoginModal: () => void;
+  closeLoginModal: () => void;
 }
-
-const DEFAULT_CUSTOMER: Customer = {
-  id: "cust-demo",
-  name: "Ziaur Rahman",
-  phone: "01712345678",
-  email: "ziaur.rahman@example.com",
-};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<Customer | null>(DEFAULT_CUSTOMER);
+  const [user, setUser] = useState<Customer | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
     try {
@@ -76,6 +73,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const openLoginModal = () => setIsLoginModalOpen(true);
+  const closeLoginModal = () => setIsLoginModalOpen(false);
+
   return (
     <AuthContext.Provider
       value={{
@@ -86,6 +86,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         toggleAdminMode,
         login,
         logout,
+        isLoginModalOpen,
+        openLoginModal,
+        closeLoginModal,
       }}
     >
       {children}

@@ -6,6 +6,7 @@ import { LocaleProvider } from "@/context/LocaleContext";
 import { CartProvider } from "@/context/CartContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { OrderProvider } from "@/context/OrderContext";
+import { PhoneLoginModal } from "@/components/auth/PhoneLoginModal";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -13,7 +14,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <LocaleProvider>
         <AuthProvider>
           <CartProvider>
-            <OrderProvider>{children}</OrderProvider>
+            <OrderProvider>
+              {children}
+              <PhoneLoginModal />
+            </OrderProvider>
           </CartProvider>
         </AuthProvider>
       </LocaleProvider>
