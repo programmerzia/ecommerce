@@ -16,6 +16,9 @@ import {
   X,
   Sparkles,
   ChevronRight,
+  ChevronDown,
+  MapPin,
+  Zap,
   TrendingUp
 } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
@@ -25,25 +28,44 @@ import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { MOCK_PRODUCTS } from "@/data/mock-products";
 import { formatPrice } from "@/lib/formatters";
 
+const QUICK_DISTRICTS = [
+  { name: "Dhaka", bn: "ঢাকা", fee: 60, eta: "Same-Day / 3-6 Hrs" },
+  { name: "Gazipur", bn: "গাজীপুর", fee: 120, eta: "24 Hours" },
+  { name: "Narayanganj", bn: "নারায়ণগঞ্জ", fee: 120, eta: "24 Hours" },
+  { name: "Chattogram", bn: "চট্টগ্রাম", fee: 120, eta: "24-48 Hours" },
+  { name: "Sylhet", bn: "সিলেট", fee: 120, eta: "24-48 Hours" },
+  { name: "Rajshahi", bn: "রাজশাহী", fee: 120, eta: "24-48 Hours" },
+  { name: "Khulna", bn: "খুলনা", fee: 120, eta: "24-48 Hours" },
+  { name: "Cumilla", bn: "কুমিল্লা", fee: 120, eta: "24-48 Hours" },
+];
+
+const TRENDING_TERMS = ["Galaxy S24", "Jamdani", "Keychron", "Anker", "Panjabi"];
+
 export function Navbar() {
-  const { language, toggleLanguage, t } = useLocale();
-  const { itemCount, subtotal, openDrawer } = useCart();
+  const { language, toggleLanguage, t, deliveryDistrict, setDeliveryDistrict, isInsideDhaka } = useLocale();
+  const { itemCount, subtotal, openDrawer, setDeliveryFee } = useCart();
   const { user } = useAuth();
   const router = useRouter();
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchCat, setSearchCat] = useState("all");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isLocationOpen, setIsLocationOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+  const locationRef = useRef<HTMLDivElement>(null);
 
   const searchResults = searchQuery.trim()
-    ? MOCK_PRODUCTS.filter(
-        (p) =>
+    ? MOCK_PRODUCTS.filter((p) => {
+        const catKey = searchCat.replace("mens-", "").replace("womens-", "women").replace("-", " ");
+        const matchesCat = searchCat === "all" || p.categoryEn.toLowerCase().includes(catKey);
+        const matchesText =
           p.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
           p.nameBn.includes(searchQuery) ||
           p.brand.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.variants.some((v) => v.sku.toLowerCase().includes(searchQuery.toLowerCase()))
-      ).slice(0, 5)
+          p.variants.some((v) => v.sku.toLowerCase().includes(searchQuery.toLowerCase()));
+        return matchesCat && matchesText;
+      }).slice(0, 5)
     : [];
 
   useEffect(() => {
@@ -51,16 +73,26 @@ export function Navbar() {
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
         setIsSearchOpen(false);
       }
+      if (locationRef.current && !locationRef.current.contains(event.target as Node)) {
+        setIsLocationOpen(false);
+      }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  const handleSelectDistrict = (districtName: string, fee: number) => {
+    setDeliveryDistrict(districtName);
+    setDeliveryFee(fee);
+    setIsLocationOpen(false);
+  };
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
       setIsSearchOpen(false);
-      router.push(`/products?q=${encodeURIComponent(searchQuery.trim())}`);
+      const catParam = searchCat !== "all" ? `&category=${searchCat}` : "";
+      router.push(`/products?q=${encodeURIComponent(searchQuery.trim())}${catParam}`);
     }
   };
 
@@ -107,9 +139,9 @@ export function Navbar() {
       </div>
 
       {/* Main Navigation Header */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5">
-        <div className="flex items-center justify-between gap-4">
-          {/* Logo & Mobile Menu Trigger */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3">
+        <div className="flex items-center justify-between gap-3 lg:gap-5">
+          {/* Logo, Mobile Menu & Arogga-style Deliver-To Selector */}
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -119,7 +151,7 @@ export function Navbar() {
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
 
-            <Link href="/" className="flex items-center gap-2.5 group">
+            <Link href="/" className="flex items-center gap-2.5 group shrink-0">
               <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-slate-900 via-slate-800 to-emerald-600 dark:from-emerald-500 dark:to-teal-600 flex items-center justify-center text-white font-black text-xl shadow-sm group-hover:scale-105 transition-transform duration-200">
                 V
               </div>
@@ -132,11 +164,94 @@ export function Navbar() {
                 </span>
               </div>
             </Link>
+
+            {/* Arogga-style "Deliver to" Location Pill */}
+            <div ref={locationRef} className="relative hidden xl:block">
+              <button
+                type="button"
+                onClick={() => setIsLocationOpen((prev) => !prev)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 transition text-left"
+              >
+                <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <div className="leading-tight">
+                  <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    {language === "bn" ? "ডেলিভারি এলাকা" : "Deliver to"}
+                  </span>
+                  <span className="flex items-center gap-1 text-xs font-extrabold text-slate-900 dark:text-white">
+                    {deliveryDistrict}
+                    <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      (৳{isInsideDhaka ? "60" : "120"})
+                    </span>
+                    <ChevronDown className="w-3 h-3 text-slate-400" />
+                  </span>
+                </div>
+              </button>
+
+              {isLocationOpen && (
+                <div className="absolute top-full left-0 mt-2 w-72 bg-white dark:bg-slate-900 rounded-2xl shadow-floating border border-slate-200 dark:border-slate-800 overflow-hidden z-50 animate-in fade-in duration-150">
+                  <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800 dark:text-white">
+                      {language === "bn" ? "জেলা নির্বাচন করুন" : "Select Delivery District"}
+                    </span>
+                    <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <Zap className="w-3 h-3" /> Live Fee
+                    </span>
+                  </div>
+                  <div className="p-1.5 max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
+                    {QUICK_DISTRICTS.map((dist) => {
+                      const active = deliveryDistrict === dist.name;
+                      return (
+                        <button
+                          key={dist.name}
+                          type="button"
+                          onClick={() => handleSelectDistrict(dist.name, dist.fee)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition ${
+                            active
+                              ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold"
+                              : "hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300"
+                          }`}
+                        >
+                          <div>
+                            <span className="block font-bold">
+                              {language === "bn" ? dist.bn : dist.name}
+                            </span>
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                              {dist.eta}
+                            </span>
+                          </div>
+                          <span className="font-mono font-extrabold text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
+                            ৳{dist.fee}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Search Bar with Live Suggestions */}
+          {/* Pickaboo-style Category-Scoped Search Bar */}
           <div ref={searchRef} className="flex-1 max-w-2xl relative hidden md:block">
-            <form onSubmit={handleSearchSubmit} className="relative">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex items-center bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 focus-within:border-emerald-600 dark:focus-within:border-emerald-500 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-full p-1 transition"
+            >
+              <select
+                value={searchCat}
+                onChange={(e) => setSearchCat(e.target.value)}
+                aria-label="Search Category"
+                className="bg-transparent text-xs font-bold text-slate-600 dark:text-slate-300 pl-3.5 pr-2 py-2 border-r border-slate-200 dark:border-slate-700 outline-none cursor-pointer hidden lg:block"
+              >
+                <option value="all" className="dark:bg-slate-900">{language === "bn" ? "সকল ক্যাটাগরি" : "All Categories"}</option>
+                <option value="smartphones" className="dark:bg-slate-900">{language === "bn" ? "স্মার্টফোন" : "Smartphones"}</option>
+                <option value="audio" className="dark:bg-slate-900">{language === "bn" ? "অডিও" : "Audio"}</option>
+                <option value="mens-fashion" className="dark:bg-slate-900">{language === "bn" ? "পুরুষদের ফ্যাশন" : "Men's Fashion"}</option>
+                <option value="womens-fashion" className="dark:bg-slate-900">{language === "bn" ? "নারীদের ফ্যাশন" : "Women's Fashion"}</option>
+                <option value="computers" className="dark:bg-slate-900">{language === "bn" ? "কম্পিউটার" : "Computers"}</option>
+                <option value="leather" className="dark:bg-slate-900">{language === "bn" ? "লেদার" : "Leather"}</option>
+              </select>
+
               <input
                 type="text"
                 value={searchQuery}
@@ -146,16 +261,44 @@ export function Navbar() {
                 }}
                 onFocus={() => setIsSearchOpen(true)}
                 placeholder={t("searchPlaceholder")}
-                className="w-full bg-slate-100 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700/80 focus:border-emerald-600 dark:focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 rounded-full pl-5 pr-12 py-2.5 text-sm transition outline-none"
+                className="flex-1 bg-transparent text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 px-3.5 py-1.5 text-sm outline-none min-w-0"
               />
+
               <button
                 type="submit"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white flex items-center justify-center transition active:scale-95"
+                className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold text-xs flex items-center gap-1.5 transition active:scale-95 shrink-0"
                 aria-label="Search"
               >
-                <Search className="w-4 h-4" />
+                <Search className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">{language === "bn" ? "খুঁজুন" : "Search"}</span>
               </button>
             </form>
+
+            {/* Trending Searches when empty & focused */}
+            {isSearchOpen && !searchQuery.trim() && (
+              <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-900 rounded-2xl shadow-floating border border-slate-200 dark:border-slate-800 p-3.5 z-50 animate-in fade-in duration-150">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5 mb-2.5">
+                  <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
+                  {language === "bn" ? "জনপ্রিয় অনুসন্ধান" : "Trending Searches"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {TRENDING_TERMS.map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery(term);
+                        setIsSearchOpen(false);
+                        router.push(`/products?q=${encodeURIComponent(term)}`);
+                      }}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200/70 dark:border-slate-700 transition"
+                    >
+                      {term}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Autocomplete Dropdown Preview */}
             {isSearchOpen && searchResults.length > 0 && (

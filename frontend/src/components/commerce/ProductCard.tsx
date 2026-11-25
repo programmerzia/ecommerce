@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Star, ShoppingCart, Eye, Check } from "lucide-react";
+import { Star, ShoppingCart, Heart, Plus, Minus, Zap, ShieldCheck } from "lucide-react";
 import { Product } from "@/types";
 import { useLocale } from "@/context/LocaleContext";
 import { useCart } from "@/context/CartContext";
@@ -15,24 +15,54 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const { language } = useLocale();
-  const { addItem } = useCart();
-  const [justAdded, setJustAdded] = useState(false);
+  const { items, addItem, updateQuantity, removeItem } = useCart();
+  const [wishlisted, setWishlisted] = useState(false);
 
   const primaryVariant = product.variants[0];
   const hasVariants = product.variants.length > 1;
+  const cartItem = primaryVariant
+    ? items.find((i) => i.variantId === primaryVariant.id)
+    : undefined;
+
+  const savings = product.regularPrice - product.sellingPrice;
+  const isEmiEligible = product.sellingPrice >= 10000;
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (primaryVariant) {
       addItem(product, primaryVariant, 1);
-      setJustAdded(true);
-      setTimeout(() => setJustAdded(false), 1500);
     }
   };
 
+  const handleIncrement = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (primaryVariant && cartItem) {
+      updateQuantity(primaryVariant.id, cartItem.quantity + 1);
+    }
+  };
+
+  const handleDecrement = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (primaryVariant && cartItem) {
+      if (cartItem.quantity <= 1) {
+        removeItem(primaryVariant.id);
+      } else {
+        updateQuantity(primaryVariant.id, cartItem.quantity - 1);
+      }
+    }
+  };
+
+  const handleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setWishlisted((prev) => !prev);
+  };
+
   return (
-    <div className="group relative bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800/80 overflow-hidden shadow-subtle hover:shadow-card hover:border-slate-300 dark:hover:border-slate-700 transition-all duration-300 flex flex-col h-full">
+    <div className="group relative bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800/80 overflow-hidden shadow-subtle hover:shadow-card hover:border-emerald-300/80 dark:hover:border-emerald-700/60 transition-all duration-300 flex flex-col h-full">
       {/* Thumbnail Container */}
       <Link href={`/products/${product.slug}`} className="block relative aspect-square bg-slate-100 dark:bg-slate-800/50 overflow-hidden">
         <Image
@@ -43,32 +73,57 @@ export function ProductCard({ product }: ProductCardProps) {
           className="object-cover object-center group-hover:scale-105 transition-transform duration-300"
         />
 
-        {/* Discount Badge */}
+        {/* Top-Left Discount / Savings Badge */}
         {product.discountPercent && product.discountPercent > 0 && (
-          <span className="absolute top-2.5 left-2.5 bg-red-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full shadow-sm">
-            -{product.discountPercent}%
-          </span>
+          <div className="absolute top-2.5 left-2.5 flex flex-col gap-1">
+            <span className="bg-rose-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-sm w-fit">
+              -{product.discountPercent}% OFF
+            </span>
+          </div>
         )}
 
-        {/* Variant count pill */}
-        {hasVariants && (
-          <span className="absolute bottom-2.5 left-2.5 bg-slate-900/80 dark:bg-slate-950/80 backdrop-blur-sm text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
-            {product.variants.length} {language === "bn" ? "ভ্যারিয়েন্ট" : "Variants"}
-          </span>
-        )}
+        {/* Top-Right Wishlist Heart */}
+        <button
+          type="button"
+          onClick={handleWishlist}
+          aria-label="Toggle wishlist"
+          className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-md border transition shadow-sm ${
+            wishlisted
+              ? "bg-rose-500 text-white border-rose-500"
+              : "bg-white/85 dark:bg-slate-900/85 text-slate-500 dark:text-slate-300 border-slate-200/70 dark:border-slate-700 hover:text-rose-500"
+          }`}
+        >
+          <Heart className={`w-4 h-4 ${wishlisted ? "fill-current" : ""}`} />
+        </button>
 
-        {/* Quick View Overlay Affordance */}
-        <div className="absolute inset-0 bg-slate-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-          <span className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md text-slate-900 dark:text-white text-[11px] font-bold px-3 py-1.5 rounded-full shadow-md transform translate-y-2 group-hover:translate-y-0 transition-transform">
-            {language === "bn" ? "বিস্তারিত দেখুন" : "View Details"}
-          </span>
+        {/* Bottom-Left Pickaboo-style FastPick & EMI Pills */}
+        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1 pointer-events-none">
+          <div className="flex items-center gap-1 flex-wrap">
+            {product.inStock && (
+              <span className="inline-flex items-center gap-0.5 bg-emerald-600/95 backdrop-blur-sm text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-sm">
+                <Zap className="w-2.5 h-2.5 fill-current" />
+                {language === "bn" ? "এক্সপ্রেস" : "FastPick"}
+              </span>
+            )}
+            {isEmiEligible && (
+              <span className="bg-blue-600/95 backdrop-blur-sm text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-sm">
+                0% EMI
+              </span>
+            )}
+          </div>
+          {hasVariants && (
+            <span className="bg-slate-900/80 dark:bg-slate-950/85 backdrop-blur-sm text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md">
+              {product.variants.length} {language === "bn" ? "রং/সাইজ" : "Options"}
+            </span>
+          )}
         </div>
       </Link>
 
       {/* Content */}
       <div className="p-3.5 flex flex-col flex-1">
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
-          <span className="font-bold text-emerald-600 dark:text-emerald-400 uppercase text-[10px] tracking-wider">
+          <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 uppercase text-[10px] tracking-wider">
+            <ShieldCheck className="w-3 h-3" />
             {product.brand}
           </span>
           <div className="flex items-center gap-1 text-amber-500 font-bold text-[11px]">
@@ -85,36 +140,70 @@ export function ProductCard({ product }: ProductCardProps) {
           {language === "bn" ? product.nameBn : product.nameEn}
         </Link>
 
-        {/* Price & Action */}
-        <div className="mt-auto pt-2.5 flex items-center justify-between border-t border-slate-100 dark:border-slate-800/80">
-          <div>
-            <p className="text-base font-black text-slate-900 dark:text-white font-mono">
-              {formatPrice(product.sellingPrice, language)}
-            </p>
-            {product.regularPrice > product.sellingPrice && (
-              <p className="text-xs text-slate-400 line-through font-mono">
-                {formatPrice(product.regularPrice, language)}
-              </p>
-            )}
+        {/* Price Block */}
+        <div className="mt-auto pt-2 space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <p className="text-base font-black text-slate-900 dark:text-white font-mono">
+                  {formatPrice(product.sellingPrice, language)}
+                </p>
+                {product.regularPrice > product.sellingPrice && (
+                  <p className="text-xs text-slate-400 line-through font-mono">
+                    {formatPrice(product.regularPrice, language)}
+                  </p>
+                )}
+              </div>
+              {savings > 0 && (
+                <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                  {language === "bn" ? `সাশ্রয় ${formatPrice(savings, language)}` : `Save ${formatPrice(savings, language)}`}
+                </p>
+              )}
+            </div>
           </div>
 
-          <button
-            onClick={handleQuickAdd}
-            disabled={!product.inStock}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 shadow-subtle active:scale-90 ${
-              justAdded
-                ? "bg-emerald-600 text-white ring-2 ring-emerald-500/30"
-                : "bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 dark:hover:bg-emerald-500 text-emerald-700 dark:text-emerald-300 hover:text-white dark:hover:text-slate-950"
-            }`}
-            title={language === "bn" ? "কার্টে যোগ করুন" : "Add to Cart"}
-            aria-label="Add to Cart"
-          >
-            {justAdded ? (
-              <Check className="w-4 h-4 animate-in zoom-in-75" />
-            ) : (
-              <ShoppingCart className="w-4 h-4" />
-            )}
-          </button>
+          {/* Arogga-style Inline Action Button / Quantity Stepper */}
+          {cartItem ? (
+            <div className="flex items-center justify-between bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 rounded-xl p-1 shadow-sm">
+              <button
+                type="button"
+                onClick={handleDecrement}
+                aria-label="Decrease quantity"
+                className="w-8 h-7 rounded-lg hover:bg-emerald-700 dark:hover:bg-emerald-400 flex items-center justify-center transition active:scale-90"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-xs font-extrabold font-mono">
+                {cartItem.quantity} {language === "bn" ? "টি কার্টে" : "in Cart"}
+              </span>
+              <button
+                type="button"
+                onClick={handleIncrement}
+                aria-label="Increase quantity"
+                className="w-8 h-7 rounded-lg hover:bg-emerald-700 dark:hover:bg-emerald-400 flex items-center justify-center transition active:scale-90"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleQuickAdd}
+              disabled={!product.inStock}
+              className="w-full py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 dark:hover:bg-emerald-500 text-emerald-700 dark:text-emerald-300 hover:text-white dark:hover:text-slate-950 border border-emerald-200/80 dark:border-emerald-800/60 hover:border-transparent font-bold text-xs flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ShoppingCart className="w-3.5 h-3.5" />
+              <span>
+                {!product.inStock
+                  ? language === "bn"
+                    ? "স্টক শেষ"
+                    : "Out of Stock"
+                  : language === "bn"
+                  ? "কার্টে যোগ করুন"
+                  : "Add to Cart"}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -8,6 +8,9 @@ interface LocaleContextType {
   setLanguage: (lang: Language) => void;
   toggleLanguage: () => void;
   t: (key: string) => string;
+  deliveryDistrict: string;
+  setDeliveryDistrict: (district: string) => void;
+  isInsideDhaka: boolean;
 }
 
 const DICTIONARY: Record<string, { en: string; bn: string }> = {
@@ -53,12 +56,17 @@ const LocaleContext = createContext<LocaleContextType | undefined>(undefined);
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en");
+  const [deliveryDistrict, setDeliveryDistrictState] = useState<string>("Dhaka");
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem("bd_ecom_locale") as Language;
       if (saved === "en" || saved === "bn") {
         setLanguageState(saved);
+      }
+      const savedDistrict = localStorage.getItem("bd_ecom_district");
+      if (savedDistrict) {
+        setDeliveryDistrictState(savedDistrict);
       }
     } catch {
       // localStorage fallback
@@ -69,6 +77,15 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     setLanguageState(lang);
     try {
       localStorage.setItem("bd_ecom_locale", lang);
+    } catch {
+      // ignore
+    }
+  };
+
+  const setDeliveryDistrict = (district: string) => {
+    setDeliveryDistrictState(district);
+    try {
+      localStorage.setItem("bd_ecom_district", district);
     } catch {
       // ignore
     }
@@ -85,7 +102,17 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <LocaleContext.Provider value={{ language, setLanguage, toggleLanguage, t }}>
+    <LocaleContext.Provider
+      value={{
+        language,
+        setLanguage,
+        toggleLanguage,
+        t,
+        deliveryDistrict,
+        setDeliveryDistrict,
+        isInsideDhaka: deliveryDistrict === "Dhaka",
+      }}
+    >
       <div className={language === "bn" ? "font-bengali" : "font-sans"}>
         {children}
       </div>
