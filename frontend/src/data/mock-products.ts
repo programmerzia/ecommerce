@@ -227,6 +227,312 @@ export const MOCK_PRODUCTS: Product[] = [
       { id: "var-8-1", sku: "WAL-BRN", color: "Vintage Tan Brown", regularPrice: 1800, sellingPrice: 1350, stock: 30 },
       { id: "var-8-2", sku: "WAL-BLK", color: "Classic Pitch Black", regularPrice: 1800, sellingPrice: 1350, stock: 22 }
     ]
+  },
+  {
+    id: "prod-9",
+    slug: "apple-iphone-15-pro-max-official-bd",
+    nameEn: "Apple iPhone 15 Pro Max (256GB Natural Titanium)",
+    nameBn: "অ্যাপল আইফোন ১৫ প্রো ম্যাক্স (২৫৬জিবি)",
+    categoryEn: "Smartphones & Tablets",
+    categoryBn: "স্মার্টফোন ও গ্যাজেট",
+    brand: "Apple",
+    descriptionEn: "Aerospace-grade titanium design, A17 Pro chip, 5x Telephoto camera, USB-C 10Gbps transfer, and 1-Year Official Apple Care Bangladesh Warranty.",
+    descriptionBn: "টাইটানিয়াম বডি, এ১৭ প্রো চিপ, ৫এক্স টেলিফটো ক্যামেরা ও অফিসিয়াল ওয়ারেন্টি সহ।",
+    regularPrice: 189999,
+    sellingPrice: 169500,
+    discountPercent: 11,
+    images: [
+      "https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.9,
+    reviewCount: 214,
+    featured: true,
+    flashSale: true,
+    flashSaleClaimed: 82,
+    variants: [
+      { id: "var-9-1", sku: "IP15PM-256-TI", color: "Natural Titanium", storage: "256GB", regularPrice: 189999, sellingPrice: 169500, stock: 12 },
+      { id: "var-9-2", sku: "IP15PM-512-BLK", color: "Black Titanium", storage: "512GB", regularPrice: 219999, sellingPrice: 196000, stock: 7 }
+    ]
+  },
+  {
+    id: "prod-10",
+    slug: "xiaomi-redmi-note-13-pro-5g-official",
+    nameEn: "Xiaomi Redmi Note 13 Pro 5G (8GB/256GB)",
+    nameBn: "শাওমি রেডমি নোট ১৩ প্রো ৫জি",
+    categoryEn: "Smartphones & Tablets",
+    categoryBn: "স্মার্টফোন ও গ্যাজেট",
+    brand: "Xiaomi",
+    descriptionEn: "200MP OIS camera, 1.5K 120Hz AMOLED curved display, Snapdragon 7s Gen 2 processor, and 67W turbo charging in the box.",
+    descriptionBn: "২০০ মেগাপিক্সেল ওআইএস ক্যামেরা, ১২০হার্জ অ্যামোলেড ডিসপ্লে ও ৬৭ ওয়াট টার্বো চার্জার।",
+    regularPrice: 39999,
+    sellingPrice: 34490,
+    discountPercent: 14,
+    images: [
+      "https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.7,
+    reviewCount: 168,
+    featured: true,
+    variants: [
+      { id: "var-10-1", sku: "RN13P-256-PUR", color: "Aurora Purple", storage: "256GB", regularPrice: 39999, sellingPrice: 34490, stock: 28 },
+      { id: "var-10-2", sku: "RN13P-256-BLK", color: "Midnight Black", storage: "256GB", regularPrice: 39999, sellingPrice: 34490, stock: 19 }
+    ]
+  },
+  {
+    id: "prod-11",
+    slug: "anker-soundcore-liberty-4-nc-earbuds",
+    nameEn: "Anker Soundcore Liberty 4 NC Wireless Earbuds",
+    nameBn: "অ্যাংকার সাউন্ডকোর লিবার্টি ৪ এনসি ইয়ারবাডস",
+    categoryEn: "Audio & Accessories",
+    categoryBn: "অডিও ও হেডফোন",
+    brand: "Anker",
+    descriptionEn: "98.5% noise reduction Adaptive ANC 2.0, Hi-Res LDAC audio, 50-hour total battery life with wireless charging, and IPX4 water resistance.",
+    descriptionBn: "৯৮.৫% নয়েজ ক্যান্সেলেশন, হাই-রেজ অডিও ও ৫০ ঘণ্টা ব্যাটারি ব্যাকআপ।",
+    regularPrice: 11500,
+    sellingPrice: 8950,
+    discountPercent: 22,
+    images: [
+      "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.8,
+    reviewCount: 310,
+    featured: true,
+    flashSale: true,
+    flashSaleClaimed: 76,
+    variants: [
+      { id: "var-11-1", sku: "ANK-L4NC-BLK", color: "Velvet Black", regularPrice: 11500, sellingPrice: 8950, stock: 34 },
+      { id: "var-11-2", sku: "ANK-L4NC-NAV", color: "Deep Navy", regularPrice: 11500, sellingPrice: 8950, stock: 16 }
+    ]
+  },
+  {
+    id: "prod-12",
+    slug: "jbl-flip-6-waterproof-bluetooth-speaker",
+    nameEn: "JBL Flip 6 Portable Waterproof Bluetooth Speaker",
+    nameBn: "জেবিএল ফ্লিপ ৬ ওয়াটারপ্রুফ ব্লুটুথ স্পিকার",
+    categoryEn: "Audio & Accessories",
+    categoryBn: "অডিও ও হেডফোন",
+    brand: "JBL",
+    descriptionEn: "Bold JBL Original Pro Sound with 2-way speaker system, IP67 waterproof and dustproof rating, PartyBoost support, and 12 hours of playtime.",
+    descriptionBn: "পাওয়ারফুল বেজ, আইপি৬৭ ওয়াটারপ্রুফ রেটিং ও ১২ ঘণ্টা মিউজিক প্লেটাইম।",
+    regularPrice: 15500,
+    sellingPrice: 12400,
+    discountPercent: 20,
+    images: [
+      "https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.8,
+    reviewCount: 95,
+    featured: true,
+    variants: [
+      { id: "var-12-1", sku: "JBL-F6-TEAL", color: "Ocean Teal", regularPrice: 15500, sellingPrice: 12400, stock: 18 },
+      { id: "var-12-2", sku: "JBL-F6-BLK", color: "Squad Black", regularPrice: 15500, sellingPrice: 12400, stock: 25 }
+    ]
+  },
+  {
+    id: "prod-13",
+    slug: "logitech-mx-master-3s-wireless-mouse",
+    nameEn: "Logitech MX Master 3S Performance Wireless Mouse",
+    nameBn: "লজিটেক এমএক্স মাস্টার ৩এস ওয়্যারলেস মাউস",
+    categoryEn: "Computers & Gaming",
+    categoryBn: "কম্পিউটার ও গেমিং",
+    brand: "Logitech",
+    descriptionEn: "8K DPI Any-Surface tracking (works on glass), MagSpeed electromagnetic scroll wheel, quiet clicks, and multi-device Flow connectivity.",
+    descriptionBn: "৮০০০ ডিপিআই সেন্সর, ম্যাগস্পিড স্ক্রল হুইল ও সাইলেন্ট ক্লিক প্রযুক্তি।",
+    regularPrice: 13500,
+    sellingPrice: 11200,
+    discountPercent: 17,
+    images: [
+      "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.9,
+    reviewCount: 142,
+    featured: true,
+    flashSale: true,
+    flashSaleClaimed: 68,
+    variants: [
+      { id: "var-13-1", sku: "LOGI-MX3S-GRP", color: "Graphite", regularPrice: 13500, sellingPrice: 11200, stock: 22 },
+      { id: "var-13-2", sku: "LOGI-MX3S-GRY", color: "Pale Gray", regularPrice: 13500, sellingPrice: 11200, stock: 10 }
+    ]
+  },
+  {
+    id: "prod-14",
+    slug: "apple-macbook-air-m3-13-inch-256gb",
+    nameEn: "Apple MacBook Air 13.6\" M3 Chip (8GB/256GB)",
+    nameBn: "অ্যাপল ম্যাকবুক এয়ার এম৩ (২৫৬জিবি)",
+    categoryEn: "Computers & Gaming",
+    categoryBn: "কম্পিউটার ও গেমিং",
+    brand: "Apple",
+    descriptionEn: "Supercharged by the M3 chip, Liquid Retina display, up to 18 hours battery life, MagSafe 3 charging, and fanless silent aluminum chassis.",
+    descriptionBn: "অ্যাপল এম৩ চিপ, লিকুইড রেটিনা ডিসপ্লে ও ১৮ ঘণ্টা ব্যাটারি লাইফ।",
+    regularPrice: 148000,
+    sellingPrice: 132500,
+    discountPercent: 10,
+    images: [
+      "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.9,
+    reviewCount: 74,
+    featured: true,
+    variants: [
+      { id: "var-14-1", sku: "MBA-M3-MID", color: "Midnight", storage: "256GB", regularPrice: 148000, sellingPrice: 132500, stock: 9 },
+      { id: "var-14-2", sku: "MBA-M3-STR", color: "Starlight", storage: "256GB", regularPrice: 148000, sellingPrice: 132500, stock: 6 }
+    ]
+  },
+  {
+    id: "prod-15",
+    slug: "aarong-slim-fit-handloom-cotton-shirt",
+    nameEn: "Aarong Taaga Man Slim-Fit Handloom Cotton Shirt",
+    nameBn: "আড়ং তাগা ম্যান স্লিম-ফিট কটন শার্ট",
+    categoryEn: "Fashion & Lifestyle",
+    categoryBn: "পুরুষদের ফ্যাশন",
+    brand: "Aarong",
+    descriptionEn: "Breathable 100% Bangladeshi woven cotton casual shirt tailored for humid weather. Features mother-of-pearl buttons and subtle textured weave.",
+    descriptionBn: "গরমের জন্য উপযোগী ১০০% সুতি কাপড়ে তৈরি আধুনিক স্লিম-ফিট ক্যাজুয়াল শার্ট।",
+    regularPrice: 2450,
+    sellingPrice: 1990,
+    discountPercent: 19,
+    images: [
+      "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.6,
+    reviewCount: 83,
+    featured: true,
+    variants: [
+      { id: "var-15-1", sku: "ARG-SHRT-M", size: "M", color: "Olive Sage", regularPrice: 2450, sellingPrice: 1990, stock: 25 },
+      { id: "var-15-2", sku: "ARG-SHRT-L", size: "L", color: "Olive Sage", regularPrice: 2450, sellingPrice: 1990, stock: 20 }
+    ]
+  },
+  {
+    id: "prod-16",
+    slug: "tangail-pure-katan-festive-silk-saree",
+    nameEn: "Tangail Pure Katan Zari Border Festive Saree",
+    nameBn: "টাঙ্গাইল পিওর কাতান জরি পাড় উৎসব শাড়ি",
+    categoryEn: "Women's Fashion",
+    categoryBn: "নারীদের ফ্যাশন",
+    brand: "Tangail Tant",
+    descriptionEn: "Handwoven Tangail Katan silk saree with intricate antique gold zari border and rich pallu. Comes with 1-meter matching running blouse piece.",
+    descriptionBn: "হাতে বোনা টাঙ্গাইল কাতান সিল্ক শাড়ি ও ম্যাচিং ব্লাউজ পিস। বিয়ে ও উৎসবের জন্য সেরা।",
+    regularPrice: 12500,
+    sellingPrice: 9450,
+    discountPercent: 24,
+    images: [
+      "https://images.unsplash.com/photo-1583391733956-6c78276477e2?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.8,
+    reviewCount: 112,
+    featured: true,
+    flashSale: true,
+    flashSaleClaimed: 71,
+    variants: [
+      { id: "var-16-1", sku: "TNG-KAT-MAR", color: "Royal Maroon", regularPrice: 12500, sellingPrice: 9450, stock: 15 },
+      { id: "var-16-2", sku: "TNG-KAT-EMR", color: "Emerald Green", regularPrice: 12500, sellingPrice: 9450, stock: 12 }
+    ]
+  },
+  {
+    id: "prod-17",
+    slug: "xiaomi-smart-air-purifier-4-compact",
+    nameEn: "Xiaomi Smart Air Purifier 4 Compact (HEPA 13)",
+    nameBn: "শাওমি স্মার্ট এয়ার পিউরিফায়ার ৪ কমপ্যাক্ট",
+    categoryEn: "Home & Kitchen",
+    categoryBn: "হোম ও কিচেন",
+    brand: "Xiaomi",
+    descriptionEn: "3-in-1 True HEPA filtration captures 99.97% of Dhaka dust, PM2.5 particles, and allergens. Whisper-quiet 20dB sleep mode with Mi Home Wi-Fi control.",
+    descriptionBn: "ধুলোবালি ও অ্যালার্জি ৯৯.৯৭% দূর করে। স্মার্টফোন অ্যাপ দিয়ে নিয়ন্ত্রণযোগ্য।",
+    regularPrice: 14500,
+    sellingPrice: 11800,
+    discountPercent: 19,
+    images: [
+      "https://images.unsplash.com/photo-1585771724684-38269d6639fd?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.7,
+    reviewCount: 64,
+    featured: true,
+    variants: [
+      { id: "var-17-1", sku: "MI-AP4C-WHT", color: "Matte White", regularPrice: 14500, sellingPrice: 11800, stock: 18 }
+    ]
+  },
+  {
+    id: "prod-18",
+    slug: "apple-watch-series-9-gps-45mm",
+    nameEn: "Apple Watch Series 9 GPS 45mm (Midnight Aluminum)",
+    nameBn: "অ্যাপল ওয়াচ সিরিজ ৯ (৪৫ মিমি)",
+    categoryEn: "Smartphones & Tablets",
+    categoryBn: "স্মার্টফোন ও গ্যাজেট",
+    brand: "Apple",
+    descriptionEn: "S9 SiP dual-core processor, Double Tap gesture, 2000-nit Always-On Retina display, Blood Oxygen & ECG health tracking, and crash detection.",
+    descriptionBn: "ডাবল ট্যাপ ফিচার, ২০০০ নিট ডিসপ্লে ও ইসিজি হেলথ মনিটরিং।",
+    regularPrice: 54000,
+    sellingPrice: 46500,
+    discountPercent: 14,
+    images: [
+      "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.9,
+    reviewCount: 130,
+    featured: true,
+    variants: [
+      { id: "var-18-1", sku: "AWS9-45-MID", color: "Midnight", regularPrice: 54000, sellingPrice: 46500, stock: 14 },
+      { id: "var-18-2", sku: "AWS9-45-STR", color: "Starlight", regularPrice: 54000, sellingPrice: 46500, stock: 11 }
+    ]
+  },
+  {
+    id: "prod-19",
+    slug: "bengal-craft-executive-leather-laptop-briefcase",
+    nameEn: "Executive Full-Grain Leather 15.6\" Laptop Briefcase",
+    nameBn: "অফিসিয়াল লেদার ল্যাপটপ ব্রিফকেস",
+    categoryEn: "Leather Goods",
+    categoryBn: "লেদার ও এক্সেসরিজ",
+    brand: "Bengal Craft",
+    descriptionEn: "Spacious padded laptop compartment up to 15.6 inches, YKK brass zippers, detachable leather shoulder strap, and water-resistant lining.",
+    descriptionBn: "১৫.৬ ইঞ্চি ল্যাপটপ কম্পার্টমেন্ট, ওয়াইকেকে জিপার ও ১০০% আসল চামড়ার ব্যাগ।",
+    regularPrice: 6800,
+    sellingPrice: 5250,
+    discountPercent: 23,
+    images: [
+      "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.8,
+    reviewCount: 49,
+    featured: true,
+    variants: [
+      { id: "var-19-1", sku: "BAG-BRN-15", color: "Chestnut Brown", regularPrice: 6800, sellingPrice: 5250, stock: 16 },
+      { id: "var-19-2", sku: "BAG-BLK-15", color: "Espresso Black", regularPrice: 6800, sellingPrice: 5250, stock: 12 }
+    ]
+  },
+  {
+    id: "prod-20",
+    slug: "philips-problend-750w-mixer-grinder",
+    nameEn: "Philips ProBlend 750W Heavy-Duty Mixer Grinder (3 Jars)",
+    nameBn: "ফিলিপস ৭৫০ ওয়াট মিক্সার গ্রাইন্ডার",
+    categoryEn: "Home & Kitchen",
+    categoryBn: "হোম ও কিচেন",
+    brand: "Philips",
+    descriptionEn: "Turbo 750W copper motor built for tough Bangladeshi spice grinding, 3 stainless steel leak-proof jars, and 2-Year Philips Official Warranty.",
+    descriptionBn: "৭৫০ ওয়াট কপার মোটর ও ৩টি স্টেইনলেস স্টিল জার সহ অফিসিয়াল ওয়ারেন্টি।",
+    regularPrice: 7900,
+    sellingPrice: 6490,
+    discountPercent: 18,
+    images: [
+      "https://images.unsplash.com/photo-1570222094114-d054a817e56b?auto=format&fit=crop&w=800&q=80"
+    ],
+    inStock: true,
+    rating: 4.7,
+    reviewCount: 158,
+    featured: true,
+    variants: [
+      { id: "var-20-1", sku: "PH-MG-750", color: "Black & Steel", regularPrice: 7900, sellingPrice: 6490, stock: 26 }
+    ]
   }
 ];
 

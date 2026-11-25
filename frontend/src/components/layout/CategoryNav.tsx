@@ -137,7 +137,7 @@ export function CategoryNav() {
       className="bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800/80 transition-colors duration-200 relative z-30"
     >
       {/* Desktop MegaMenu Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 hidden md:block">
+      <div className="w-full px-4 sm:px-6 lg:px-8 hidden md:block">
         <div className="flex items-center justify-between">
           {/* Mega Dropdown Trigger */}
           <div className="relative">
@@ -198,7 +198,7 @@ export function CategoryNav() {
         {/* Full-Width 3-Pane Pickaboo/Arogga MegaMenu Panel */}
         {megaOpen && (
           <div className="absolute left-0 right-0 top-full bg-white dark:bg-slate-900 border-b border-t border-slate-200 dark:border-slate-800 shadow-2xl z-40 animate-in fade-in duration-150">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+            <div className="w-full px-4 sm:px-6 lg:px-8 py-5">
               <div className="grid grid-cols-12 gap-6">
                 {/* Pane 1: Main Categories List */}
                 <div className="col-span-3 border-r border-slate-100 dark:border-slate-800 pr-4 space-y-1">

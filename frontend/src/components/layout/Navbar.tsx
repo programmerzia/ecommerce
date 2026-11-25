@@ -112,51 +112,44 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 bg-white dark:bg-slate-950/95 backdrop-blur-md shadow-subtle border-b border-slate-200 dark:border-slate-800/80 transition-colors duration-200">
-      {/* Top Utility Announcement Bar */}
-      <div className="bg-slate-900 text-slate-300 text-xs py-1.5 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <span className="flex items-center gap-1.5 text-slate-200 font-medium">
-              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              {language === "bn" ? "সারা বাংলাদেশে ক্যাশ অন ডেলিভারি ও দ্রুত শিপিং" : "Nationwide Cash on Delivery & Express Delivery Across 64 Districts"}
-            </span>
-            <span className="hidden md:inline-flex items-center gap-1 text-slate-400">
-              <PhoneCall className="w-3.5 h-3.5 text-emerald-400" />
-              <span>+880 9612-345678</span>
+      {/* Slim Modern Campaign Strip (No phone number clutter) */}
+      <div className="bg-emerald-700 dark:bg-emerald-950 text-white text-[11px] py-1 px-4 sm:px-6 lg:px-8 border-b border-emerald-600/40 dark:border-emerald-900">
+        <div className="w-full flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 truncate font-medium">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="w-3 h-3 text-emerald-200 shrink-0" />
+              {language === "bn"
+                ? "২,৫০০+ টাকার অর্ডারে ফ্রি ডেলিভারি (কোড: FREESHIP) • ৩৬ মাস পর্যন্ত ০% ইএমআই"
+                : "Free Delivery on ৳2,500+ (Code: FREESHIP) • Up to 36 Months 0% EMI"}
             </span>
           </div>
 
-          <div className="flex items-center space-x-2.5">
-            {/* Theme Switcher in Utility Bar */}
-            <ThemeToggle className="scale-90" />
-
-            {/* Language Switcher */}
+          <div className="flex items-center space-x-2.5 shrink-0">
             <button
               onClick={toggleLanguage}
-              className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded-md text-xs font-semibold transition"
+              className="flex items-center gap-1 bg-white/15 hover:bg-white/25 text-white px-2 py-0.5 rounded text-[11px] font-bold transition"
               title="Toggle English / বাংলা"
             >
-              <Globe className="w-3.5 h-3.5 text-emerald-400" />
+              <Globe className="w-3 h-3" />
               <span>{language === "en" ? "বাংলা" : "English"}</span>
             </button>
 
-            {/* Admin Switcher Pill */}
             <Link
               href="/admin"
-              className="hidden sm:inline-flex items-center gap-1 bg-emerald-600/30 text-emerald-300 hover:bg-emerald-600/40 border border-emerald-500/30 px-2.5 py-1 rounded-md font-semibold text-xs transition"
+              className="hidden sm:inline-flex items-center gap-1 bg-slate-950/35 hover:bg-slate-950/55 text-emerald-100 px-2.5 py-0.5 rounded font-bold text-[11px] transition"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <ShieldCheck className="w-3 h-3 text-emerald-300" />
               <span>{t("adminPortal")}</span>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Main Navigation Header */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3">
-        <div className="flex items-center justify-between gap-3 lg:gap-5">
+      {/* Full-Width Main Navigation Header */}
+      <div className="w-full px-4 sm:px-6 lg:px-8 py-3">
+        <div className="flex items-center justify-between gap-3 lg:gap-6">
           {/* Logo, Mobile Menu & Arogga-style Deliver-To Selector */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="lg:hidden p-1.5 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -246,7 +239,7 @@ export function Navbar() {
           </div>
 
           {/* Pickaboo-style Category-Scoped Search Bar */}
-          <div ref={searchRef} className="flex-1 max-w-2xl relative hidden md:block">
+          <div ref={searchRef} className="flex-1 max-w-3xl relative hidden md:block">
             <form
               onSubmit={handleSearchSubmit}
               className="flex items-center bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 focus-within:border-emerald-600 dark:focus-within:border-emerald-500 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-full p-1 transition"

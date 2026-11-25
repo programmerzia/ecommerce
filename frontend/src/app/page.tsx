@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Sparkles, TrendingUp } from "lucide-react";
+import Image from "next/image";
+import { ArrowRight, Sparkles, TrendingUp, LayoutGrid } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { CategoryNav } from "@/components/layout/CategoryNav";
 import { TrustBar } from "@/components/layout/TrustBar";
@@ -17,6 +18,7 @@ import { ProductCard } from "@/components/commerce/ProductCard";
 import { CartDrawer } from "@/components/commerce/CartDrawer";
 import { useLocale } from "@/context/LocaleContext";
 import { MOCK_PRODUCTS } from "@/data/mock-products";
+import { formatPrice } from "@/lib/formatters";
 
 const COLLECTION_TABS = [
   { id: "all", labelEn: "All Collections", labelBn: "সব পণ্য" },
@@ -25,6 +27,8 @@ const COLLECTION_TABS = [
   { id: "Fashion & Lifestyle", labelEn: "Men's Fashion", labelBn: "পুরুষদের ফ্যাশন" },
   { id: "Women's Fashion", labelEn: "Sarees & Women", labelBn: "নারীদের ফ্যাশন" },
   { id: "Computers", labelEn: "Keyboards & PC", labelBn: "কিবোর্ড ও পিসি" },
+  { id: "Home", labelEn: "Home & Kitchen", labelBn: "হোম ও কিচেন" },
+  { id: "Leather", labelEn: "Leather Goods", labelBn: "লেদার" },
 ];
 
 export default function HomePage() {
@@ -33,22 +37,97 @@ export default function HomePage() {
 
   const featuredProducts =
     selectedCollection === "all"
-      ? MOCK_PRODUCTS.filter((p) => p.featured)
+      ? MOCK_PRODUCTS.slice(0, 12)
       : MOCK_PRODUCTS.filter((p) => p.categoryEn.includes(selectedCollection));
 
-  const bestSellers = MOCK_PRODUCTS.slice(2, 6);
+  const bestSellers = MOCK_PRODUCTS.slice(6, 12);
+
+  // Amazon/Flipkart style 2x2 Bento Clusters
+  const bentoClusters = [
+    {
+      titleEn: "Flagship Tech & Audio Deals",
+      titleBn: "ফ্ল্যাগশিপ টেক ও অডিও ডিল",
+      link: "/products?category=smartphones",
+      items: [MOCK_PRODUCTS[0], MOCK_PRODUCTS[8], MOCK_PRODUCTS[1], MOCK_PRODUCTS[10]].filter(Boolean),
+    },
+    {
+      titleEn: "Festive Fashion & Jamdani",
+      titleBn: "উৎসবের ফ্যাশন ও জামদানি",
+      link: "/products?category=womens-fashion",
+      items: [MOCK_PRODUCTS[2], MOCK_PRODUCTS[3], MOCK_PRODUCTS[14], MOCK_PRODUCTS[15]].filter(Boolean),
+    },
+    {
+      titleEn: "Work, Gaming & Smart Home",
+      titleBn: "ওয়ার্ক, গেমিং ও স্মার্ট হোম",
+      link: "/products?category=computers",
+      items: [MOCK_PRODUCTS[5], MOCK_PRODUCTS[12], MOCK_PRODUCTS[13], MOCK_PRODUCTS[16]].filter(Boolean),
+    },
+  ];
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200 pb-16 md:pb-0">
       <Navbar />
       <CategoryNav />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 w-full flex-1">
+      <main className="w-full px-4 sm:px-6 lg:px-8 flex-1">
         {/* Asymmetric Pickaboo/Arogga Hero & Quick Service Strip */}
         <HeroBanner />
 
-        {/* Live Flash Sale with Ticking Timer */}
+        {/* Live Flash Sale (6-Column Dense Grid) */}
         <FlashSaleSection />
+
+        {/* Amazon/Flipkart-Style 2x2 Departmental Bento Blocks */}
+        <section className="my-8 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+          {bentoClusters.map((cluster, idx) => (
+            <div
+              key={idx}
+              className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-subtle flex flex-col"
+            >
+              <div className="flex items-center justify-between mb-3.5">
+                <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
+                  {language === "bn" ? cluster.titleBn : cluster.titleEn}
+                </h3>
+                <Link
+                  href={cluster.link}
+                  className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-0.5 shrink-0"
+                >
+                  <span>{language === "bn" ? "সব দেখুন" : "See more"}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 gap-3 flex-1">
+                {cluster.items.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/products/${item.slug}`}
+                    className="group block rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800/80 p-2 hover:border-emerald-300 dark:hover:border-emerald-700 transition"
+                  >
+                    <div className="relative aspect-square rounded-lg overflow-hidden bg-white dark:bg-slate-900 mb-2">
+                      <Image
+                        src={item.images[0]}
+                        alt={item.nameEn}
+                        fill
+                        sizes="(max-width: 768px) 40vw, 180px"
+                        className="object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      {item.discountPercent && (
+                        <span className="absolute top-1.5 left-1.5 bg-rose-600 text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded">
+                          -{item.discountPercent}%
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] font-bold text-slate-800 dark:text-slate-200 line-clamp-1 group-hover:text-emerald-600 dark:group-hover:text-emerald-400">
+                      {language === "bn" ? item.nameBn : item.nameEn}
+                    </p>
+                    <p className="text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      {formatPrice(item.sellingPrice, language)}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
 
         {/* Category Visual Grid */}
         <CategoryGrid />
@@ -56,7 +135,7 @@ export default function HomePage() {
         {/* Official Brand Stores Strip */}
         <BrandStoresStrip />
 
-        {/* Featured Products Section with Interactive Category Tabs */}
+        {/* Featured Collections Section (Up to 12 products in 6-col grid) */}
         <section className="my-10">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
             <div className="flex items-center gap-2.5">
@@ -77,7 +156,7 @@ export default function HomePage() {
               href="/products"
               className="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center gap-1 transition self-start sm:self-auto"
             >
-              <span>{language === "bn" ? "সবগুলো দেখুন" : "View All"}</span>
+              <span>{language === "bn" ? "সবগুলো দেখুন" : "View All Catalog"}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -103,7 +182,7 @@ export default function HomePage() {
             })}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
             {featuredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
@@ -113,7 +192,7 @@ export default function HomePage() {
         {/* 4 Pillars Trust Bar */}
         <TrustBar />
 
-        {/* Best Sellers Section */}
+        {/* Trending Best Sellers (6-Col) */}
         <section className="my-10">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-2.5">
@@ -139,8 +218,46 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
             {bestSellers.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+
+        {/* Just For You: Full Marketplace Discovery Feed (All 20 Products) */}
+        <section className="my-10">
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2.5 bg-amber-100 dark:bg-amber-950/60 rounded-xl text-amber-700 dark:text-amber-300">
+                <LayoutGrid className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                    {language === "bn" ? "আপনার জন্য সকল পণ্য" : "Just For You — All Products"}
+                  </h2>
+                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    {MOCK_PRODUCTS.length}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {language === "bn" ? "এক নজরে সম্পূর্ণ কালেকশন ব্রাউজ করুন" : "Explore our full high-density marketplace catalog"}
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/products"
+              className="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center gap-1 transition"
+            >
+              <span>{language === "bn" ? "ফিল্টার ও সার্চ করুন" : "Filter & Sort"}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+            {MOCK_PRODUCTS.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>
