@@ -19,16 +19,17 @@ import { CartDrawer } from "@/components/commerce/CartDrawer";
 import { useLocale } from "@/context/LocaleContext";
 import { MOCK_PRODUCTS } from "@/data/mock-products";
 import { formatPrice } from "@/lib/formatters";
+import { matchesCategory } from "@/lib/catalog";
 
 const COLLECTION_TABS = [
   { id: "all", labelEn: "All Collections", labelBn: "সব পণ্য" },
-  { id: "Smartphones", labelEn: "Smartphones", labelBn: "স্মার্টফোন" },
-  { id: "Audio", labelEn: "Audio", labelBn: "অডিও" },
-  { id: "Fashion & Lifestyle", labelEn: "Men's Fashion", labelBn: "পুরুষদের ফ্যাশন" },
-  { id: "Women's Fashion", labelEn: "Sarees & Women", labelBn: "নারীদের ফ্যাশন" },
-  { id: "Computers", labelEn: "Keyboards & PC", labelBn: "কিবোর্ড ও পিসি" },
-  { id: "Home", labelEn: "Home & Kitchen", labelBn: "হোম ও কিচেন" },
-  { id: "Leather", labelEn: "Leather Goods", labelBn: "লেদার" },
+  { id: "smartphones", labelEn: "Smartphones", labelBn: "স্মার্টফোন" },
+  { id: "audio", labelEn: "Audio", labelBn: "অডিও" },
+  { id: "mens-fashion", labelEn: "Men's Fashion", labelBn: "পুরুষদের ফ্যাশন" },
+  { id: "womens-fashion", labelEn: "Sarees & Women", labelBn: "নারীদের ফ্যাশন" },
+  { id: "computers", labelEn: "Keyboards & PC", labelBn: "কিবোর্ড ও পিসি" },
+  { id: "home", labelEn: "Home & Kitchen", labelBn: "হোম ও কিচেন" },
+  { id: "leather", labelEn: "Leather Goods", labelBn: "লেদার" },
 ];
 
 export default function HomePage() {
@@ -38,7 +39,7 @@ export default function HomePage() {
   const featuredProducts =
     selectedCollection === "all"
       ? MOCK_PRODUCTS.slice(0, 12)
-      : MOCK_PRODUCTS.filter((p) => p.categoryEn.includes(selectedCollection));
+      : MOCK_PRODUCTS.filter((p) => matchesCategory(p, selectedCollection));
 
   const bestSellers = MOCK_PRODUCTS.slice(6, 12);
 
@@ -69,7 +70,7 @@ export default function HomePage() {
       <Navbar />
       <CategoryNav />
 
-      <main className="w-full px-4 sm:px-6 lg:px-8 flex-1">
+      <main className="store-container flex-1">
         {/* Asymmetric Pickaboo/Arogga Hero & Quick Service Strip */}
         <HeroBanner />
 
@@ -242,7 +243,7 @@ export default function HomePage() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {language === "bn" ? "এক নজরে সম্পূর্ণ কালেকশন ব্রাউজ করুন" : "Explore our full high-density marketplace catalog"}
+                  {language === "bn" ? "এক নজরে সম্পূর্ণ কালেকশন ব্রাউজ করুন" : "Explore our complete store catalog in one view"}
                 </p>
               </div>
             </div>

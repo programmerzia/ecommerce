@@ -23,7 +23,7 @@ export function Footer() {
     <footer className="bg-slate-900 dark:bg-slate-950 text-slate-400 text-sm mt-auto border-t border-slate-800">
       {/* Upper Newsletter Section */}
       <div className="border-b border-slate-800 py-10">
-        <div className="w-full px-4 sm:px-6 lg:px-8">
+        <div className="store-container">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
             <div>
               <h3 className="text-lg font-bold text-white">
@@ -62,7 +62,7 @@ export function Footer() {
       </div>
 
       {/* Main Links Grid */}
-      <div className="w-full px-4 sm:px-6 lg:px-8 py-12">
+      <div className="store-container py-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8">
           {/* Brand Info */}
           <div className="lg:col-span-2 space-y-4">
@@ -150,7 +150,7 @@ export function Footer() {
 
       {/* Copyright Subfooter */}
       <div className="border-t border-slate-800 py-4 bg-slate-950 text-xs">
-        <div className="w-full px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-500">
+        <div className="store-container flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-500">
           <p>© 2026 Vivacom Technologies Ltd. All rights reserved. DBID Registration No: 88192039.</p>
           <div className="flex items-center space-x-4">
             <Link href="/admin" className="text-emerald-500 hover:underline">Admin Console</Link>

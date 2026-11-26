@@ -11,7 +11,6 @@ import {
   Package,
   Globe,
   ShieldCheck,
-  PhoneCall,
   Menu,
   X,
   Sparkles,
@@ -28,6 +27,7 @@ import { useAuth } from "@/context/AuthContext";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { MOCK_PRODUCTS } from "@/data/mock-products";
 import { formatPrice } from "@/lib/formatters";
+import { filterProducts } from "@/lib/catalog";
 
 const QUICK_DISTRICTS = [
   { name: "Dhaka", bn: "ঢাকা", fee: 60, eta: "Same-Day / 3-6 Hrs" },
@@ -69,16 +69,7 @@ export function Navbar() {
   const locationRef = useRef<HTMLDivElement>(null);
 
   const searchResults = searchQuery.trim()
-    ? MOCK_PRODUCTS.filter((p) => {
-        const catKey = searchCat.replace("mens-", "").replace("womens-", "women").replace("-", " ");
-        const matchesCat = searchCat === "all" || p.categoryEn.toLowerCase().includes(catKey);
-        const matchesText =
-          p.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.nameBn.includes(searchQuery) ||
-          p.brand.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.variants.some((v) => v.sku.toLowerCase().includes(searchQuery.toLowerCase()));
-        return matchesCat && matchesText;
-      }).slice(0, 5)
+    ? filterProducts(MOCK_PRODUCTS, { query: searchQuery, category: searchCat }).slice(0, 5)
     : [];
 
   useEffect(() => {
@@ -113,8 +104,8 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 bg-white dark:bg-slate-950/95 backdrop-blur-md shadow-subtle border-b border-slate-200 dark:border-slate-800/80 transition-colors duration-200">
       {/* Slim Modern Campaign Strip (No phone number clutter) */}
-      <div className="bg-emerald-700 dark:bg-emerald-950 text-white text-[11px] py-1 px-4 sm:px-6 lg:px-8 border-b border-emerald-600/40 dark:border-emerald-900">
-        <div className="w-full flex items-center justify-between gap-4">
+      <div className="bg-emerald-700 dark:bg-emerald-950 text-white text-[11px] py-1 border-b border-emerald-600/40 dark:border-emerald-900">
+        <div className="store-container flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 truncate font-medium">
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="w-3 h-3 text-emerald-200 shrink-0" />
@@ -145,8 +136,8 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Full-Width Main Navigation Header */}
-      <div className="w-full px-4 sm:px-6 lg:px-8 py-3">
+      {/* Main Navigation Header */}
+      <div className="store-container py-3">
         <div className="flex items-center justify-between gap-3 lg:gap-6">
           {/* Logo, Mobile Menu & Arogga-style Deliver-To Selector */}
           <div className="flex items-center gap-3 shrink-0">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, Suspense } from "react";
+import React, { useState, useMemo, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Filter, SlidersHorizontal, ArrowUpDown } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
@@ -12,6 +12,7 @@ import { ProductCard } from "@/components/commerce/ProductCard";
 import { ProductFilters } from "@/components/commerce/ProductFilters";
 import { useLocale } from "@/context/LocaleContext";
 import { MOCK_PRODUCTS } from "@/data/mock-products";
+import { filterProducts } from "@/lib/catalog";
 
 function CatalogContent() {
   const { language } = useLocale();
@@ -28,57 +29,26 @@ function CatalogContent() {
   const [sortBy, setSortBy] = useState<"featured" | "price-asc" | "price-desc" | "rating">("featured");
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
+  // Sync URL query params when navigating between categories/searches while on /products
+  useEffect(() => {
+    setSearchQuery(searchParams.get("q") || "");
+    setSelectedCategory(searchParams.get("category") || null);
+  }, [searchParams]);
+
   // Collect unique brands
   const brands = useMemo(() => {
     return Array.from(new Set(MOCK_PRODUCTS.map((p) => p.brand))).sort();
   }, []);
 
-  // Filtered products list
+  // Filtered products list via shared catalog helper
   const filteredProducts = useMemo(() => {
-    return MOCK_PRODUCTS.filter((product) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchesQuery =
-          product.nameEn.toLowerCase().includes(q) ||
-          product.nameBn.includes(q) ||
-          product.brand.toLowerCase().includes(q) ||
-          product.variants.some((v) => v.sku.toLowerCase().includes(q));
-        if (!matchesQuery) return false;
-      }
-
-      if (selectedCategory) {
-        // Map category ID to matches
-        const catMap: Record<string, string> = {
-          smartphones: "Smartphones & Tablets",
-          audio: "Audio & Accessories",
-          "mens-fashion": "Fashion & Lifestyle",
-          "womens-fashion": "Women's Fashion",
-          computers: "Computers & Gaming",
-          "home-kitchen": "Home & Kitchen",
-          leather: "Leather Goods",
-        };
-        const expected = catMap[selectedCategory] || selectedCategory;
-        if (product.categoryEn !== expected) return false;
-      }
-
-      if (selectedBrand && product.brand !== selectedBrand) {
-        return false;
-      }
-
-      if (inStockOnly && !product.inStock) {
-        return false;
-      }
-
-      if (product.sellingPrice > maxPrice) {
-        return false;
-      }
-
-      return true;
-    }).sort((a, b) => {
-      if (sortBy === "price-asc") return a.sellingPrice - b.sellingPrice;
-      if (sortBy === "price-desc") return b.sellingPrice - a.sellingPrice;
-      if (sortBy === "rating") return b.rating - a.rating;
-      return 0; // featured default
+    return filterProducts(MOCK_PRODUCTS, {
+      query: searchQuery,
+      category: selectedCategory,
+      brand: selectedBrand,
+      inStockOnly,
+      maxPrice,
+      sortBy,
     });
   }, [searchQuery, selectedCategory, selectedBrand, inStockOnly, maxPrice, sortBy]);
 
@@ -95,7 +65,7 @@ function CatalogContent() {
       <Navbar />
       <CategoryNav />
 
-      <main className="w-full px-4 sm:px-6 lg:px-8 py-6 flex-1">
+      <main className="store-container py-6 flex-1">
         {/* Breadcrumb & Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
           <div>

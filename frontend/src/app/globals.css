@@ -4,6 +4,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  .store-container {
+    @apply w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10;
+  }
+}
+
 :root {
   --foreground-rgb: 15, 23, 42;
   --background-rgb: 248, 250, 252;

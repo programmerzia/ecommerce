@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
 
@@ -80,11 +81,12 @@ export function CategoryGrid() {
             href={`/products?category=${cat.id}`}
             className="group relative rounded-xl overflow-hidden aspect-[4/5] bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-subtle hover:shadow-card transition-all duration-300 flex flex-col justify-end p-3.5"
           >
-            <img
+            <Image
               src={cat.image}
               alt={cat.nameEn}
-              className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 opacity-80"
-              loading="lazy"
+              fill
+              sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 16vw"
+              className="object-cover group-hover:scale-110 transition-transform duration-500 opacity-80"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent" />
             

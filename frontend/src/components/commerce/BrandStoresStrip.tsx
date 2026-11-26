@@ -26,12 +26,12 @@ export function BrandStoresStrip() {
           </div>
           <div>
             <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              {language === "bn" ? "অফিসিয়াল ব্র্যান্ড স্টোর" : "Official Brand Stores"}
+              {language === "bn" ? "আমাদের অনুমোদিত ব্র্যান্ডসমূহ" : "Authorized Brands We Carry"}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {language === "bn"
-                ? "অনুমোদিত ব্র্যান্ড থেকে সরাসরি ১০০% অরিজিনাল পণ্য"
-                : "Shop directly from authorized brand flagships with official warranty"}
+                ? "সরাসরি অনুমোদিত পরিবেশক থেকে সংগৃহীত ১০০% অরিজিনাল পণ্য"
+                : "100% genuine products sourced from official brand distributors with warranty"}
             </p>
           </div>
         </div>

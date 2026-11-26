@@ -21,6 +21,7 @@ import {
 import { useLocale } from "@/context/LocaleContext";
 import { CATEGORIES, MOCK_PRODUCTS } from "@/data/mock-products";
 import { formatPrice } from "@/lib/formatters";
+import { matchesCategory } from "@/lib/catalog";
 
 const ICON_MAP: Record<string, React.ReactNode> = {
   Smartphone: <Smartphone className="w-4 h-4" />,
@@ -35,12 +36,10 @@ const ICON_MAP: Record<string, React.ReactNode> = {
 interface MegaMenuData {
   subcategories: { en: string; bn: string; query: string }[];
   brands: string[];
-  matchKey: string;
 }
 
 const MEGAMENU_DATA: Record<string, MegaMenuData> = {
   smartphones: {
-    matchKey: "Smartphones",
     subcategories: [
       { en: "Flagship 5G Smartphones", bn: "ফ্ল্যাগশিপ ৫জি ফোন", query: "smartphones" },
       { en: "Mid-Range & Budget Phones", bn: "মিড-রেঞ্জ স্মার্টফোন", query: "smartphones" },
@@ -52,7 +51,6 @@ const MEGAMENU_DATA: Record<string, MegaMenuData> = {
     brands: ["Samsung", "Apple", "Xiaomi", "OnePlus", "Google Pixel"],
   },
   audio: {
-    matchKey: "Audio",
     subcategories: [
       { en: "ANC Wireless Headphones", bn: "এএনসি হেডফোন", query: "audio" },
       { en: "TWS Earbuds", bn: "টিডব্লিউএস ইয়ারবাডস", query: "audio" },
@@ -64,7 +62,6 @@ const MEGAMENU_DATA: Record<string, MegaMenuData> = {
     brands: ["Sony", "Anker", "JBL", "Baseus", "Apple"],
   },
   "mens-fashion": {
-    matchKey: "Fashion",
     subcategories: [
       { en: "Premium Festive Panjabi", bn: "প্রিমিয়াম পাঞ্জাবি", query: "mens-fashion" },
       { en: "Cotton Casual Shirts", bn: "ক্যাজুয়াল শার্ট", query: "mens-fashion" },
@@ -76,7 +73,6 @@ const MEGAMENU_DATA: Record<string, MegaMenuData> = {
     brands: ["Aarong", "Ecstasy", "Sailor", "Yellow", "Apex"],
   },
   "womens-fashion": {
-    matchKey: "Women",
     subcategories: [
       { en: "Dhakai Handloom Jamdani", bn: "ঢাকাই জামদানি শাড়ি", query: "womens-fashion" },
       { en: "Katan & Muslin Silk", bn: "কাতান ও মসলিন শাড়ি", query: "womens-fashion" },
@@ -88,7 +84,6 @@ const MEGAMENU_DATA: Record<string, MegaMenuData> = {
     brands: ["Aarong", "Tangail Tant", "Kay Kraft", "Bata"],
   },
   computers: {
-    matchKey: "Computers",
     subcategories: [
       { en: "Mechanical Keyboards", bn: "মেকানিক্যাল কিবোর্ড", query: "computers" },
       { en: "Wireless Gaming Mice", bn: "গেমিং মাউস", query: "computers" },
@@ -100,7 +95,6 @@ const MEGAMENU_DATA: Record<string, MegaMenuData> = {
     brands: ["Keychron", "Logitech", "Apple", "ASUS", "HP"],
   },
   home: {
-    matchKey: "Home",
     subcategories: [
       { en: "Smart Air Purifiers", bn: "এয়ার পিউরিফায়ার", query: "home" },
       { en: "Coffee Makers & Kettles", bn: "কফি মেকার ও কেটলি", query: "home" },
@@ -110,7 +104,6 @@ const MEGAMENU_DATA: Record<string, MegaMenuData> = {
     brands: ["Philips", "Miyako", "Xiaomi", "Walton"],
   },
   leather: {
-    matchKey: "Leather",
     subcategories: [
       { en: "Full-Grain Leather Wallets", bn: "লেদার ওয়ালেট", query: "leather" },
       { en: "Executive Office Bags", bn: "অফিস ব্যাগ", query: "leather" },
@@ -129,7 +122,7 @@ export function CategoryNav() {
   const activeCategory = CATEGORIES.find((c) => c.id === activeCatId) || CATEGORIES[0];
   const activeMega = MEGAMENU_DATA[activeCatId] || MEGAMENU_DATA.smartphones;
   const spotlightProduct =
-    MOCK_PRODUCTS.find((p) => p.categoryEn.includes(activeMega.matchKey)) || MOCK_PRODUCTS[0];
+    MOCK_PRODUCTS.find((p) => matchesCategory(p, activeCatId)) || MOCK_PRODUCTS[0];
 
   return (
     <nav
@@ -137,7 +130,7 @@ export function CategoryNav() {
       className="bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800/80 transition-colors duration-200 relative z-30"
     >
       {/* Desktop MegaMenu Bar */}
-      <div className="w-full px-4 sm:px-6 lg:px-8 hidden md:block">
+      <div className="store-container hidden md:block">
         <div className="flex items-center justify-between">
           {/* Mega Dropdown Trigger */}
           <div className="relative">
@@ -198,7 +191,7 @@ export function CategoryNav() {
         {/* Full-Width 3-Pane Pickaboo/Arogga MegaMenu Panel */}
         {megaOpen && (
           <div className="absolute left-0 right-0 top-full bg-white dark:bg-slate-900 border-b border-t border-slate-200 dark:border-slate-800 shadow-2xl z-40 animate-in fade-in duration-150">
-            <div className="w-full px-4 sm:px-6 lg:px-8 py-5">
+            <div className="store-container py-5">
               <div className="grid grid-cols-12 gap-6">
                 {/* Pane 1: Main Categories List */}
                 <div className="col-span-3 border-r border-slate-100 dark:border-slate-800 pr-4 space-y-1">

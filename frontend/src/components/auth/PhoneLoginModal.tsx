@@ -72,6 +72,14 @@ export function PhoneLoginModal() {
     }
   };
 
+  useEffect(() => {
+    if (step !== "success") return;
+    const timer = setTimeout(() => {
+      closeLoginModal();
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [step, closeLoginModal]);
+
   const handleVerifyOtp = (e: React.FormEvent) => {
     e.preventDefault();
     const code = otp.join("");
@@ -81,7 +89,6 @@ export function PhoneLoginModal() {
       );
       return;
     }
-    // Accept demo OTP 1234 or any 4 digits for smooth interactive testing
     if (code !== "1234" && code !== "0000") {
       setError(
         language === "bn"
@@ -95,9 +102,6 @@ export function PhoneLoginModal() {
     const displayName = cleaned === "01712345678" ? "Ziaur Rahman" : `Customer (${cleaned.slice(-4)})`;
     login(cleaned, displayName);
     setStep("success");
-    setTimeout(() => {
-      closeLoginModal();
-    }, 1000);
   };
 
   const fillDemoOtp = () => {
