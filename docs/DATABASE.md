@@ -128,15 +128,15 @@ Removing a variant (Catalog `ProductWriter`) is refused with `VARIANT_HAS_STOCK`
 
 `used_count` is incremented with `UPDATE ... WHERE used_count < usage_limit` inside the place-order transaction. The effective price of a variant is the active flash-sale price if one exists, otherwise `selling_price`; one class (`PriceResolver`) answers that question for Catalog, Cart and Checkout. The free-delivery threshold (৳2,000 on the storefront trust bar) is a setting read by the discount calculator.
 
-## 8. Cart (planned)
+## 8. Cart (built: CRT-01 to CRT-06)
 
 | Table | Purpose | Key columns and rules |
 |---|---|---|
-| `carts` | One open cart per customer or guest | `customer_id` FK nullable unique, `guest_token_hash` CHAR(64) nullable unique, `coupon_code` nullable, `last_activity_at`. Exactly one of the two owners is set. |
-| `cart_items` | | `cart_id` FK cascade, `variant_id` FK, `quantity`, `unit_price_at_add` DECIMAL. Unique `(cart_id, variant_id)`. |
-| `wishlist_items` | | `customer_id` FK, `product_id` FK. Unique pair. |
+| `carts` | One open cart per customer or guest | `customer_id` FK nullable unique (cascade), `guest_token_hash` CHAR(64) nullable unique (sha256 of the `X-Guest-Token`), `coupon_code` VARCHAR(40) nullable, `last_activity_at`, timestamps. CHECK `carts_one_owner`: exactly one of `customer_id` and `guest_token_hash` is set. Index `(customer_id, last_activity_at)` serves the guest prune. |
+| `cart_items` | Lines | `cart_id` FK cascade, `variant_id` FK cascade, `quantity` INT UNSIGNED (CHECK > 0), `unit_price_at_add` DECIMAL(12,2), timestamps. Unique `(cart_id, variant_id)`: the add is `INSERT ... ON DUPLICATE KEY UPDATE`, so concurrent adds of one variant make one line. |
+| `wishlist_items` | Wishlist | `customer_id` FK cascade, `product_id` FK cascade, `created_at`. Unique `(customer_id, product_id)`. |
 
-The cart never stores totals. `GET /cart` reprices every line, clamps quantities to available stock, and flags lines whose price changed since they were added. Merge on login: sum quantities per variant, clamp to stock, keep the customer's coupon. Guest carts idle for 30 days are deleted by a scheduled job.
+The cart never stores totals or stock. Every response reprices each line from Catalog (`ProductCatalog::variantsForSale`) and clamps to `StockLedger::available`; `quantity` in `cart_items` is what the customer asked for, the displayed quantity is `min(asked, available, per-line limit)`, so a restock restores it. A line whose variant became unsellable (inactive, product draft/archived/deleted, variant removed) is deleted while pricing and reported once in `notices`. `unit_price_at_add` is only the baseline for `price_changed`: it is set when the line is added or its quantity is written, never by reads. Merge on login: sum quantities per variant, clamp to stock and the line limit, keep the customer's coupon (adopt the guest's only when the customer has none), delete the guest cart. `cart:prune-guest` (daily) deletes guest carts with `last_activity_at` older than `cart.guest_prune_days` (30); customer carts are never pruned. Limits are in `config/cart.php`: 10 per line, 50 lines, 200 wishlist items.
 
 ## 9. Orders (planned)
 

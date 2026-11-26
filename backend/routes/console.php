@@ -19,3 +19,5 @@ Schedule::call(fn () => IdempotencyKey::where('created_at', '<', now()->subDays(
 Schedule::call(fn () => Media::pruneUnattached())
     ->name('prune-unattached-uploads')
     ->hourly();
+
+Schedule::command('cart:prune-guest')->daily();

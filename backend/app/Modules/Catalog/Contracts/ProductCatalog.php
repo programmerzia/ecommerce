@@ -2,6 +2,8 @@
 
 namespace App\Modules\Catalog\Contracts;
 
+use Illuminate\Database\Query\Builder;
+
 /**
  * PUBLIC CONTRACT of the Catalog module for buying. Cart and Checkout read variants only through this.
  */
@@ -25,4 +27,22 @@ interface ProductCatalog
      * @return list<int>
      */
     public function liveVariantIds(int $afterId, int $limit): array;
+
+    /**
+     * A query selecting `id` of every live (not removed) variant, for callers that filter in SQL without
+     * naming Catalog tables (`whereIn('variant_id', $subquery)`), e.g. the admin stock list. Variants of
+     * a deleted product are included (they are still real rows with stock history). With `$text`, only
+     * variants whose SKU, or whose product's English or Bangla name, contains it (LIKE, wildcards escaped).
+     */
+    public function liveVariantIdsQuery(?string $text = null): Builder;
+
+    /**
+     * The public storefront cards (the exact JSON `GET /products` returns per product) of the visible
+     * products among `$productIds`, keyed by product id. A product that is not active, is deleted, or has
+     * no active variant is absent. A fixed number of queries however many ids are passed.
+     *
+     * @param  list<int>  $productIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function publicCards(array $productIds): array;
 }

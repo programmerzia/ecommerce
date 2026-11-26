@@ -25,19 +25,19 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 | [x] | INV-02 | `StockLedger` contract | L | `reserve`, `release`, `commit`, `restock`, `adjust` as conditional single-statement updates plus a `stock_movements` row in one transaction; multi-line reserve in ascending variant id; `OUT_OF_STOCK` carries `available` | INV-01 | |
 | [x] | INV-03 | Concurrency tests | M | On MySQL: 20 parallel reservations for 5 units yield exactly 5 successes; `reserved` never exceeds `on_hand`; ledger sums equal the counters | INV-02 | |
 | [ ] | INV-04 | Reservation expiry | S | Scheduled every minute: active reservations past `expires_at` are released and their unpaid order is cancelled through the Orders contract | INV-02, ORD-02 | |
-| [ ] | INV-05 | Admin inventory | M | List with on hand, reserved, available, low-stock filter; stock receive and manual adjustment with reason (permission `inventory.adjust`, audited); movement history per variant | INV-02 | |
+| [x] | INV-05 | Admin inventory | M | List with on hand, reserved, available, low-stock filter; stock receive and manual adjustment with reason (permission `inventory.adjust`, audited); movement history per variant | INV-02 | |
 | [ ] | INV-06 | Low-stock and out-of-stock alerts | S | Event when available crosses the threshold; in-app alert to inventory managers; variant `in_stock` flag reflected in the search index | INV-02 | |
 
 ## M2: Cart and Wishlist (CRT)
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | CRT-01 | Cart tables and resolution | M | Cart found or created from the customer token or `X-Guest-Token` (stored hashed); `CartReader` contract | CAT-08 | |
-| [ ] | CRT-02 | Cart endpoints | M | Add, update, remove, clear; every response is the full repriced cart; quantity clamped to available stock with `quantity_adjusted`; `price_changed` flagged; inactive variants removed with a notice | CRT-01, INV-02 | |
-| [ ] | CRT-03 | Merge on sign-in | S | `POST /cart/merge` sums quantities, clamps to stock, deletes the guest cart; safe to call twice | CRT-02 | |
-| [ ] | CRT-04 | Coupon on cart | S | Apply and remove; discount shown in cart totals through the Promotions contract. Until PRM-02 exists, a null calculator returns zero | CRT-02 | |
-| [ ] | CRT-05 | Wishlist | S | List, add, remove; unique per customer and product | CAT-03 | |
-| [ ] | CRT-06 | Abandoned cart cleanup | S | Guest carts idle 30 days deleted daily | CRT-01 | |
+| [x] | CRT-01 | Cart tables and resolution | M | Cart found or created from the customer token or `X-Guest-Token` (stored hashed); `CartReader` contract | CAT-08 | |
+| [x] | CRT-02 | Cart endpoints | M | Add, update, remove, clear; every response is the full repriced cart; quantity clamped to available stock with `quantity_adjusted`; `price_changed` flagged; inactive variants removed with a notice | CRT-01, INV-02 | |
+| [x] | CRT-03 | Merge on sign-in | S | `POST /cart/merge` sums quantities, clamps to stock, deletes the guest cart; safe to call twice | CRT-02 | |
+| [x] | CRT-04 | Coupon on cart | S | Apply and remove; discount shown in cart totals through the Promotions contract. Until PRM-02 exists, a null calculator returns zero | CRT-02 | |
+| [x] | CRT-05 | Wishlist | S | List, add, remove; unique per customer and product | CAT-03 | |
+| [x] | CRT-06 | Abandoned cart cleanup | S | Guest carts idle 30 days deleted daily | CRT-01 | |
 
 ## M3: Checkout (CHK)
 

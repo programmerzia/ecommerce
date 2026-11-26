@@ -17,7 +17,7 @@
 | Time | ISO 8601, UTC: `2026-11-26T15:44:42+00:00`. |
 | Pagination | `?page=1&per_page=20` (max 100). The response carries `meta`. |
 | Idempotency | Endpoints marked ⟳ require `Idempotency-Key: <uuid>`. Use one key per user action and resend the same key on retry. A replay returns the original response with `Idempotent-Replayed: true`. |
-| Guests | Guest carts and guest checkout send `X-Guest-Token: <opaque string the client generated and stored>`. |
+| Guests | Guest carts and guest checkout send `X-Guest-Token: <opaque string the client generated and stored>`: 32 to 128 random characters from `A-Za-z0-9_-` (a UUID without dashes, or 32 random bytes in base64url). Only its sha256 hash is stored, so treat it as a secret and keep it in the browser (it is the key to the guest cart). |
 | Tracing | Every response has `X-Request-Id`. Show it on error screens; it finds the request in the logs. |
 | Rate limits | 120 requests per minute per user or IP. Auth endpoints 20 per minute, plus per-phone OTP limits. `429` responses carry `Retry-After`. |
 | Versioning | Additive changes only inside v1. Removing or renaming a field requires v2. |
@@ -114,13 +114,15 @@ Add a row here before throwing a new code.
 | `CATEGORY_HAS_PRODUCTS` | 409 | Delete refused: a product (any status, not deleted) lists the category as primary or additional. |
 | `BRAND_HAS_PRODUCTS` | 409 | Delete refused: a product (any status, not deleted) uses the brand. |
 | `ATTRIBUTE_IN_USE` | 409 | Delete refused: a variant (removed variants included) uses the attribute or value. |
-| `VARIANT_HAS_STOCK` | 409 | A product update would remove a variant that still has stock on hand (and so possibly reserved). `errors.skus` lists them. Adjust the stock to zero (INV-05) or deactivate the variant instead. |
+| `VARIANT_HAS_STOCK` | 409 | A product update would remove a variant, or `DELETE /admin/products/{id}` would delete a product, while a variant still has stock on hand (and so possibly reserved). `errors.skus` lists them. Adjust the stock to zero (`POST /admin/inventory/{variantId}/adjust`) or deactivate the variant / archive the product instead. |
 
-**Inventory (implemented: INV-01 to INV-03)**
+**Inventory (implemented: INV-01 to INV-03, INV-05)**
 
 | Code | Status | When |
 |---|---|---|
 | `OUT_OF_STOCK` | 409 | A reservation (place-order, cart checks later) or a stock decrease asked for more than is available (`on_hand - reserved`). Nothing was reserved: all lines or none. `errors.lines` has one entry per short line: `{ "variant_id": 12, "requested": 3, "available": 1 }`. |
+
+| `VARIANT_NOT_STOCKABLE` | 409 | Stock receive, adjustment or threshold change refused: the variant's product is deleted. (A removed or unknown variant is `404 NOT_FOUND`.) |
 
 ```json
 { "success": false, "message": "Some items are no longer available in the quantity requested.", "code": "OUT_OF_STOCK",
@@ -129,13 +131,28 @@ Add a row here before throwing a new code.
 
 Product and variant invariants (selling above regular, duplicate SKU, duplicate combination, mixed attribute sets, two defaults, a variant id of another product, an incomplete image reorder) are reported as `VALIDATION_FAILED` with field paths such as `errors["variants.1.sku"]`, so the admin form can mark the field.
 
+**Cart and wishlist (implemented: CRT-01 to CRT-05)**
+
+| Code | Status | When |
+|---|---|---|
+| `GUEST_TOKEN_REQUIRED` | 422 | A cart write without `Authorization` and without `X-Guest-Token` (also `POST /cart/merge` without the guest token). Reads without a token answer an empty cart. |
+| `GUEST_TOKEN_INVALID` | 422 | `X-Guest-Token` is not 32 to 128 characters of `A-Za-z0-9_-`. |
+| `PRODUCT_UNAVAILABLE` | 409 | The variant (cart) or product (wishlist) does not exist, is inactive, or its product is not active. `errors.variant_id` / `errors.product_id`. |
+| `OUT_OF_STOCK` | 409 | Adding a variant with no available stock. Same `errors.lines` shape as above. Lowering stock later never errors: the line is shown clamped. |
+| `QUANTITY_LIMIT_EXCEEDED` | 422 | The line would hold more than `cart.max_quantity_per_line` (10). `errors.max_quantity`. |
+| `CART_FULL` | 422 | A new line would exceed `cart.max_lines` (50). `errors.max_lines`. |
+| `CART_EMPTY` | 422 | Apply-coupon with nothing buyable in the cart (also reserved for Checkout). |
+| `COUPON_INVALID` | 422 | The Promotions contract rejected the code. Until PRM-02 every code is rejected with "Coupons are not available yet." The other `COUPON_*` codes below come through the same path. |
+| `WISHLIST_FULL` | 422 | The wishlist holds `cart.wishlist_max_items` (200). |
+| `NOT_FOUND` | 404 | `PUT /cart/items/{id}` for a line that is not in the caller's cart. |
+| `UNAUTHENTICATED` | 401 | A cart request carried a Bearer token that is not a valid customer token (it is not treated as a guest). |
+| `RATE_LIMITED` | 429 | More than 60 cart writes per minute per customer or guest token. |
+
 **Reserved for the modules to come**
 
 | Code | Status | Module |
 |---|---|---|
-| `PRODUCT_UNAVAILABLE` | 409 | Catalog, Cart |
-| `QUANTITY_LIMIT_EXCEEDED` | 422 | Cart |
-| `COUPON_INVALID`, `COUPON_EXPIRED`, `COUPON_MIN_SPEND`, `COUPON_USAGE_LIMIT` | 422 | Promotions |
+| `COUPON_EXPIRED`, `COUPON_MIN_SPEND`, `COUPON_USAGE_LIMIT` | 422 | Promotions |
 | `CART_EMPTY` | 422 | Checkout |
 | `CHECKOUT_TOTAL_CHANGED` | 409 | Checkout. The quote differs from `expected_total`; `data` carries the new quote. |
 | `COD_NOT_AVAILABLE` | 422 | Checkout: zone, order value or product rule |
@@ -573,7 +590,95 @@ The response carries `meta` (§1) and a top-level `facets` object, computed over
 - `breadcrumb` is root first and ends with the primary category. `meta_title` / `meta_description` are `null` when unset: fall back to the name and short description.
 - `rating` comes from the stored `rating_avg` / `rating_count` (written by Engagement later), so it is `0` / `0` today.
 
+### 5.13 Admin: inventory
+
+All under `/admin`, staff token. `{variantId}` is the numeric variant id (the `id` in a product's `variants`). Stock is at the single `MAIN` location.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/admin/inventory?q=&low_stock=&out_of_stock=&page=&per_page=` | `inventory.view` | One row per live variant, by variant id. `q` matches SKU and product name (English or Bangla). `low_stock=1`: the variant has its own threshold and `available <= threshold`. `out_of_stock=1`: `available <= 0`. Filters combine. |
+| POST | `/admin/inventory/{variantId}/restock` | `inventory.adjust` | `{ quantity: 1.., reason: "purchase"\|"opening", note?: string(500) }`. Needs `Idempotency-Key`. Returns the new level. Audited `inventory.restocked`. |
+| POST | `/admin/inventory/{variantId}/adjust` | `inventory.adjust` | `{ delta: non-zero int, reason: string(3..500) }`. Needs `Idempotency-Key`. A decrease may not go below `reserved` (`409 OUT_OF_STOCK`, `errors.lines[0].available`). Returns the new level. Audited `inventory.adjusted`. |
+| PATCH | `/admin/inventory/{variantId}` | `inventory.adjust` | `{ low_stock_threshold: int >= 0 \| null }` (required key; null clears it). Audited `inventory.threshold_changed`. |
+| GET | `/admin/inventory/{variantId}/movements?page=&per_page=` | `inventory.view` | The variant's ledger, newest first. `404` if the variant has no stock record. |
+
+Restock, adjust and threshold changes are refused with `404 NOT_FOUND` for a removed or unknown variant and `409 VARIANT_NOT_STOCKABLE` when the product is deleted. Draft, archived and inactive items can be stocked.
+
+List row:
+
+```json
+{ "variant_id": 12, "sku": "TSH-RED-L", "product_id": 4, "product_name_en": "Cotton T-shirt", "product_name_bn": "সুতির টি-শার্ট",
+  "variant_label_en": "Red / L", "variant_label_bn": "লাল / L", "thumbnail_url": "https://api.example.com/storage/media/product/2026/11/01jd..._thumb.jpg",
+  "on_hand": 10, "reserved": 4, "available": 6, "low_stock_threshold": 6, "is_low_stock": true, "is_out_of_stock": false }
+```
+
+`thumbnail_url` is null without an image; `low_stock_threshold` null means no own threshold (the store default arrives with INV-06, until then such a variant is never flagged low). Restock and adjust return `data`: `{ "variant_id": 12, "on_hand": 12, "reserved": 4, "available": 8 }`. PATCH returns `{ "variant_id": 12, "low_stock_threshold": 6 }`.
+
+Movement row (`staff_id` only: Identity has no staff-name contract yet):
+
+```json
+{ "id": 91, "type": "adjustment", "on_hand_delta": -1, "reserved_delta": 0, "on_hand_after": 6, "reserved_after": 0,
+  "reference_type": null, "reference_id": null, "staff_id": 3, "note": "Broken", "created_at": "2026-11-27T10:15:00+00:00" }
+```
+
+`type` is one of `opening, purchase, reserve, release, sale, return, damage, adjustment`. `DELETE /admin/products/{id}` is refused with `VARIANT_HAS_STOCK` while any variant has stock on hand or reserved.
+
 ---
+
+### 5.14 Cart
+
+Open to guests (`X-Guest-Token`) and customers (`Authorization: Bearer`). A signed-in customer always gets their own cart; their guest header is ignored (except on merge). A request with a Bearer token that is not valid is `401`, never a guest cart. The cart is created on the first write; reads of a cart that does not exist answer an empty cart. One customer or guest token can never read another's cart: the owner comes only from the token. Line ids are numeric ids scoped to the caller's cart.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/cart` | | Reprices, never creates. |
+| POST | `/cart/items` | `variant_id`, `quantity` (1 to 10) | Adds to the existing line of that variant (one line per variant, race-safe). The price shown now becomes the line's baseline. |
+| PUT | `/cart/items/{id}` | `quantity` (1 to 10) | Sets the quantity. `404 NOT_FOUND` if the line is not yours. |
+| DELETE | `/cart/items/{id}` | | Idempotent. |
+| DELETE | `/cart` | | Removes every line and the coupon. |
+| POST | `/cart/coupon` | `code` | Stored upper-cased when the Promotions contract accepts it; otherwise `422 COUPON_*` and the cart is unchanged. |
+| DELETE | `/cart/coupon` | | Idempotent. |
+| POST | `/cart/merge` | | `auth:customer` + `X-Guest-Token`. Call once right after sign-in; safe to repeat. |
+
+Writes are limited to 60 per minute per owner (`429 RATE_LIMITED`). Every endpoint answers the whole repriced cart (`data`):
+
+```json
+{
+  "items": [{
+    "id": 12, "variant_id": 55, "product_id": 9, "product_slug": "wireless-earbuds", "sku": "WE-BLK",
+    "name_en": "Wireless Earbuds", "name_bn": "ওয়্যারলেস ইয়ারবাড",
+    "variant_label_en": "Midnight Black", "variant_label_bn": "মধ্যরাত কালো",
+    "image": "https://.../products/a.jpg", "thumbnail_url": "https://.../products/a_thumb.jpg",
+    "quantity": 2, "requested_quantity": 4, "max_quantity": 2, "in_stock": true,
+    "unit_price": {"amount": 90000, "currency": "BDT"},
+    "previous_unit_price": {"amount": 100000, "currency": "BDT"},
+    "line_total": {"amount": 180000, "currency": "BDT"},
+    "price_changed": true, "quantity_adjusted": true
+  }],
+  "coupon": { "code": "EID10", "valid": true, "discount": {"amount": 18000, "currency": "BDT"}, "message": null },
+  "subtotal": {"amount": 180000, "currency": "BDT"},
+  "discount_total": {"amount": 18000, "currency": "BDT"},
+  "total": {"amount": 162000, "currency": "BDT"},
+  "item_count": 2,
+  "notices": [{ "code": "ITEM_REMOVED", "variant_id": 61, "name_en": "Phone Case", "name_bn": "ফোন কেস", "reason": "variant_inactive" }]
+}
+```
+
+- Prices always come live from Catalog (flash price included). `price_changed` is true when the live price differs from the price when the line was added or last written; `previous_unit_price` then holds the old one (`null` otherwise).
+- `quantity` is what can be bought now: `min(requested_quantity, available stock, 10)`. `quantity_adjusted` is true when it is below `requested_quantity`; the request is kept, so the quantity returns if stock does. A sold-out line stays with `quantity: 0`, `in_stock: false` and counts for nothing in `subtotal` and `item_count`. `max_quantity` is the most the stepper should allow. The cart never reserves stock (ADR-013).
+- A line that can no longer be bought (variant inactive or removed, product draft, archived or deleted) is deleted and reported once in `notices` with `reason` `variant_inactive`, `product_not_active`, `product_deleted` or `variant_removed` (names are `null` for the last).
+- `coupon` is `null` without a code. With a code that stopped applying, `valid` is false, `discount` is zero and `message` says why; the code stays until the customer removes it. `discount_total` never exceeds `subtotal`. Delivery charge and tax are not here: Checkout adds them. `total = subtotal - discount_total`.
+- `variant_label_*` is empty for a product without options.
+
+### 5.15 Wishlist
+
+Customer only (`auth:customer`, `401` otherwise). Every endpoint answers `data: { "items": [...], "count": n }`, newest first; each item is `{ "product_id", "added_at", "product": <the card of GET /products> }`. Products that stopped being visible (draft, archived, deleted, no active variant) are left out of the list but stay stored.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/wishlist` | | |
+| POST | `/wishlist/items` | `product_id` | Idempotent (one row per customer and product). `409 PRODUCT_UNAVAILABLE` if the product is not on sale; `422 WISHLIST_FULL` at 200. |
+| DELETE | `/wishlist/items/{product_id}` | | Idempotent; only touches the caller's own entry. |
 
 ## 6. Endpoints to build
 
@@ -604,28 +709,7 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 
 ### 6.3 Cart and wishlist
 
-| Method | Path | Auth | Notes |
-|---|---|---|---|
-| GET | `/cart` | customer/guest | Repriced on every read. Lines flag `price_changed` and `quantity_adjusted`. |
-| POST | `/cart/items` | customer/guest | `{ variant_id, quantity }`. Adds to an existing line. |
-| PUT | `/cart/items/{id}` | customer/guest | `{ quantity }`. |
-| DELETE | `/cart/items/{id}`, `/cart` | customer/guest | |
-| POST | `/cart/coupon`, DELETE `/cart/coupon` | customer/guest | Replaces SRS `/checkout/apply-coupon`: the coupon belongs to the cart. |
-| POST | `/cart/merge` | customer + `X-Guest-Token` | Call once right after sign-in. |
-| GET POST | `/wishlist`, `/wishlist/items` | customer | |
-| DELETE | `/wishlist/items/{product_id}` | customer | |
-
-Every cart response is the whole cart with totals, so the client never computes money:
-
-```json
-{
-  "items": [ { "id": 1, "variant_id": 55, "sku": "...", "name_en": "...", "name_bn": "...", "variant_label": "Midnight Black", "image": "...", "quantity": 1, "max_quantity": 5, "unit_price": {"amount": 3699000, "currency": "BDT"}, "line_total": {"amount": 3699000, "currency": "BDT"}, "price_changed": false, "quantity_adjusted": false } ],
-  "coupon": { "code": "EID10", "discount": {"amount": 50000, "currency": "BDT"} },
-  "subtotal": {"amount": 3699000, "currency": "BDT"},
-  "discount_total": {"amount": 50000, "currency": "BDT"},
-  "item_count": 1
-}
-```
+**Built**: see §5.14 and §5.15.
 
 ### 6.4 Checkout
 
@@ -724,6 +808,5 @@ Order shape adds to the storefront's current `Order` type: `id` (ULID), `display
 |---|---|---|
 | GET | `/admin/dashboard` | `reports.view` |
 | GET | `/admin/reports/sales`, `/orders`, `/inventory`, `/cod` | `reports.view` |
-| GET | `/admin/inventory`, POST `/admin/inventory/adjustments` | `inventory.view` / `inventory.adjust` |
 
 Exports are generated by a queued job and downloaded from a signed URL.

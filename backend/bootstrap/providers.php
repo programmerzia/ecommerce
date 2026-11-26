@@ -1,10 +1,12 @@
 <?php
 
+use App\Modules\Cart\CartServiceProvider;
 use App\Modules\Catalog\CatalogServiceProvider;
 use App\Modules\Geo\GeoServiceProvider;
 use App\Modules\Identity\IdentityServiceProvider;
 use App\Modules\Inventory\InventoryServiceProvider;
 use App\Modules\Media\MediaServiceProvider;
+use App\Modules\Promotions\PromotionsServiceProvider;
 use App\Modules\Settings\SettingsServiceProvider;
 use App\Providers\AppServiceProvider;
 
@@ -18,4 +20,6 @@ return [
     SettingsServiceProvider::class,
     MediaServiceProvider::class,
     InventoryServiceProvider::class,
+    CartServiceProvider::class,
+    PromotionsServiceProvider::class,
 ];

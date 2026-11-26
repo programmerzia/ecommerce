@@ -6,7 +6,11 @@ use App\Modules\Catalog\Contracts\NotSellableReason;
 use App\Modules\Catalog\Contracts\ProductCatalog;
 use App\Modules\Catalog\Contracts\VariantSnapshot;
 use App\Modules\Catalog\Enums\ProductStatus;
+use App\Modules\Catalog\Http\Resources\PublicProductCardResource;
 use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Catalog\Queries\ProductCards;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 /** Four queries for any number of ids: variants, their products, their attribute values, the products' images. */
 class EloquentProductCatalog implements ProductCatalog
@@ -70,5 +74,31 @@ class EloquentProductCatalog implements ProductCatalog
     {
         return ProductVariant::query()->where('id', '>', $afterId)->orderBy('id')->limit($limit)
             ->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    public function liveVariantIdsQuery(?string $text = null): Builder
+    {
+        $query = DB::table('product_variants as v')->whereNull('v.deleted_at')->select('v.id');
+
+        $text = $text === null ? '' : trim($text);
+        if ($text !== '') {
+            $like = '%'.addcslashes($text, '\\%_').'%';
+            $query->where(fn ($w) => $w
+                ->where('v.sku', 'like', $like)
+                ->orWhereIn('v.product_id', fn ($products) => $products->from('products')->select('id')
+                    ->where(fn ($n) => $n->where('name_en', 'like', $like)->orWhere('name_bn', 'like', $like))));
+        }
+
+        return $query;
+    }
+
+    public function publicCards(array $productIds): array
+    {
+        $cards = [];
+        foreach (ProductCards::forIds($productIds) as $product) {
+            $cards[$product->id] = PublicProductCardResource::make($product)->resolve();
+        }
+
+        return $cards;
     }
 }
