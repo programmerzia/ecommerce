@@ -10,13 +10,13 @@ Every task ends the same way: with `NEXT_PUBLIC_API_URL` set, the screens in the
 | [x] | FE-02 | Address form | M | `AddressCascader` uses `locations.*`; delivery fee, ETA and COD availability come from `calculateDelivery`; `Address` carries ids; `data/bangladesh-locations.ts` removed | built | |
 | [x] | FE-03 | Admin sign-in and permissions | M | Admin login page; `admin/layout.tsx` redirects when not signed in; sidebar and action buttons filtered with `can()`; the `isAdmin` toggle removed | built | |
 | [x] | FE-04 | Catalog | L | Home, listing, search and product pages render from the API in Server Components; filters and sort are query parameters; `mock-products.ts` and `lib/catalog.ts` removed | CAT-05, CAT-06, CAT-07 | |
-| [ ] | FE-05 | Cart | M | `CartContext` holds the server cart; guest token created once; quantity and price notices shown; merge after sign-in; `cart-calculations.ts` removed | CRT-02, CRT-03 | |
-| [ ] | FE-06 | Wishlist | S | Server wishlist when signed in; local list for guests synced on sign-in | CRT-05 | |
+| [x] | FE-05 | Cart | M | `CartContext` holds the server cart; guest token created once; quantity and price notices shown; merge after sign-in; `cart-calculations.ts` removed | CRT-02, CRT-03 | |
+| [x] | FE-06 | Wishlist | S | Server wishlist when signed in; local list for guests synced on sign-in | CRT-05 | |
 | [ ] | FE-07 | Checkout | L | Summary from `/checkout/calculate`; place-order with one idempotency key per attempt; handles `CHECKOUT_TOTAL_CHANGED` by showing the new total and asking again; handles `OUT_OF_STOCK` per line | CHK-02, CHK-04 | |
 | [ ] | FE-08 | Online payment | M | Redirect to the gateway; return page polls payment status; retry on failure; `BkashSimulatorModal` removed | PAY-03, PAY-07 | |
 | [ ] | FE-09 | Token in an httpOnly cookie | M | Route handlers and proxy as described in FRONTEND_INTEGRATION §6; no token in `localStorage`; Server Components can make signed-in calls | built | |
 | [ ] | FE-10 | Orders and tracking | M | Account orders, order detail, order success and track-order pages from the API; stepper driven by `display_status` and `timeline`; `OrderContext` mock removed | ORD-04 | |
-| [ ] | FE-11 | Admin: products, inventory, orders, coupons | L | Each existing admin page lists with server pagination and filters and performs its actions through the API; optimistic updates only where the API confirms | CAT-03, INV-05, ORD-06, PRM-01 | |
+| [ ] | FE-11 | Admin: products, inventory, orders, coupons | L | Each existing admin page lists with server pagination and filters and performs its actions through the API; optimistic updates only where the API confirms | CAT-03, INV-05, ORD-06, PRM-01 | Done so far: products (server pagination and filters, create and edit with variants, images, status, delete) and inventory (receive, adjust, threshold, movement history). Orders and coupons remain, so this row stays open. |
 | [ ] | FE-12 | Admin: courier booking | S | `CourierBookingModal` books a real parcel and shows the consignment id and label link | SHP-05 | |
 | [ ] | FE-13 | Returns and reviews | M | `ReturnRequestModal` and `ProductReviews` use the API, including image upload | RET-01, ENG-01 | |
 | [ ] | FE-14 | Saved addresses | S | New account page: list, add, edit, default; selectable at checkout | FND-04 | |

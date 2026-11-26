@@ -9,38 +9,39 @@ import { Footer } from "@/components/layout/Footer";
 import { useCart } from "@/context/CartContext";
 import { useLocale } from "@/context/LocaleContext";
 import { useWishlist } from "@/context/WishlistContext";
+import { useAuth } from "@/context/AuthContext";
 import { ErrorState } from "@/components/common/ErrorState";
-import { cardImage, cardToProduct, localized, savingsOf, type ApiProductCard } from "@/lib/api/catalog";
+import { cardImage, localized, savingsOf, type ApiProductCard } from "@/lib/api/catalog";
 import { formatMoney } from "@/lib/api/money";
 import { useProducts } from "@/lib/use-catalog";
 
-/** The wishlist is local (FE-06 moves it to the server); there is no "products by id" endpoint, so we read the first page of the catalogue and keep the saved ones. */
+/** A guest's list holds ids only and there is no "products by id" endpoint, so we read the first page of the catalogue and keep the saved ones. Signed-in customers get the API's own cards. */
 const WISHLIST_LOOKUP_QUERY = { brands: [], attrs: {}, perPage: 100 };
 
 export default function WishlistPage() {
-  const { addItem, openDrawer } = useCart();
+  const { addItem } = useCart();
   const { language } = useLocale();
-  const { wishlistIds, removeFromWishlist } = useWishlist();
+  const { user } = useAuth();
+  const { wishlistIds, wishlistCards, isLoading: wishlistLoading, removeFromWishlist } = useWishlist();
 
-  const catalogue = useProducts(WISHLIST_LOOKUP_QUERY, "wishlist");
-  const wishlistItems = (catalogue.data?.items ?? []).filter((p) => wishlistIds.includes(String(p.id)));
+  const catalogue = useProducts(user ? null : WISHLIST_LOOKUP_QUERY, "wishlist");
+  const wishlistItems: ApiProductCard[] = user ? wishlistCards : (catalogue.data?.items ?? []).filter((p) => wishlistIds.includes(String(p.id)));
+  const loading = user ? wishlistLoading : catalogue.loading;
   const [notification, setNotification] = useState<string | null>(null);
 
-  const handleMoveToCart = (card: ApiProductCard) => {
-    const product = cardToProduct(card);
-    addItem(product, product.variants[0], 1);
-    removeFromWishlist(String(card.id));
+  const handleMoveToCart = async (card: ApiProductCard) => {
+    if (!(await addItem(card.variant_id, 1))) return;
+    await removeFromWishlist(String(card.id));
     setNotification(
       language === "bn"
-        ? `"${product.nameBn}" কার্টে যুক্ত করা হয়েছে!`
-        : `"${product.nameEn}" moved to your shopping cart!`
+        ? `"${card.name_bn}" কার্টে যুক্ত করা হয়েছে!`
+        : `"${card.name_en}" moved to your shopping cart!`
     );
-    openDrawer();
     setTimeout(() => setNotification(null), 3000);
   };
 
   const handleRemove = (productId: string) => {
-    removeFromWishlist(productId);
+    void removeFromWishlist(productId);
   };
 
   return (
@@ -91,9 +92,9 @@ export default function WishlistPage() {
         )}
 
         {/* Wishlist Items Grid */}
-        {catalogue.error ? (
+        {!user && catalogue.error ? (
           <ErrorState error={catalogue.error} onRetry={catalogue.reload} />
-        ) : catalogue.loading ? (
+        ) : loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5" aria-busy="true">
             {[0, 1, 2].map((i) => (
               <div key={i} className="aspect-[3/4] rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" />

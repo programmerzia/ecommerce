@@ -5,16 +5,14 @@
  * Two kinds of code live here:
  *  - typed wrappers (`catalog.*`), the only place that calls these endpoints;
  *  - pure helpers: URL query <-> API query mapping, variant selection from the attribute
- *    matrix, gallery selection, and the mappers that adapt API products to the mock-era
- *    `Product` type that the cart, wishlist and admin screens still consume (FE-05..FE-11
- *    remove them one by one).
+ *    matrix and gallery selection.
  *
  * Money stays `{ amount, currency }` in poisha. Nothing here computes a price.
  */
 
-import type { Language, Product, ProductVariant } from "@/types";
+import type { Language } from "@/types";
 import { api, type PaginationMeta } from "./client";
-import { poishaToTaka, type Money } from "./money";
+import type { Money } from "./money";
 
 // ---------------------------------------------------------------------------
 // Wire types
@@ -474,106 +472,4 @@ export function variantLabel(detail: Pick<ApiProductDetail, "attributes">, varia
     .filter((v): v is ApiAttributeValue => Boolean(v))
     .map((v) => (language === "bn" && v.value_bn ? v.value_bn : v.value_en))
     .join(" · ");
-}
-
-// ---------------------------------------------------------------------------
-// Boundary: API product -> the mock-era `Product` the cart, wishlist and admin still use
-// ---------------------------------------------------------------------------
-
-/**
- * Stock is not known to the API until INV-01 (`availability.quantity` is null), but the mock cart
- * clamps quantities to a `maxStock`. Until FE-05 moves the cart to the server, an unknown quantity
- * is capped at this number.
- */
-export const STOCK_UNKNOWN_CAP = 10;
-
-const stockOf = (availability: { in_stock: boolean; quantity: number | null }): number =>
-  !availability.in_stock ? 0 : availability.quantity ?? STOCK_UNKNOWN_CAP;
-
-/**
- * Card -> Product with its single priced variant (the one `variant_id` names). Enough for
- * add-to-cart from a card, the wishlist and the admin lists. Prices become taka numbers because the
- * mock cart arithmetic is in taka; this is the only place poisha is divided.
- */
-export function cardToProduct(card: ApiProductCard): Product {
-  const image = cardImage(card);
-  const regular = poishaToTaka(card.regular_price.amount);
-  const selling = poishaToTaka(card.selling_price.amount);
-  return {
-    id: String(card.id),
-    slug: card.slug,
-    nameEn: card.name_en,
-    nameBn: card.name_bn,
-    categoryEn: card.category?.name_en ?? "",
-    categoryBn: card.category?.name_bn ?? "",
-    brand: card.brand?.name_en ?? "",
-    descriptionEn: "",
-    descriptionBn: "",
-    regularPrice: regular,
-    sellingPrice: selling,
-    discountPercent: card.discount_percent || undefined,
-    images: [image],
-    variants: [
-      {
-        id: String(card.variant_id),
-        sku: "",
-        regularPrice: regular,
-        sellingPrice: selling,
-        stock: card.in_stock ? STOCK_UNKNOWN_CAP : 0,
-        image,
-      },
-    ],
-    inStock: card.in_stock,
-    rating: card.rating.average,
-    reviewCount: card.rating.count,
-    featured: card.is_featured,
-  };
-}
-
-/** One variant of a detail -> `ProductVariant` (the cart reads id, sku, price, stock, image, label). */
-export function detailVariantToCart(detail: ApiProductDetail, variant: ApiVariant): ProductVariant {
-  const attrValue = (code: string): string | undefined => {
-    const attribute = detail.attributes.find((a) => a.code === code);
-    return attribute?.values.find((v) => variant.attribute_value_ids.includes(v.id))?.value_en;
-  };
-  const gallery = galleryImages(detail, variant.id);
-  return {
-    id: String(variant.id),
-    sku: variant.sku,
-    color: attrValue("color"),
-    size: attrValue("size"),
-    storage: attrValue("storage"),
-    label: variantLabel(detail, variant, "en") || undefined,
-    regularPrice: poishaToTaka(variant.regular_price.amount),
-    sellingPrice: poishaToTaka(variant.selling_price.amount),
-    stock: stockOf(variant.availability),
-    image: gallery[0],
-  };
-}
-
-/** Detail -> `Product` with every live variant. */
-export function detailToProduct(detail: ApiProductDetail): Product {
-  const variants = liveVariants(detail).map((v) => detailVariantToCart(detail, v));
-  const base = defaultVariant(detail);
-  const mapped = base ? detailVariantToCart(detail, base) : undefined;
-  return {
-    id: String(detail.id),
-    slug: detail.slug,
-    nameEn: detail.name_en,
-    nameBn: detail.name_bn,
-    categoryEn: detail.category?.name_en ?? "",
-    categoryBn: detail.category?.name_bn ?? "",
-    brand: detail.brand?.name_en ?? "",
-    descriptionEn: detail.description_en ?? "",
-    descriptionBn: detail.description_bn ?? "",
-    regularPrice: mapped?.regularPrice ?? poishaToTaka(detail.min_price.amount),
-    sellingPrice: mapped?.sellingPrice ?? poishaToTaka(detail.min_price.amount),
-    discountPercent: base?.discount_percent || undefined,
-    images: galleryImages(detail, null),
-    variants,
-    inStock: variants.some((v) => v.stock > 0),
-    rating: detail.rating.average,
-    reviewCount: detail.rating.count,
-    featured: detail.is_featured,
-  };
 }

@@ -20,7 +20,8 @@ import { Footer } from "@/components/layout/Footer";
 import { WhatsAppButton } from "@/components/layout/WhatsAppButton";
 import { useCart } from "@/context/CartContext";
 import { useLocale } from "@/context/LocaleContext";
-import { formatPrice } from "@/lib/formatters";
+import { RemovedItemsNotice, LineNotices } from "@/components/commerce/CartNotices";
+import { cartItemImage, formatMoney, isBuyable, itemName, itemVariantLabel, type ApiCartItem } from "@/lib/api";
 
 export default function CartPage() {
   const {
@@ -32,10 +33,11 @@ export default function CartPage() {
     applyCoupon,
     removeCoupon,
     subtotal,
-    discount,
-    deliveryFee,
-    grandTotal,
+    discountTotal,
+    total,
     itemCount,
+    isBusy,
+    isLoading,
   } = useCart();
   const { language, t } = useLocale();
 
@@ -45,10 +47,10 @@ export default function CartPage() {
     message: "",
   });
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!couponCode.trim()) return;
-    const res = applyCoupon(couponCode);
+    const res = await applyCoupon(couponCode);
     if (res.success) {
       setCouponStatus({ type: "success", message: res.message });
       setCouponCode("");
@@ -84,7 +86,8 @@ export default function CartPage() {
 
           {items.length > 0 && (
             <button
-              onClick={clearCart}
+              onClick={() => void clearCart()}
+              disabled={isBusy}
               className="text-xs text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 font-medium transition"
             >
               {language === "bn" ? "কার্ট খালি করুন" : "Clear Cart"}
@@ -92,7 +95,17 @@ export default function CartPage() {
           )}
         </div>
 
-        {items.length === 0 ? (
+        <div className="mb-4 empty:hidden">
+          <RemovedItemsNotice />
+        </div>
+
+        {isLoading && items.length === 0 ? (
+          <div className="space-y-3" aria-busy="true">
+            {[0, 1].map((i) => (
+              <div key={i} className="h-28 rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-2xl p-12 text-center border border-slate-200 dark:border-slate-800 shadow-subtle space-y-4 max-w-lg mx-auto my-8 transition-colors">
             <div className="w-20 h-20 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 dark:text-slate-500 mx-auto">
               <ShoppingBag className="w-10 h-10" />
@@ -120,43 +133,46 @@ export default function CartPage() {
             {/* Items Table */}
             <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle overflow-hidden transition-colors">
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {items.map((item) => (
-                  <div key={item.variantId} className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                {items.map((item: ApiCartItem) => {
+                  const buyable = isBuyable(item);
+                  return (
+                  <div key={item.id} className={`p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${buyable ? "" : "opacity-60"}`}>
                     <div className="flex items-center gap-4">
                       <img
-                        src={item.image}
-                        alt={item.nameEn}
+                        src={cartItemImage(item)}
+                        alt={item.name_en}
                         className="w-20 h-20 object-cover rounded-xl border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-50 dark:bg-slate-800"
                       />
                       <div className="space-y-1">
                         <Link
-                          href={`/products`}
+                          href={`/products/${item.product_slug}`}
                           className="font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-400 transition text-sm sm:text-base line-clamp-1"
                         >
-                          {language === "bn" ? item.nameBn : item.nameEn}
+                          {itemName(item, language)}
                         </Link>
                         <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                          Variant: <strong className="text-slate-700 dark:text-slate-300">{item.variantName}</strong>
+                          Variant: <strong className="text-slate-700 dark:text-slate-300">{itemVariantLabel(item, language) || "Standard"}</strong>
                         </p>
                         <p className="text-xs text-slate-400 dark:text-slate-500 font-mono">
                           SKU: {item.sku}
                         </p>
                         <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 font-mono sm:hidden">
-                          {formatPrice(item.price, language)}
+                          {formatMoney(item.unit_price, language)}
                         </p>
+                        <LineNotices item={item} />
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end gap-6 sm:gap-8 pt-2 sm:pt-0 border-t sm:border-0 border-slate-100 dark:border-slate-800">
                       <span className="hidden sm:inline font-bold text-slate-800 dark:text-slate-200 font-mono text-sm">
-                        {formatPrice(item.price, language)}
+                        {formatMoney(item.unit_price, language)}
                       </span>
 
                       {/* Quantity Stepper */}
                       <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-800 overflow-hidden">
                         <button
-                          onClick={() => updateQuantity(item.variantId, item.quantity - 1)}
-                          disabled={item.quantity <= 1}
+                          onClick={() => void updateQuantity(item.id, item.quantity - 1)}
+                          disabled={isBusy || !buyable || item.quantity <= 1}
                           className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 transition"
                           aria-label="Decrease quantity"
                         >
@@ -166,8 +182,8 @@ export default function CartPage() {
                           {item.quantity}
                         </span>
                         <button
-                          onClick={() => updateQuantity(item.variantId, item.quantity + 1)}
-                          disabled={item.quantity >= item.maxStock}
+                          onClick={() => void updateQuantity(item.id, item.quantity + 1)}
+                          disabled={isBusy || !buyable || item.quantity >= item.max_quantity}
                           className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 transition"
                           aria-label="Increase quantity"
                         >
@@ -177,12 +193,13 @@ export default function CartPage() {
 
                       {/* Line Item Total */}
                       <span className="font-extrabold text-slate-900 dark:text-white font-mono text-sm sm:w-24 text-right">
-                        {formatPrice(item.price * item.quantity, language)}
+                        {formatMoney(item.line_total, language)}
                       </span>
 
                       {/* Remove */}
                       <button
-                        onClick={() => removeItem(item.variantId)}
+                        onClick={() => void removeItem(item.id)}
+                        disabled={isBusy}
                         className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 p-1 transition"
                         title="Remove item"
                         aria-label="Remove item"
@@ -191,7 +208,8 @@ export default function CartPage() {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -209,11 +227,11 @@ export default function CartPage() {
                       <div className="flex items-center gap-2">
                         <Tag className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                         <span>
-                          <strong>{coupon.code}</strong> (-{formatPrice(discount, language)})
+                          <strong>{coupon.code}</strong> {coupon.valid ? `(-${formatMoney(coupon.discount, language)})` : ""}
                         </span>
                       </div>
                       <button
-                        onClick={removeCoupon}
+                        onClick={() => void removeCoupon()}
                         className="text-emerald-700 dark:text-emerald-400 hover:text-red-600 dark:hover:text-red-400 text-xs font-bold"
                       >
                         {language === "bn" ? "বাতিল" : "Remove"}
@@ -236,6 +254,12 @@ export default function CartPage() {
                       </button>
                     </form>
                   )}
+                  {coupon && !coupon.valid && coupon.message && (
+                    <p className="text-[11px] font-medium flex items-center gap-1 text-red-500">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{coupon.message}</span>
+                    </p>
+                  )}
                   {couponStatus.message && (
                     <p
                       className={`text-[11px] font-medium flex items-center gap-1 ${
@@ -256,18 +280,18 @@ export default function CartPage() {
                 <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-4">
                   <div className="flex justify-between">
                     <span>{t("subtotal")}</span>
-                    <span className="font-bold text-slate-900 dark:text-white font-mono">{formatPrice(subtotal, language)}</span>
+                    <span className="font-bold text-slate-900 dark:text-white font-mono">{formatMoney(subtotal, language)}</span>
                   </div>
-                  {discount > 0 && (
+                  {discountTotal.amount > 0 && (
                     <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                       <span>{t("discount")}</span>
-                      <span className="font-bold font-mono">-{formatPrice(discount, language)}</span>
+                      <span className="font-bold font-mono">-{formatMoney(discountTotal, language)}</span>
                     </div>
                   )}
                   <div className="flex justify-between">
                     <span>{t("deliveryCharge")}</span>
                     <span className="font-bold text-slate-900 dark:text-white font-mono">
-                      {deliveryFee === 0 ? "FREE" : formatPrice(deliveryFee, language)}
+                      {language === "bn" ? "চেকআউটে" : "At checkout"}
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-400 dark:text-slate-500">
@@ -276,7 +300,7 @@ export default function CartPage() {
                   <div className="flex justify-between text-base font-black text-slate-950 dark:text-white border-t border-slate-200 dark:border-slate-800 pt-3">
                     <span>{t("total")}</span>
                     <span className="font-mono text-emerald-600 dark:text-emerald-400 text-lg">
-                      {formatPrice(grandTotal, language)}
+                      {formatMoney(total, language)}
                     </span>
                   </div>
                 </div>

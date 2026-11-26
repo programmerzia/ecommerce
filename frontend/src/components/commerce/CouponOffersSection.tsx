@@ -6,6 +6,7 @@ import { Ticket, Copy, Check, ArrowRight, Sparkles, Tag } from "lucide-react";
 import { MOCK_COUPONS } from "@/data/mock-coupons";
 import { useLocale } from "@/context/LocaleContext";
 import { useCart } from "@/context/CartContext";
+import { useToast } from "@/components/common/ToastProvider";
 import { formatPrice } from "@/lib/formatters";
 
 const COUPON_THEMES = [
@@ -36,17 +37,20 @@ interface CouponOffersSectionProps {
 export function CouponOffersSection({ showHeaderLink = true }: CouponOffersSectionProps) {
   const { language } = useLocale();
   const { applyCoupon, coupon: appliedCoupon } = useCart();
+  const toast = useToast();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const activeCoupons = MOCK_COUPONS.filter((c) => c.active);
 
-  const handleCopyAndApply = (code: string) => {
+  const handleCopyAndApply = async (code: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(code).catch(() => {});
     }
-    applyCoupon(code);
     setCopiedCode(code);
     setTimeout(() => setCopiedCode(null), 2200);
+    // Nothing to apply to an empty cart; the API says so, and says "not available yet" until Promotions ships
+    const res = await applyCoupon(code);
+    if (!res.success) toast.error({ code: "COUPON_INVALID", status: 422, message: res.message });
   };
 
   return (

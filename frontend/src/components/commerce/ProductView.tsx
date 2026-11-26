@@ -31,8 +31,6 @@ import { useToast } from "@/components/common/ToastProvider";
 import {
   catalog,
   defaultVariant,
-  detailToProduct,
-  detailVariantToCart,
   galleryImages,
   liveVariants,
   localized,
@@ -49,7 +47,7 @@ const UNKNOWN_STOCK_QTY_CAP = 10;
 
 export function ProductView({ detail: initialDetail, related }: { detail: ApiProductDetail; related: ApiProductCard[] }) {
   const { language, t } = useLocale();
-  const { addItem, openDrawer } = useCart();
+  const { addItem, openDrawer, isBusy } = useCart();
   const router = useRouter();
 
   const toast = useToast();
@@ -84,8 +82,6 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
     }
   };
 
-  const cartProduct = useMemo(() => detailToProduct(detail), [detail]);
-  const cartVariant = detailVariantToCart(detail, selectedVariant);
   const images = galleryImages(detail, selectedVariant.id);
   const name = localized(detail, language);
   const inStock = selectedVariant.is_active && selectedVariant.availability.in_stock;
@@ -110,15 +106,14 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const handleAddToCart = () => {
-    addItem(cartProduct, cartVariant, quantity);
+  const handleAddToCart = async () => {
+    if (!(await addItem(selectedVariant.id, quantity))) return;
     setAddedToast(true);
     setTimeout(() => setAddedToast(false), 2000);
   };
 
-  const handleBuyNow = () => {
-    addItem(cartProduct, cartVariant, quantity);
-    router.push("/checkout");
+  const handleBuyNow = async () => {
+    if (await addItem(selectedVariant.id, quantity)) router.push("/checkout");
   };
 
   const handleShare = () => {
@@ -280,7 +275,7 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <button
                   onClick={handleAddToCart}
-                  disabled={!inStock}
+                  disabled={!inStock || isBusy}
                   className="w-full disabled:opacity-50 disabled:cursor-not-allowed bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold py-3.5 px-6 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-sm active:scale-95 border border-slate-700/50"
                 >
                   <ShoppingCart className="w-4 h-4" />
@@ -289,7 +284,7 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
 
                 <button
                   onClick={handleBuyNow}
-                  disabled={!inStock}
+                  disabled={!inStock || isBusy}
                   className="w-full disabled:opacity-50 disabled:cursor-not-allowed bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 px-6 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-md hover:shadow-emerald-600/20 active:scale-95"
                 >
                   <Zap className="w-4 h-4 fill-current" />
@@ -449,7 +444,8 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
 
               <button
                 onClick={handleAddToCart}
-                className="bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition shadow-sm active:scale-95 flex items-center gap-1.5"
+                disabled={!inStock || isBusy}
+                className="disabled:opacity-50 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition shadow-sm active:scale-95 flex items-center gap-1.5"
               >
                 <ShoppingCart className="w-4 h-4" />
                 <span className="hidden sm:inline">{t("addToCart")}</span>
@@ -457,7 +453,8 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
 
               <button
                 onClick={handleBuyNow}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition shadow-md hover:shadow-emerald-600/20 active:scale-95 flex items-center gap-1.5"
+                disabled={!inStock || isBusy}
+                className="disabled:opacity-50 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition shadow-md hover:shadow-emerald-600/20 active:scale-95 flex items-center gap-1.5"
               >
                 <Zap className="w-4 h-4 fill-current" />
                 <span>{t("buyNow")}</span>

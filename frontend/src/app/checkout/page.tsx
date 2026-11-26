@@ -22,12 +22,18 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useOrders } from "@/context/OrderContext";
 import { useLocale } from "@/context/LocaleContext";
-import { DeliveryQuote, poishaToTaka } from "@/lib/api";
+import { DeliveryQuote, cartItemImage, isBuyable, itemName, itemVariantLabel, poishaToTaka } from "@/lib/api";
 import { Address, PaymentMethod, OrderItem } from "@/types";
 import { formatPrice } from "@/lib/formatters";
 
 export default function CheckoutPage() {
-  const { items, subtotal, discount, coupon, deliveryFee, setDeliveryFee, grandTotal, clearCart } = useCart();
+  const { items: cartLines, subtotal: subtotalMoney, discountTotal, total, coupon, deliveryFee, setDeliveryFee, clearCart, isLoading: cartLoading } = useCart();
+  // Boundary until FE-07 (checkout and orders are still mock): lines come from the SERVER cart, sold-out lines are left out,
+  // and the API's poisha become the taka the mock order and summary use. The server already did all the pricing.
+  const items = cartLines.filter(isBuyable);
+  const subtotal = poishaToTaka(subtotalMoney.amount);
+  const discount = poishaToTaka(discountTotal.amount);
+  const grandTotal = poishaToTaka(total.amount) + deliveryFee; // delivery quote is added here only because there is no /checkout/calculate yet
   const { user } = useAuth();
   const { placeOrder } = useOrders();
   const { language, t } = useLocale();
@@ -79,16 +85,16 @@ export default function CheckoutPage() {
     setIsSubmitting(true);
 
     const orderItems: OrderItem[] = items.map((i) => ({
-      productId: i.productId,
-      variantId: i.variantId,
+      productId: String(i.product_id),
+      variantId: String(i.variant_id),
       sku: i.sku,
-      nameEn: i.nameEn,
-      nameBn: i.nameBn,
-      variantLabel: i.variantName,
-      unitPrice: i.price,
+      nameEn: i.name_en,
+      nameBn: i.name_bn,
+      variantLabel: itemVariantLabel(i, "en") || "Standard",
+      unitPrice: poishaToTaka(i.unit_price.amount),
       quantity: i.quantity,
-      totalPrice: i.price * i.quantity,
-      image: i.image,
+      totalPrice: poishaToTaka(i.line_total.amount),
+      image: cartItemImage(i),
     }));
 
     const created = placeOrder({
@@ -100,12 +106,12 @@ export default function CheckoutPage() {
       subtotal,
       deliveryCharge: deliveryFee,
       discount,
-      couponCode: coupon?.code,
+      couponCode: coupon?.valid ? coupon.code : undefined,
       grandTotal,
       paymentMethod,
     });
 
-    clearCart();
+    void clearCart();
     setIsSubmitting(false);
     router.push(`/order-success/${created.id}`);
   };
@@ -114,6 +120,18 @@ export default function CheckoutPage() {
     setIsBkashModalOpen(false);
     executeOrderCreation();
   };
+
+  if (items.length === 0 && cartLoading) {
+    return (
+      <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
+        <Navbar />
+        <main className="store-container py-8 flex-1" aria-busy="true">
+          <div className="h-64 rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -263,22 +281,22 @@ export default function CheckoutPage() {
                 {/* Items Mini List */}
                 <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pr-1">
                   {items.map((item) => (
-                    <div key={item.variantId} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                    <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <img
-                          src={item.image}
-                          alt={item.nameEn}
+                          src={cartItemImage(item)}
+                          alt={item.name_en}
                           className="w-10 h-10 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-50 dark:bg-slate-800"
                         />
                         <div className="truncate">
                           <p className="font-semibold text-slate-900 dark:text-white truncate">
-                            {language === "bn" ? item.nameBn : item.nameEn}
+                            {itemName(item, language)}
                           </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.variantName} × {item.quantity}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{itemVariantLabel(item, language) || "Standard"} × {item.quantity}</p>
                         </div>
                       </div>
                       <span className="font-bold text-slate-900 dark:text-white font-mono shrink-0">
-                        {formatPrice(item.price * item.quantity, language)}
+                        {formatPrice(poishaToTaka(item.line_total.amount), language)}
                       </span>
                     </div>
                   ))}

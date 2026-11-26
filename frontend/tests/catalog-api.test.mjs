@@ -15,10 +15,6 @@ import {
   isValueOffered,
   isCombinationOffered,
   variantLabel,
-  cardToProduct,
-  detailToProduct,
-  detailVariantToCart,
-  STOCK_UNKNOWN_CAP,
   PLACEHOLDER_IMAGE,
 } from "../src/lib/api/catalog.ts";
 import { describeError, serializeError, settle, isNotFound } from "../src/lib/api/errors.ts";
@@ -182,56 +178,6 @@ test("galleryImages puts the variant's own photos first, then the shared set, pr
   assert.deepEqual(galleryImages(detail, null), ["https://x/b.jpg", "https://x/a.jpg"]);
   assert.deepEqual(galleryImages(detail, 102), ["https://x/red.jpg", "https://x/b.jpg", "https://x/a.jpg"]);
   assert.deepEqual(galleryImages({ images: [] }, null), [PLACEHOLDER_IMAGE]);
-});
-
-// ---- boundary mappers for the mock-era cart ----------------------------------------------------
-
-test("cardToProduct converts poisha to taka once and keeps the priced variant id as a string", () => {
-  const card = {
-    id: 1, slug: "s", name_en: "N", name_bn: "ন", brand: { slug: "b", name_en: "B", name_bn: "বি" }, category: { slug: "c", name_en: "C", name_bn: "সি" },
-    image: null, thumbnail_url: "https://x/t.jpg", variant_id: 55, regular_price: money(790000), selling_price: money(649000), max_price: money(649000),
-    discount_percent: 17, in_stock: true, is_featured: true, rating: { average: 4.7, count: 3 }, flash_sale: null,
-  };
-  const p = cardToProduct(card);
-  assert.equal(p.id, "1");
-  assert.equal(p.sellingPrice, 6490);
-  assert.equal(p.regularPrice, 7900);
-  assert.equal(p.variants[0].id, "55");
-  assert.equal(p.variants[0].sellingPrice, 6490);
-  assert.equal(p.variants[0].stock, STOCK_UNKNOWN_CAP);
-  assert.equal(p.images[0], "https://x/t.jpg");
-  assert.equal(p.brand, "B");
-});
-
-test("cardToProduct keeps paisa exact and marks an out-of-stock card as zero stock", () => {
-  const card = { id: 2, slug: "s", name_en: "N", name_bn: "N", brand: null, category: null, image: null, thumbnail_url: null, variant_id: 9,
-    regular_price: money(17299900), selling_price: money(17299900), max_price: money(17299900), discount_percent: 0, in_stock: false, is_featured: false, rating: { average: 0, count: 0 }, flash_sale: null };
-  const p = cardToProduct(card);
-  assert.equal(p.sellingPrice, 172999);
-  assert.equal(p.variants[0].stock, 0);
-  assert.equal(p.images[0], PLACEHOLDER_IMAGE);
-  assert.equal(p.brand, "");
-});
-
-test("detailVariantToCart carries id, sku, taka price, label, stock and the variant's own image", () => {
-  const v = detailVariantToCart(detail, detail.variants[2]);
-  assert.equal(v.id, "102");
-  assert.equal(v.sku, "R128");
-  assert.equal(v.color, "Red");
-  assert.equal(v.storage, "128GB");
-  assert.equal(v.label, "Red · 128GB");
-  assert.equal(v.sellingPrice, 10000);
-  assert.equal(v.stock, 0, "out of stock");
-  assert.equal(v.image, "https://x/red.jpg");
-  assert.equal(detailVariantToCart(detail, detail.variants[1]).stock, 2, "a known quantity is used as is");
-  assert.equal(detailVariantToCart(detail, detail.variants[0]).stock, STOCK_UNKNOWN_CAP, "unknown quantity is capped");
-});
-
-test("detailToProduct lists only live variants", () => {
-  const p = detailToProduct(detail);
-  assert.deepEqual(p.variants.map((v) => v.id), ["100", "101", "102"]);
-  assert.equal(p.sellingPrice, 10000);
-  assert.equal(p.rating, 4.5);
 });
 
 // ---- errors ------------------------------------------------------------------------------------

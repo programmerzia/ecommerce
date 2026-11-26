@@ -4,8 +4,9 @@ import React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Star, ShoppingCart, Heart, Plus, Minus, Zap, ShieldCheck } from "lucide-react";
-import { cardImage, cardToProduct, hasPriceRange, localized, savingsOf, type ApiProductCard } from "@/lib/api/catalog";
+import { cardImage, hasPriceRange, localized, savingsOf, type ApiProductCard } from "@/lib/api/catalog";
 import { formatMoney, takaToPoisha } from "@/lib/api/money";
+import { isBuyable } from "@/lib/api/cart";
 import { useLocale } from "@/context/LocaleContext";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -19,15 +20,14 @@ const EMI_MIN_PRICE = takaToPoisha(10000);
 
 export function ProductCard({ product }: ProductCardProps) {
   const { language } = useLocale();
-  const { items, addItem, updateQuantity, removeItem } = useCart();
+  const { lineOfVariant, addItem, updateQuantity, removeItem, isBusy } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const productId = String(product.id);
   const wishlisted = isWishlisted(productId);
 
-  // Cart boundary (until FE-05): the mock cart takes a mock-shaped Product + its priced variant.
-  const cartProduct = cardToProduct(product);
-  const primaryVariant = cartProduct.variants[0];
-  const cartItem = items.find((i) => i.variantId === primaryVariant.id);
+  // The card's price belongs to `variant_id`; its cart line (if any) is the one the stepper controls.
+  const line = lineOfVariant(product.variant_id);
+  const cartItem = line && isBuyable(line) ? line : undefined;
 
   const savings = savingsOf(product.regular_price, product.selling_price);
   const isEmiEligible = product.selling_price.amount >= EMI_MIN_PRICE;
@@ -37,29 +37,21 @@ export function ProductCard({ product }: ProductCardProps) {
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (primaryVariant) {
-      addItem(cartProduct, primaryVariant, 1);
-    }
+    void addItem(product.variant_id, 1);
   };
 
   const handleIncrement = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (primaryVariant && cartItem) {
-      updateQuantity(primaryVariant.id, cartItem.quantity + 1);
-    }
+    if (cartItem) void updateQuantity(cartItem.id, cartItem.quantity + 1);
   };
 
   const handleDecrement = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (primaryVariant && cartItem) {
-      if (cartItem.quantity <= 1) {
-        removeItem(primaryVariant.id);
-      } else {
-        updateQuantity(primaryVariant.id, cartItem.quantity - 1);
-      }
-    }
+    if (!cartItem) return;
+    if (cartItem.quantity <= 1) void removeItem(cartItem.id);
+    else void updateQuantity(cartItem.id, cartItem.quantity - 1);
   };
 
   const handleWishlist = (e: React.MouseEvent) => {
@@ -173,6 +165,7 @@ export function ProductCard({ product }: ProductCardProps) {
               <button
                 type="button"
                 onClick={handleDecrement}
+                disabled={isBusy}
                 aria-label="Decrease quantity"
                 className="w-8 h-7 rounded-lg hover:bg-emerald-700 dark:hover:bg-emerald-400 flex items-center justify-center transition active:scale-90"
               >
@@ -184,6 +177,7 @@ export function ProductCard({ product }: ProductCardProps) {
               <button
                 type="button"
                 onClick={handleIncrement}
+                disabled={isBusy || cartItem.quantity >= cartItem.max_quantity}
                 aria-label="Increase quantity"
                 className="w-8 h-7 rounded-lg hover:bg-emerald-700 dark:hover:bg-emerald-400 flex items-center justify-center transition active:scale-90"
               >
@@ -194,7 +188,7 @@ export function ProductCard({ product }: ProductCardProps) {
             <button
               type="button"
               onClick={handleQuickAdd}
-              disabled={!inStock}
+              disabled={!inStock || isBusy}
               className="w-full py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 dark:hover:bg-emerald-500 text-emerald-700 dark:text-emerald-300 hover:text-white dark:hover:text-slate-950 border border-emerald-200/80 dark:border-emerald-800/60 hover:border-transparent font-bold text-xs flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ShoppingCart className="w-3.5 h-3.5" />

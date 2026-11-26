@@ -28,7 +28,6 @@ import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { useToast } from "@/components/common/ToastProvider";
 import { catalog, localized, PLACEHOLDER_IMAGE, type ApiSuggestion } from "@/lib/api/catalog";
 import { formatMoney } from "@/lib/api/money";
-import { formatPrice } from "@/lib/formatters";
 import { useCategories } from "@/lib/use-catalog";
 
 const QUICK_DISTRICTS = [
@@ -512,7 +511,7 @@ export function Navbar() {
                 )}
               </div>
               <span className="hidden sm:inline font-mono text-emerald-400 dark:text-white">
-                {formatPrice(subtotal, language)}
+                {formatMoney(subtotal, language)}
               </span>
             </button>
           </div>

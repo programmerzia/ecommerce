@@ -108,6 +108,10 @@ export interface RequestOptions {
    */
   idempotencyKey?: string;
   signal?: AbortSignal;
+  /** Multipart body (file uploads). Replaces `body`; the browser sets the Content-Type with its boundary. */
+  formData?: FormData;
+  /** Sent as `X-Guest-Token`: the cart key of a shopper who is not signed in (docs/API_CONTRACT.md §1). */
+  guestToken?: string;
   /** Passed to fetch for Server Components, e.g. { revalidate: 300 }. */
   next?: { revalidate?: number | false; tags?: string[] };
 }
@@ -130,7 +134,8 @@ async function send(
     Accept: "application/json",
     "Accept-Language": currentLanguage(),
   };
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.body !== undefined && !options.formData) headers["Content-Type"] = "application/json";
+  if (options.guestToken) headers["X-Guest-Token"] = options.guestToken;
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
   if (options.auth) {
@@ -143,7 +148,7 @@ async function send(
     response = await fetch(url, {
       method,
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.formData ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: options.signal,
       ...(options.next ? { next: options.next } : {}),
     });

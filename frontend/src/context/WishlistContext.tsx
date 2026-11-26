@@ -1,69 +1,127 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/components/common/ToastProvider";
+import { parseLocalWishlist, wishlistApi, type ApiProductCard, type ApiWishlist } from "@/lib/api";
 
 interface WishlistContextType {
+  /** Product ids as strings: the server's list when signed in, the browser's own list for a guest. */
   wishlistIds: string[];
+  /** The API's product cards, newest first. Only known when signed in; a guest's list holds ids alone. */
+  wishlistCards: ApiProductCard[];
+  isLoading: boolean;
   isWishlisted: (productId: string) => boolean;
-  toggleWishlist: (productId: string) => void;
-  removeFromWishlist: (productId: string) => void;
+  toggleWishlist: (productId: string) => Promise<void>;
+  removeFromWishlist: (productId: string) => Promise<void>;
 }
 
-// Ids are API product ids as strings. The mock-era default ("prod-1"...) pointed at mock products that no longer exist.
-const DEFAULT_WISHLIST_IDS: string[] = [];
 const STORAGE_KEY = "bd_ecom_wishlist";
 
 const WishlistContext = createContext<WishlistContextType | undefined>(undefined);
 
-export function WishlistProvider({ children }: { children: React.ReactNode }) {
-  const [wishlistIds, setWishlistIds] = useState<string[]>(DEFAULT_WISHLIST_IDS);
-  const [loaded, setLoaded] = useState(false);
+function readLocal(): string[] {
+  try {
+    return parseLocalWishlist(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setWishlistIds(parsed);
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-    setLoaded(true);
+function writeLocal(ids: string[]): void {
+  try {
+    if (ids.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+    else localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // storage unavailable: the list lasts until reload
+  }
+}
+
+export function WishlistProvider({ children }: { children: React.ReactNode }) {
+  const { user, isLoading: authLoading } = useAuth();
+  const toast = useToast();
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [wishlistCards, setWishlistCards] = useState<ApiProductCard[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const applyServerList = useCallback((list: ApiWishlist) => {
+    setWishlistIds(list.items.map((i) => String(i.product_id)));
+    setWishlistCards(list.items.map((i) => i.product));
   }, []);
 
+  // Guest: the browser's list. Signed in: push the browser's list to the server once, drop it, then show the server's.
   useEffect(() => {
-    if (!loaded) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(wishlistIds));
-    } catch {
-      // ignore
+    if (authLoading) return;
+    let cancelled = false;
+
+    if (!user) {
+      setWishlistIds(readLocal());
+      setWishlistCards([]);
+      setIsLoading(false);
+      return;
     }
-  }, [wishlistIds, loaded]);
 
-  const isWishlisted = (productId: string) => wishlistIds.includes(productId);
+    (async () => {
+      setIsLoading(true);
+      try {
+        for (const id of readLocal()) {
+          try {
+            await wishlistApi.add(Number(id));
+          } catch {
+            // an unavailable product or a full list must not block the sign-in
+          }
+        }
+        writeLocal([]);
+        const list = await wishlistApi.list();
+        if (!cancelled) applyServerList(list);
+      } catch (e) {
+        if (!cancelled) toast.error(e);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
 
-  const toggleWishlist = (productId: string) => {
-    setWishlistIds((prev) =>
-      prev.includes(productId)
-        ? prev.filter((id) => id !== productId)
-        : [...prev, productId]
-    );
-  };
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, authLoading]);
 
-  const removeFromWishlist = (productId: string) => {
-    setWishlistIds((prev) => prev.filter((id) => id !== productId));
-  };
+  const isWishlisted = useCallback((productId: string) => wishlistIds.includes(productId), [wishlistIds]);
 
-  return (
-    <WishlistContext.Provider
-      value={{ wishlistIds, isWishlisted, toggleWishlist, removeFromWishlist }}
-    >
-      {children}
-    </WishlistContext.Provider>
+  const setMembership = useCallback(
+    async (productId: string, wanted: boolean) => {
+      if (!user) {
+        const next = wanted ? [...new Set([...readLocal(), productId])] : readLocal().filter((id) => id !== productId);
+        writeLocal(next);
+        setWishlistIds(next);
+        return;
+      }
+
+      // Optimistic, rolled back if the API refuses
+      const before = { ids: wishlistIds, cards: wishlistCards };
+      setWishlistIds(wanted ? [productId, ...wishlistIds.filter((id) => id !== productId)] : wishlistIds.filter((id) => id !== productId));
+      if (!wanted) setWishlistCards(wishlistCards.filter((c) => String(c.id) !== productId));
+      try {
+        applyServerList(wanted ? await wishlistApi.add(Number(productId)) : await wishlistApi.remove(Number(productId)));
+      } catch (e) {
+        setWishlistIds(before.ids);
+        setWishlistCards(before.cards);
+        toast.error(e);
+      }
+    },
+    [user, wishlistIds, wishlistCards, applyServerList, toast],
   );
+
+  const toggleWishlist = useCallback((productId: string) => setMembership(productId, !wishlistIds.includes(productId)), [setMembership, wishlistIds]);
+  const removeFromWishlist = useCallback((productId: string) => setMembership(productId, false), [setMembership]);
+
+  const value = useMemo(
+    () => ({ wishlistIds, wishlistCards, isLoading, isWishlisted, toggleWishlist, removeFromWishlist }),
+    [wishlistIds, wishlistCards, isLoading, isWishlisted, toggleWishlist, removeFromWishlist],
+  );
+
+  return <WishlistContext.Provider value={value}>{children}</WishlistContext.Provider>;
 }
 
 export function useWishlist() {

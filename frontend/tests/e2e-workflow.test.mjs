@@ -1,60 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MOCK_COUPONS } from '../src/data/mock-coupons.ts';
 import { MOCK_COURIERS } from '../src/data/mock-couriers.ts';
-import { calculateCartTotals, clampCartQuantity } from '../src/lib/cart-calculations.ts';
 import { formatPrice } from '../src/lib/formatters.ts';
-
-test('E2E Verification: Multi-item Cart calculations with coupons and quantity clamping', () => {
-  const items = [
-    {
-      productId: 'prod-1',
-      variantId: 'var-1-1',
-      sku: 'SM-S928-TITAN-GRAY-256',
-      nameEn: 'Samsung Galaxy S24 Ultra',
-      nameBn: 'স্যামসাং গ্যালাক্সি এস২৪ আল্ট্রা',
-      variantName: 'Titanium Gray',
-      price: 172999,
-      quantity: 1,
-      maxStock: 8,
-      image: 'test.jpg'
-    },
-    {
-      productId: 'prod-2',
-      variantId: 'var-2-1',
-      sku: 'SONY-XM5-BLK',
-      nameEn: 'Sony WH-1000XM5 ANC',
-      nameBn: 'সোনি হেডফোন',
-      variantName: 'Black',
-      price: 36990,
-      quantity: 2,
-      maxStock: 10,
-      image: 'test2.jpg'
-    }
-  ];
-
-  const deliveryFee = 60; // Inside Dhaka
-
-  // Without coupon
-  const baseTotals = calculateCartTotals(items, null, deliveryFee);
-  const expectedSubtotal = 172999 + (36990 * 2); // 246979
-  assert.strictEqual(baseTotals.subtotal, expectedSubtotal);
-  assert.strictEqual(baseTotals.discount, 0);
-  assert.strictEqual(baseTotals.grandTotal, expectedSubtotal + 60);
-
-  // With WELCOME200 coupon
-  const welcomeCoupon = MOCK_COUPONS.find(c => c.code === 'WELCOME200');
-  assert.ok(welcomeCoupon);
-  const couponTotals = calculateCartTotals(items, welcomeCoupon, deliveryFee);
-  assert.strictEqual(couponTotals.discount, 200);
-  assert.strictEqual(couponTotals.grandTotal, expectedSubtotal + 60 - 200);
-
-  // Quantity clamping
-  assert.strictEqual(clampCartQuantity(0, 8), 1, 'Quantity 0 should clamp to 1');
-  assert.strictEqual(clampCartQuantity(15, 8), 8, 'Quantity exceeding stock should clamp to maxStock');
-  assert.strictEqual(clampCartQuantity(4, 8), 4, 'Valid quantity within bounds should remain unchanged');
-});
 
 test('E2E Verification: 12-state transactional order fulfillment machine & courier simulation', () => {
   // Simulate order creation
