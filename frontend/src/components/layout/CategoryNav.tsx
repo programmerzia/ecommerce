@@ -17,6 +17,7 @@ import {
   ChevronRight,
   ArrowRight,
   ShieldCheck,
+  Ticket,
 } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
 import { CATEGORIES, MOCK_PRODUCTS } from "@/data/mock-products";
@@ -178,14 +179,24 @@ export function CategoryNav() {
             })}
           </div>
 
-          {/* Flash Deals Accent Link */}
-          <Link
-            href="/#flash-sale"
-            className="flex items-center gap-1.5 bg-gradient-to-r from-red-600 to-amber-500 text-white font-extrabold text-xs uppercase tracking-wider px-3.5 py-1.5 rounded-full shadow-sm hover:opacity-95 transition whitespace-nowrap active:scale-95"
-          >
-            <Flame className="w-3.5 h-3.5 animate-bounce" />
-            <span>{t("flashSale")}</span>
-          </Link>
+          {/* Special Offers & Flash Deals Accent Links */}
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/offers"
+              className="flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-extrabold text-xs px-3 py-1.5 rounded-full transition whitespace-nowrap"
+            >
+              <Ticket className="w-3.5 h-3.5" />
+              <span>{language === "bn" ? "অফার ও কুপন" : "Offers & Coupons"}</span>
+            </Link>
+
+            <Link
+              href="/#flash-sale"
+              className="flex items-center gap-1.5 bg-gradient-to-r from-red-600 to-amber-500 text-white font-extrabold text-xs uppercase tracking-wider px-3.5 py-1.5 rounded-full shadow-sm hover:opacity-95 transition whitespace-nowrap active:scale-95"
+            >
+              <Flame className="w-3.5 h-3.5 animate-bounce" />
+              <span>{t("flashSale")}</span>
+            </Link>
+          </div>
         </div>
 
         {/* Full-Width 3-Pane Pickaboo/Arogga MegaMenu Panel */}

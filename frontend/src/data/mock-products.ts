@@ -423,7 +423,7 @@ export const MOCK_PRODUCTS: Product[] = [
     sellingPrice: 9450,
     discountPercent: 24,
     images: [
-      "https://images.unsplash.com/photo-1583391733956-6c78276477e2?auto=format&fit=crop&w=800&q=80"
+      "https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=800&q=80"
     ],
     inStock: true,
     rating: 4.8,

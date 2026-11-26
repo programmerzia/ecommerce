@@ -11,6 +11,7 @@ import { Footer } from "@/components/layout/Footer";
 import { WhatsAppButton } from "@/components/layout/WhatsAppButton";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { HeroBanner } from "@/components/commerce/HeroBanner";
+import { CouponOffersSection } from "@/components/commerce/CouponOffersSection";
 import { FlashSaleSection } from "@/components/commerce/FlashSaleSection";
 import { CategoryGrid } from "@/components/commerce/CategoryGrid";
 import { BrandStoresStrip } from "@/components/commerce/BrandStoresStrip";
@@ -73,6 +74,9 @@ export default function HomePage() {
       <main className="store-container flex-1">
         {/* Asymmetric Pickaboo/Arogga Hero & Quick Service Strip */}
         <HeroBanner />
+
+        {/* Collectible Discount Coupons & Special Offers Strip */}
+        <CouponOffersSection />
 
         {/* Live Flash Sale (6-Column Dense Grid) */}
         <FlashSaleSection />
