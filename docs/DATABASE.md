@@ -62,12 +62,12 @@ The Dhaka thana list is a starting set of 30; completing it and adding other met
 | `password_reset_tokens` | built | Staff password reset | Laravel default. |
 | `customer_addresses` | planned (FND-04) | Saved delivery addresses | `customer_id` FK, `label`, `recipient_name`, `phone`, `division_id`, `district_id`, `upazila_id` FKs, `address_line`, `landmark`, `is_default`. |
 
-## 5. Catalog (planned)
+## 5. Catalog (brands, categories and vendors built; the rest planned)
 
 | Table | Purpose | Key columns and rules |
 |---|---|---|
-| `brands` | **Built** (without `logo_path`, task CAT-01) | `slug` unique, `name_en`, `name_bn`, `logo_path`, `is_active`, soft deletes. |
-| `categories` | Tree | `parent_id` self FK nullable, `slug` unique, names, `image_path`, `banner_path`, `sort_order`, `is_active`, `meta_title`, `meta_description`, `depth`, `path` (e.g. `1/14/52`, for subtree queries without recursion). |
+| `brands` | **Built** (CAT-01) | `slug` unique, `name_en`, `name_bn`, `logo_path`, `is_active`, soft deletes. |
+| `categories` | **Built** (CAT-02). Tree | `parent_id` self FK nullable (restrict), `slug` unique, `name_en`, `name_bn`, `image_path`, `banner_path`, `sort_order` (unsigned), `is_active`, `meta_title`, `meta_description`, `depth` (0 = top level), `path` (ids from the root including the row itself, e.g. `1/14/52`; descendants are `path LIKE '1/14/%'`), soft deletes. `path` and `depth` are written only by `CategoryTreeWriter`, never from a request. Index on `path`. |
 | `products` | The thing shown on a product page | `vendor_id` FK NOT NULL (house vendor today), `brand_id` FK nullable, `category_id` FK (primary category), `slug` unique, `name_en`, `name_bn`, `short_description_*`, `description_*`, `status` (`draft`/`active`/`archived`), `is_featured`, `cod_allowed`, `weight_grams`, `rating_avg` DECIMAL(3,2), `rating_count`, `sold_count`, SEO fields, `published_at`, soft deletes. |
 | `product_categories` | Extra categories | `(product_id, category_id)` primary key. |
 | `product_images` | | `product_id` FK cascade, `variant_id` FK nullable, `path`, `alt_en`, `alt_bn`, `sort_order`. |
@@ -180,7 +180,7 @@ Receiving a return restocks sellable units through `StockLedger::restock` and re
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `vendors` | Sellers | `public_id`, `slug`, `business_name`, `owner_name`, `phone`, `email`, `status` (`pending`, `under_review`, `approved`, `rejected`, `suspended`), `is_house`. **Created with the Catalog module and seeded with the single house vendor** so `products.vendor_id` can be NOT NULL from the first migration. |
+| `vendors` | **Built** (CAT-01). Sellers | `public_id`, `slug`, `business_name`, `owner_name`, `phone`, `email`, `status` (`pending`, `under_review`, `approved`, `rejected`, `suspended`), `is_house`. **Created with the Catalog module and seeded (`HouseVendorSeeder`, slug `house`, status `approved`, `business_name` = app name) with the single house vendor** so `products.vendor_id` can be NOT NULL from the first migration. |
 | `vendor_users` | Vendor staff | `vendor_id`, login fields. A third guard when the marketplace opens. |
 | `vendor_documents` | KYC | `vendor_id`, `type`, `path` (private bucket), `verified_at`. |
 | `commission_rules` | | `scope` (`global`, `category`, `vendor`, `product`), `scope_id`, `rate_bps`. Most specific rule wins. The rate is frozen on `vendor_orders.commission_bps` at order time. |

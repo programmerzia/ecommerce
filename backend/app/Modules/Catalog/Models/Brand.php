@@ -11,7 +11,7 @@ class Brand extends Model
     use SoftDeletes;
 
     /** Every column a request is allowed to set. Add new columns here and in the two FormRequests. */
-    protected $fillable = ['slug', 'name_en', 'name_bn', 'is_active'];
+    protected $fillable = ['slug', 'name_en', 'name_bn', 'logo_path', 'is_active'];
 
     protected function casts(): array
     {

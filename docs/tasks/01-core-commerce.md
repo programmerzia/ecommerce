@@ -6,8 +6,8 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | CAT-01 | `vendors` table with the seeded house vendor; finish brands | S | The Catalog module and brand CRUD already exist (generated). Add `logo_path` to brands; `vendors` migration and seeder (one `is_house` row) | | |
-| [ ] | CAT-02 | Categories | M | Start with `make:module-crud Catalog Category`. Tree with `path` and `depth` maintained on write; `GET /categories` returns the cached active tree; admin CRUD with reorder; a category with products cannot be deleted | CAT-01 | |
+| [x] | CAT-01 | `vendors` table with the seeded house vendor; finish brands | S | The Catalog module and brand CRUD already exist (generated). Add `logo_path` to brands; `vendors` migration and seeder (one `is_house` row) | | |
+| [x] | CAT-02 | Categories | M | Start with `make:module-crud Catalog Category`. Tree with `path` and `depth` maintained on write; `GET /categories` returns the cached active tree; admin CRUD with reorder; a category with products cannot be deleted (the check is a marked placeholder in `DeleteCategory`; CAT-03 switches it on) | CAT-01 | |
 | [ ] | CAT-03 | Products, variants, attributes | L | Tables per DATABASE §5; every product has at least one variant; SKU unique; `selling_price <= regular_price`; admin create and update in one request with nested variants; price changes audited | CAT-02 | |
 | [ ] | CAT-04 | Product images | M | Upload, reorder, attach to variant; storefront receives full URLs; old files removed on replace | CAT-03, FND-09 | |
 | [ ] | CAT-05 | Public product list | L | `GET /products` with every filter and sort in the contract, pagination and `facets`; category filter includes descendants; no N+1 (strict models) | CAT-03 | |

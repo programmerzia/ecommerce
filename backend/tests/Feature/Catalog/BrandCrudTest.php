@@ -1,6 +1,8 @@
 <?php
 
+use App\Modules\Catalog\Database\Seeders\HouseVendorSeeder;
 use App\Modules\Catalog\Models\Brand;
+use App\Modules\Catalog\Models\Vendor;
 use App\Platform\Audit\AuditLog;
 
 /*
@@ -80,4 +82,19 @@ it('refuses staff without the permission, and anyone not signed in', function ()
 
     $this->getJson('/api/v1/admin/brands')->assertStatus(403);
     $this->postJson('/api/v1/admin/brands', ['slug' => 'x', 'name_en' => 'X', 'name_bn' => 'এক্স'])->assertStatus(403);
+});
+
+it('returns logo_url for a brand logo path', function () {
+    actingAsStaff('super-admin');
+
+    $this->postJson('/api/v1/admin/brands', ['slug' => 'logo', 'name_en' => 'Logo', 'name_bn' => 'লোগো', 'logo_path' => 'brands/logo.png'])
+        ->assertCreated()
+        ->assertJsonPath('data.logo_url', fn ($url) => str_ends_with($url, 'brands/logo.png'));
+});
+
+it('seeds exactly one house vendor, however often the seeder runs', function () {
+    $this->seed(HouseVendorSeeder::class);
+    $this->seed(HouseVendorSeeder::class);
+
+    expect(Vendor::where('is_house', true)->count())->toBe(1);
 });

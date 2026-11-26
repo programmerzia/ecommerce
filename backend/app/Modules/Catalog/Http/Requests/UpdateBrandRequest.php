@@ -23,6 +23,7 @@ class UpdateBrandRequest extends FormRequest
             'slug' => ['sometimes', 'string', 'max:255', 'alpha_dash:ascii', Rule::unique('brands', 'slug')->ignore($this->route('brand'))],
             'name_en' => ['sometimes', 'string', 'max:255'],
             'name_bn' => ['sometimes', 'string', 'max:255'],
+            'logo_path' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

@@ -4,6 +4,7 @@ namespace App\Modules\Catalog\Actions;
 
 use App\Modules\Catalog\Models\Brand;
 use App\Platform\Audit\Audit;
+use App\Platform\Media\Media;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,6 +18,7 @@ class CreateBrand
     {
         return DB::transaction(function () use ($data) {
             $brand = Brand::create($data);
+            Media::attach($brand->logo_path ?? []);
 
             Audit::record('brand.created', $brand, null, $brand->only($brand->getFillable()));
 

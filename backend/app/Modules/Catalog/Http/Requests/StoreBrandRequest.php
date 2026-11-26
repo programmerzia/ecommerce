@@ -23,6 +23,7 @@ class StoreBrandRequest extends FormRequest
             'slug' => ['required', 'string', 'max:255', 'alpha_dash:ascii', 'unique:brands,slug'],
             'name_en' => ['required', 'string', 'max:255'],
             'name_bn' => ['required', 'string', 'max:255'],
+            'logo_path' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
             // Money arrives as integer poisha: 'price' => ['required', 'integer', 'min:0'],
         ];

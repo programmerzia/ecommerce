@@ -105,6 +105,14 @@ Add a row here before throwing a new code.
 | `INVALID_CREDENTIALS` | 401 | Staff login failed. |
 | `LOCATION_NOT_SERVICEABLE` | 422 | No active delivery zone for that upazila. |
 
+**Catalog (implemented)**
+
+| Code | Status | When |
+|---|---|---|
+| `CATEGORY_INVALID_PARENT` | 422 | A category was moved under itself or one of its own descendants. |
+| `CATEGORY_HAS_CHILDREN` | 409 | Delete refused: the category still has subcategories. |
+| `CATEGORY_HAS_PRODUCTS` | 409 | Delete refused: products still use the category. Reserved: enabled by CAT-03. |
+
 **Reserved for the modules to come**
 
 | Code | Status | Module |
@@ -269,18 +277,41 @@ Zone codes: `inside_dhaka`, `dhaka_suburbs`, `outside_dhaka`. Error: `LOCATION_N
 | GET | `/brands?page=&per_page=` | none | Active brands, paginated, by name. |
 | GET | `/brands/{slug}` | none | One active brand. |
 | GET | `/admin/brands?q=&is_active=&page=&per_page=` | `catalog.view` | All brands, newest first. |
-| POST | `/admin/brands` | `catalog.manage` | `{ slug, name_en, name_bn, is_active? }` |
+| POST | `/admin/brands` | `catalog.manage` | `{ slug, name_en, name_bn, logo_path?, is_active? }`. `logo_path` is the `path` returned by `POST /admin/uploads` with `purpose=brand`. |
 | GET | `/admin/brands/{id}` | `catalog.view` | |
 | PATCH | `/admin/brands/{id}` | `catalog.manage` | Any subset of the fields. |
 | DELETE | `/admin/brands/{id}` | `catalog.manage` | Soft delete. |
 
 ```json
-{ "id": 1, "slug": "sony", "name_en": "Sony", "name_bn": "সনি", "is_active": true }
+{ "id": 1, "slug": "sony", "name_en": "Sony", "name_bn": "সনি", "logo_url": "https://cdn.example.com/brands/sony.png", "is_active": true }
 ```
 
-Every write is audited (`brand.created`, `brand.updated`, `brand.deleted`). This is the shape `make:module-crud` produces for any model.
+`logo_url` is `null` when no logo is set.
 
-### 5.7 Admin: settings
+### 5.7 Categories
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/categories` | none | The active tree, nested in `children`, sorted by `sort_order` then id. Not paginated. Cached under `catalog:categories:tree`, cleared on every category write. A category under an inactive parent is hidden. |
+| GET | `/categories/{slug}` | none | One active category with `breadcrumb` (ancestors, root first, without itself) and its active `children`. 404 when it or any ancestor is inactive. |
+| GET | `/admin/categories?q=&is_active=&parent_id=&page=&per_page=` | `catalog.view` | Flat paginated list ordered by depth, `sort_order`, id. |
+| POST | `/admin/categories` | `catalog.manage` | `{ slug, name_en, name_bn, parent_id?, image_path?, banner_path?, sort_order?, is_active?, meta_title?, meta_description? }` |
+| GET | `/admin/categories/{id}` | `catalog.view` | |
+| PATCH | `/admin/categories/{id}` | `catalog.manage` | Any subset. Sending a different `parent_id` (or `null`) moves the subtree; `CATEGORY_INVALID_PARENT` if that would create a cycle. |
+| PUT | `/admin/categories/reorder` | `catalog.manage` | `{ "items": [{ "id": 3, "sort_order": 0 }, ...] }` (1 to 500 items), applied in one transaction. |
+| DELETE | `/admin/categories/{id}` | `catalog.manage` | Soft delete. `CATEGORY_HAS_CHILDREN` if it has subcategories. |
+
+```json
+{ "id": 14, "parent_id": 1, "slug": "headphones", "name_en": "Headphones", "name_bn": "হেডফোন", "image_url": null, "banner_url": null, "sort_order": 0, "is_active": true, "meta_title": null, "meta_description": null, "depth": 1, "path": "1/14" }
+```
+
+Tree node from `GET /categories`: `{ "id", "slug", "name_en", "name_bn", "image_url", "sort_order", "children": [ ...same shape ] }`.
+
+There are no vendor endpoints: the single house vendor is seeded (ADR-016).
+
+Every write is audited (`brand.created`, `brand.updated`, `brand.deleted`, `category.created`, `category.updated`, `category.deleted`, `category.reordered`). This is the shape `make:module-crud` produces for any model.
+
+### 5.8 Admin: settings
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
@@ -299,7 +330,7 @@ Backend code reads settings with `Settings::get('return_window_days')` (money re
 
 ---
 
-### 5.8 Uploads
+### 5.9 Uploads
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -341,7 +372,6 @@ Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/g
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/categories` | none | Full active tree, cached. |
 | GET | `/brands` | none | |
 | GET | `/products` | none | Filters: `q`, `category` (slug, includes descendants), `brand`, `min_price`, `max_price`, `in_stock`, `on_sale`, `rating`, `attr[color]=red`. `sort`: `popular`, `newest`, `price_asc`, `price_desc`, `rating`, `best_selling`. Returns `meta` plus `facets`. |
 | GET | `/products/{slug}` | none | Product with variants, attributes, images, availability per variant, rating summary. |

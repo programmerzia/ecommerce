@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalog\Http\Resources;
 
+use App\Platform\Media\Media;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,6 +20,7 @@ class BrandResource extends JsonResource
             'slug' => $this->slug,
             'name_en' => $this->name_en,
             'name_bn' => $this->name_bn,
+            'logo_url' => Media::url($this->logo_path),
             'is_active' => $this->is_active,
             // Money fields are returned as the Money object: 'price' => $this->price,
         ];
