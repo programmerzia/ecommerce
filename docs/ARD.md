@@ -33,7 +33,7 @@
 | ADR-017 | The admin UI stays in Next.js; Laravel is API-only | owner decision |
 | ADR-018 | API conventions: envelope, error codes, public ids, bilingual fields | amends SRS §8.2 |
 | ADR-019 | External integrations go through driver contracts, queues and after-commit events | new |
-| ADR-020 | Product search sits behind Laravel Scout | proposed |
+| ADR-020 | Product search sits behind Laravel Scout | accepted (2026-11-27, `database` engine first) |
 | ADR-021 | One layering for every feature; no repository pattern | new |
 
 Status key: **Accepted (owner)** was decided by the business owner. **Accepted (architect)** was decided by the architect on 2026-11-26 and stands unless the owner vetoes it; the foundation code already follows it. **Proposed** needs a decision before the work it affects starts.
@@ -359,13 +359,20 @@ The existing Next.js admin (`frontend/src/app/admin`) is kept and wired to `/api
 
 ## ADR-020: Product Search Sits Behind Laravel Scout
 
-**Status:** Proposed. Needs an infrastructure decision before task CAT-07 starts.
+**Status:** Accepted (2026-11-27). Started on Scout's `database` engine; Meilisearch or Typesense can replace it later by configuration (see the decision note below). Originally proposed 2026-11-26.
 
 ### Context
 PRD-PROD-03 asks for instant, typo-tolerant search over Bangla and English names and SKUs. MySQL full-text search does not tokenize Bangla well and has no typo tolerance.
 
 ### Proposal
 Index products through Laravel Scout so the engine is a configuration choice. Start with Meilisearch (one small container, strong typo tolerance, works with Bangla). If the owner prefers no extra service at launch, Scout's database driver is the fallback and typo tolerance is deferred.
+
+### Decision note (2026-11-27, CAT-07)
+The roadmap's solo build order chose no extra service at launch, so the proposal's fallback is what was built: **Laravel Scout 11 with the built-in `database` engine** (`SCOUT_DRIVER=database`, the default). Typo tolerance is deferred, as the proposal allowed.
+
+- The database engine searches columns of the model's own table only, so `products.search_text` (names in both languages, brand, categories, SKUs) is maintained by the product write path (`ProductWriter`) and, after a brand or category rename, by a queued job. It carries a MySQL FULLTEXT index.
+- Tokenisation was measured, not assumed. The **ngram** parser was rejected: it tokenises "sam" into `sa`+`am`, and `am` is an InnoDB stop word, so the query "sam" returned nothing (a Bangla query worked). The **default parser** in boolean mode with a prefix per word (`+sam*`) finds English, Bangla, prefixes of both, and hyphenated SKUs (as a phrase). Its two gaps (tokens under 3 characters such as "tv", and stop words) are covered by a `LIKE %word%` retry that only runs when the full-text query finds nothing.
+- All Scout code is in `Catalog\Support\ProductSearch`; `ProductListing` and the suggest endpoint only receive product ids. Switching engine is configuration plus `php artisan catalog:search-reindex` (see `docs/API_CONTRACT.md` §5.12 and `docs/ARCHITECTURE.md` §9).
 
 ---
 

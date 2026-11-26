@@ -451,6 +451,7 @@ Response (`data`, admin only: it contains `purchase_cost`):
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/products` | none | The storefront list: filters, sort, pagination, `facets`. |
+| GET | `/products/search/suggest?q=` | none | Search-box suggestions: up to 8 products and 4 categories. Throttled 60 per minute. |
 | GET | `/products/{slug}` | none | One product with variants, attribute matrix, gallery, breadcrumb. |
 
 Visible means `status = active`, not deleted, and at least one active variant. Anything else is `404 NOT_FOUND` on the detail and absent from the list. Neither endpoint ever returns `purchase_cost`. Neither is cached in the API (Next.js and the CDN cache the pages).
@@ -467,9 +468,26 @@ Visible means `status = active`, not deleted, and at least one active variant. A
 | `rating` | Minimum average rating, 0 to 5. |
 | `attr[code]` | Attribute filter by `value_en`, e.g. `attr[color]=red` or `attr[color]=red,blue` (OR inside one attribute, AND across attributes). Matches products with an active variant holding that value. |
 | `in_stock` | Accepted. Inventory does not exist yet (INV-01), so every product with an active variant counts as in stock. |
-| `q` | Accepted and ignored until CAT-07 (search). |
+| `q` | Search text, max 100 characters. Matches both-language names, brand, category names and SKUs; every word must match (any order), and a word matches as a prefix (`sam` finds Samsung). Composes with every other filter, `sort`, pagination and `facets` (facets then describe the matching products). With `q` and no `sort`, results are best match first; an explicit `sort` wins. At most the 500 best matches are considered. See *Search* below. |
 | `sort` | `popular` (default: featured first, then units sold), `newest` (first published), `price_asc`, `price_desc` (both by the lowest active-variant price), `rating`, `best_selling`. Ties break by id, newest first. |
 | `page`, `per_page` | As in §1. |
+
+**Search (CAT-07).** Engine: Laravel Scout, `database` driver by default (ADR-020). Only public products can match. No typo tolerance and no Bangla stemming: a misspelt word finds nothing, and a Bangla word matches only words that start with it (`ফোন` finds `ফোনের`, not `হেডফোন`). Words shorter than 3 characters (`tv`) and stop words are matched as a substring instead, which is slower on a very large catalogue but only runs when the indexed search finds nothing. Operators in `q` (`+ - * " ( ) @ < > ~`) are plain text.
+
+**`GET /products/search/suggest?q=`** needs `q`: required, 2 to 100 characters (else `422 VALIDATION_FAILED`). Response `data`:
+
+```json
+{
+  "products": [
+    { "id": 1, "slug": "samsung-galaxy-s24", "name_en": "Samsung Galaxy S24", "name_bn": "স্যামসাং গ্যালাক্সি এস২৪",
+      "thumbnail_url": "https://.../thumb.jpg", "selling_price": { "amount": 11000000, "currency": "BDT" },
+      "max_price": { "amount": 12500000, "currency": "BDT" } }
+  ],
+  "categories": [ { "id": 3, "slug": "phones", "name_en": "Mobile Phones", "name_bn": "মোবাইল ফোন" } ]
+}
+```
+
+`selling_price` is the cheapest active variant (a "from" price when `max_price` is higher). Categories are active ones whose name contains the text in either language. Products are best match first.
 
 Card (`data[]`). The price is that of the cheapest active variant (ties: the default one), the same figure `min_price`/`price_*` use; `max_price` is the dearest, so a card shows "from" when it is larger than `selling_price`. `variant_id` is the variant the price belongs to (add-to-cart from a card). `flash_sale` is `null` until the flash-sale module exists. `rating.average` is the one non-money decimal in the API.
 
@@ -568,11 +586,10 @@ Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/g
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/brands` | none | |
-| GET | `/products/search/suggest?q=` | none | Up to 8 products and 4 categories for the search box. |
 | GET | `/home` | none | Banners and configured sections in one call, cached. Replaces `/products/featured`, `/best-selling`, `/new-arrivals`, which exist as `sort`/filter values on `/products`. |
 | CRUD | `/admin/products`, `/admin/attributes`, product images | `catalog.view` / `catalog.manage` | **Built**: see §5.10 and §5.11. Variants are written through the product's POST/PATCH, so there is no separate `/admin/products/{id}/variants` endpoint. |
 
-The public `GET /products` and `GET /products/{slug}` are **built**: see §5.12. `q` (search) and `/products/search/suggest` arrive with CAT-07.
+The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /products/search/suggest` are **built**: see §5.12.
 
 ### 6.3 Cart and wishlist
 

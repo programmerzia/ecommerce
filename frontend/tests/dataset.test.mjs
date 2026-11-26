@@ -2,23 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 // Dynamic import of transpiled or direct test of dataset logic
-import { BANGLADESH_DIVISIONS, BANGLADESH_DISTRICTS, calculateDeliveryFee } from "../src/data/bangladesh-locations.ts";
 import { MOCK_PRODUCTS, MOCK_COUPONS } from "../src/data/mock-products.ts";
 import { MOCK_COURIERS } from "../src/data/mock-couriers.ts";
-
-test("Bangladesh geographic divisions should contain 8 divisions", () => {
-  assert.equal(BANGLADESH_DIVISIONS.length, 8);
-  const names = BANGLADESH_DIVISIONS.map((d) => d.nameEn);
-  assert.ok(names.includes("Dhaka"));
-  assert.ok(names.includes("Chattogram"));
-  assert.ok(names.includes("Sylhet"));
-});
-
-test("Delivery fee calculation handles inside vs outside Dhaka", () => {
-  assert.equal(calculateDeliveryFee("dhaka-city"), 60);
-  assert.equal(calculateDeliveryFee("chattogram-dist"), 120);
-  assert.equal(calculateDeliveryFee("bogura"), 120);
-});
 
 test("Mock products have valid pricing, SKUs, and stock", () => {
   assert.ok(MOCK_PRODUCTS.length >= 8);

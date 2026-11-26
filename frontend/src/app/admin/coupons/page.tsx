@@ -18,8 +18,10 @@ import {
 import { MOCK_COUPONS } from "@/data/mock-products";
 import { formatPrice } from "@/lib/formatters";
 import { Coupon } from "@/types";
+import { useStaff } from "@/context/StaffContext";
 
 export default function AdminCouponsPage() {
+  const { can } = useStaff();
   const [coupons, setCoupons] = useState<Coupon[]>(MOCK_COUPONS);
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -106,13 +108,15 @@ export default function AdminCouponsPage() {
           </p>
         </div>
 
-        <button
+        {can("coupons.manage") && (
+<button
           onClick={() => setShowCreateModal(true)}
           className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl transition shadow-sm active:scale-95"
         >
           <Plus className="w-4 h-4" />
           <span>Create Promo Voucher</span>
         </button>
+)}
       </div>
 
       {/* Toast Alert */}
@@ -212,6 +216,7 @@ export default function AdminCouponsPage() {
                   <td className="py-3.5 px-4">
                     <button
                       onClick={() => handleToggleCoupon(coupon.code)}
+                      disabled={!can("coupons.manage")}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold transition shadow-subtle ${
                         coupon.active
                           ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
@@ -233,13 +238,15 @@ export default function AdminCouponsPage() {
                   </td>
 
                   <td className="py-3.5 px-4 text-right">
-                    <button
+                    {can("coupons.manage") && (
+<button
                       onClick={() => handleDeleteCoupon(coupon.code)}
                       className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
                       title="Delete Coupon"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
+)}
                   </td>
                 </tr>
               ))}

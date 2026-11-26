@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalog\Actions;
 
+use App\Modules\Catalog\Jobs\RefreshProductSearchText;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Queries\CategoryCatalog;
 use App\Platform\Audit\Audit;
@@ -29,6 +30,10 @@ class UpdateCategory
                 $this->tree->move($category, $newParentId);
             }
             Media::attach(array_values(array_filter([$category->image_path, $category->banner_path])));
+
+            if ($category->wasChanged(['name_en', 'name_bn'])) {
+                RefreshProductSearchText::forCategory($category->id);   // runs after commit
+            }
 
             Audit::record('category.updated', $category, $before, $category->only($columns));
 

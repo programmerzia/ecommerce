@@ -237,7 +237,7 @@ No load test has been run yet (task OPS-06), so nothing here is a measured numbe
 |---|---|---|---|
 | 1 | Serve catalogue pages from the Next.js cache and a CDN, revalidated on a timer or when a product changes. Most page views then never reach PHP. | Frontend (FE-04) | planned |
 | 2 | Cache reference reads in the API: locations, category tree, home sections, settings. Explicit keys, forgotten on write. | Each module | done for Geo |
-| 3 | Use a search engine for listing, filtering and search instead of `LIKE` queries (ADR-020). | Catalog (CAT-07) | planned |
+| 3 | Search goes through Laravel Scout (ADR-020): the `database` engine over one FULLTEXT-indexed `search_text` column now (a `LIKE` scan only on a miss); Meilisearch or Typesense later by configuration. Filters and facets stay SQL. | Catalog (CAT-07) | done (database engine) |
 | 4 | No N+1 queries. Strict models throw on lazy loading in development and tests. | Platform | done |
 | 5 | An index for every list filter and foreign key; check new list queries with `EXPLAIN`. | `DATABASE.md` §1 | rule |
 | 6 | Short write transactions. Counters change with one conditional `UPDATE`, with no long row locks. | ADR-013 | designed |

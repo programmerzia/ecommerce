@@ -1,16 +1,18 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { Customer } from "@/types";
+import { ApiCustomer, ApiError, customerAuth, toCustomer } from "@/lib/api";
 
 interface AuthContextType {
   user: Customer | null;
   isLoggedIn: boolean;
-  isAdmin: boolean;
-  setIsAdmin: (val: boolean) => void;
-  toggleAdminMode: () => void;
-  login: (phone: string, name?: string) => void;
-  logout: () => void;
+  /** True while the stored token is being exchanged for the profile on first load. */
+  isLoading: boolean;
+  /** Called after a successful OTP verification. */
+  completeLogin: (customer: ApiCustomer) => void;
+  updateProfile: (changes: { name?: string; email?: string | null }) => Promise<void>;
+  logout: () => Promise<void>;
   isLoginModalOpen: boolean;
   openLoginModal: () => void;
   closeLoginModal: () => void;
@@ -20,79 +22,55 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<Customer | null>(null);
-  const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
 
+  // Load the profile from the stored token. The client clears the token on 401, so a dead session just ends up signed out.
   useEffect(() => {
+    if (!customerAuth.hasSession()) {
+      setIsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    customerAuth
+      .profile()
+      .then((profile) => !cancelled && setUser(toCustomer(profile)))
+      .catch((e) => {
+        if (!cancelled && e instanceof ApiError && e.status === 401) setUser(null);
+      })
+      .finally(() => !cancelled && setIsLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const completeLogin = useCallback((customer: ApiCustomer) => setUser(toCustomer(customer)), []);
+
+  const updateProfile = useCallback(async (changes: { name?: string; email?: string | null }) => {
+    const profile = await customerAuth.updateProfile(changes);
+    setUser(toCustomer(profile));
+  }, []);
+
+  const logout = useCallback(async () => {
+    setUser(null);
     try {
-      const savedUser = localStorage.getItem("bd_ecom_user");
-      if (savedUser) {
-        const parsed = JSON.parse(savedUser);
-        if (parsed && typeof parsed === "object" && parsed.phone) {
-          setUser({
-            id: parsed.id || "cust-1",
-            name: parsed.name || "Customer",
-            phone: String(parsed.phone),
-            email: parsed.email,
-          });
-        }
-      }
-      const savedAdmin = localStorage.getItem("bd_ecom_admin_mode");
-      if (savedAdmin) {
-        setIsAdmin(savedAdmin === "true");
-      }
+      await customerAuth.logout();
     } catch {
-      // fallback
+      // the local token is cleared either way
     }
   }, []);
 
-  const login = (phone: string, name = "Customer") => {
-    const newUser: Customer = {
-      id: `cust-${Date.now()}`,
-      name,
-      phone,
-    };
-    setUser(newUser);
-    try {
-      localStorage.setItem("bd_ecom_user", JSON.stringify(newUser));
-    } catch {
-      // ignore
-    }
-  };
-
-  const logout = () => {
-    setUser(null);
-    try {
-      localStorage.removeItem("bd_ecom_user");
-    } catch {
-      // ignore
-    }
-  };
-
-  const toggleAdminMode = () => {
-    setIsAdmin((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("bd_ecom_admin_mode", String(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
-
-  const openLoginModal = () => setIsLoginModalOpen(true);
-  const closeLoginModal = () => setIsLoginModalOpen(false);
+  const openLoginModal = useCallback(() => setIsLoginModalOpen(true), []);
+  const closeLoginModal = useCallback(() => setIsLoginModalOpen(false), []);
 
   return (
     <AuthContext.Provider
       value={{
         user,
         isLoggedIn: !!user,
-        isAdmin,
-        setIsAdmin,
-        toggleAdminMode,
-        login,
+        isLoading,
+        completeLogin,
+        updateProfile,
         logout,
         isLoginModalOpen,
         openLoginModal,

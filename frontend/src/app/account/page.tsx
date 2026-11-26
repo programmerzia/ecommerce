@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   User,
@@ -19,13 +19,14 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useOrders } from "@/context/OrderContext";
 import { useLocale } from "@/context/LocaleContext";
 import { formatPrice, formatDate } from "@/lib/formatters";
 
 export default function AccountOverviewPage() {
-  const { user, login, isAdmin, toggleAdminMode } = useAuth();
+  const { user, updateProfile } = useAuth();
   const { orders } = useOrders();
   const { language } = useLocale();
 
@@ -34,6 +35,15 @@ export default function AccountOverviewPage() {
   const [phone, setPhone] = useState(user?.phone || "01712345678");
   const [email, setEmail] = useState(user?.email || "ziaur.rahman@example.com");
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
+  // The profile arrives from the API after the first render.
+  useEffect(() => {
+    if (!user) return;
+    setName(user.name || "");
+    setPhone(user.phone);
+    setEmail(user.email || "");
+  }, [user]);
 
   // Address state
   const [addresses] = useState([
@@ -59,9 +69,15 @@ export default function AccountOverviewPage() {
     },
   ]);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    login(phone, name);
+    setSaveError("");
+    try {
+      await updateProfile({ name, email: email.trim() || null });
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.fieldError("email") ?? err.fieldError("name") ?? err.message : "Could not save. Try again.");
+      return;
+    }
     setIsEditing(false);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2000);
@@ -185,6 +201,10 @@ export default function AccountOverviewPage() {
               </div>
             )}
 
+            {saveError && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold">{saveError}</p>
+            )}
+
             {isEditing ? (
               <form onSubmit={handleSaveProfile} className="space-y-3 text-xs">
                 <div>
@@ -202,7 +222,7 @@ export default function AccountOverviewPage() {
                   <input
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    readOnly
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-medium focus:outline-none focus:border-emerald-500 dark:focus:border-emerald-400 text-slate-900 dark:text-white"
                     required
                   />

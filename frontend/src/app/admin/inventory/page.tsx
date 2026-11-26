@@ -27,8 +27,10 @@ interface StockMovement {
   timestamp: string;
   newStock: number;
 }
+import { useStaff } from "@/context/StaffContext";
 
 export default function AdminInventoryPage() {
+  const { can } = useStaff();
   // Extract all variants as standalone inventory items
   const initialVariants = MOCK_PRODUCTS.flatMap((p) =>
     p.variants.map((v) => ({
@@ -274,13 +276,15 @@ export default function AdminInventoryPage() {
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
-                      <button
+                      {can("inventory.adjust") && (
+<button
                         onClick={() => setSelectedVariant(item)}
                         className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-subtle"
                       >
                         <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         <span>Adjust</span>
                       </button>
+)}
                     </td>
                   </tr>
                 );

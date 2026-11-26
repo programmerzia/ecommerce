@@ -1,74 +1,143 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { MapPin, Building, Home, CheckCircle2 } from "lucide-react";
-import {
-  BANGLADESH_DIVISIONS,
-  getDistrictsByDivision,
-  getUpazilasByDistrict,
-  calculateDeliveryFee,
-} from "@/data/bangladesh-locations";
+import { MapPin, CheckCircle2, AlertCircle } from "lucide-react";
+import { ApiError, ApiLocation, DeliveryQuote, formatMoney, locations } from "@/lib/api";
 import { Address } from "@/types";
 import { useLocale } from "@/context/LocaleContext";
+import { etaLabel, locationName, pickDefaultId } from "./address-logic";
 
 interface AddressCascaderProps {
   address: Address;
   onChange: (updated: Address) => void;
-  onDeliveryFeeChange: (fee: number) => void;
+  /** The server's answer for the selected upazila, or null while loading / when we do not deliver there. */
+  onDeliveryQuote: (quote: DeliveryQuote | null) => void;
 }
 
 export function AddressCascader({
   address,
   onChange,
-  onDeliveryFeeChange,
+  onDeliveryQuote,
 }: AddressCascaderProps) {
   const { language } = useLocale();
 
-  const [selectedDivision, setSelectedDivision] = useState<string>("dhaka");
-  const [selectedDistrict, setSelectedDistrict] = useState<string>("dhaka-city");
-  const [selectedUpazila, setSelectedUpazila] = useState<string>("dhanmondi");
+  const [divisions, setDivisions] = useState<ApiLocation[]>([]);
+  const [districts, setDistricts] = useState<ApiLocation[]>([]);
+  const [upazilas, setUpazilas] = useState<ApiLocation[]>([]);
+  const [divisionId, setDivisionId] = useState<number | null>(null);
+  const [districtId, setDistrictId] = useState<number | null>(null);
+  const [upazilaId, setUpazilaId] = useState<number | null>(null);
+  const [quote, setQuote] = useState<DeliveryQuote | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  // Get filtered lists
-  const districts = getDistrictsByDivision(selectedDivision);
-  const upazilas = getUpazilasByDistrict(selectedDistrict);
-
-  // Trigger delivery fee update on district change
+  // Division -> district -> upazila lists. Each level preselects a default so the form is always complete.
   useEffect(() => {
-    const fee = calculateDeliveryFee(selectedDistrict);
-    onDeliveryFeeChange(fee);
+    let cancelled = false;
+    locations
+      .divisions()
+      .then((list) => {
+        if (cancelled) return;
+        setDivisions(list);
+        setDivisionId(pickDefaultId(list, "Dhaka"));
+      })
+      .catch(() => !cancelled && setLoadFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    const divisionObj = BANGLADESH_DIVISIONS.find((d) => d.id === selectedDivision);
-    const districtObj = districts.find((d) => d.id === selectedDistrict);
-    const upazilaObj = upazilas.find((u) => u.id === selectedUpazila);
+  useEffect(() => {
+    if (divisionId === null) return;
+    let cancelled = false;
+    locations
+      .districts(divisionId)
+      .then((list) => {
+        if (cancelled) return;
+        setDistricts(list);
+        setDistrictId(pickDefaultId(list, "Dhaka"));
+      })
+      .catch(() => !cancelled && setLoadFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [divisionId]);
 
+  useEffect(() => {
+    if (districtId === null) return;
+    let cancelled = false;
+    locations
+      .upazilas(districtId)
+      .then((list) => {
+        if (cancelled) return;
+        setUpazilas(list);
+        setUpazilaId(pickDefaultId(list));
+      })
+      .catch(() => !cancelled && setLoadFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [districtId]);
+
+  // Fee, ETA, COD availability and zone are the server's answer for the chosen upazila.
+  useEffect(() => {
+    setQuote(null);
+    setUnavailable(false);
+    onDeliveryQuote(null);
+    if (upazilaId === null) return;
+    let cancelled = false;
+    locations
+      .calculateDelivery(upazilaId)
+      .then((result) => {
+        if (cancelled) return;
+        setQuote(result);
+        onDeliveryQuote(result);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        if (e instanceof ApiError && e.code === "LOCATION_NOT_SERVICEABLE") setUnavailable(true);
+        else setLoadFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [upazilaId]);
+
+  // Keep the Address (ids, names, zone) in step with the selection.
+  useEffect(() => {
+    const division = divisions.find((d) => d.id === divisionId);
+    const district = districts.find((d) => d.id === districtId);
+    const upazila = upazilas.find((u) => u.id === upazilaId);
+    if (!division || !district || !upazila) return;
     onChange({
       ...address,
-      division: divisionObj ? divisionObj.nameEn : selectedDivision,
-      district: districtObj ? districtObj.nameEn : selectedDistrict,
-      upazila: upazilaObj ? upazilaObj.nameEn : selectedUpazila,
-      deliveryZone: selectedDistrict === "dhaka-city" ? "inside_dhaka" : "outside_dhaka",
+      divisionId: division.id,
+      districtId: district.id,
+      upazilaId: upazila.id,
+      division: division.name_en,
+      district: district.name_en,
+      upazila: upazila.name_en,
+      deliveryZone: quote?.zone.code ?? address.deliveryZone,
     });
-  }, [selectedDivision, selectedDistrict, selectedUpazila]);
+  }, [divisions, districts, upazilas, divisionId, districtId, upazilaId, quote]);
 
+  // Clearing the lower levels immediately stops the form offering districts of the previous division.
   const handleDivisionChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newDiv = e.target.value;
-    setSelectedDivision(newDiv);
-    const newDistricts = getDistrictsByDivision(newDiv);
-    const firstDist = newDistricts[0]?.id || "";
-    setSelectedDistrict(firstDist);
-    const newUpazilas = getUpazilasByDistrict(firstDist);
-    setSelectedUpazila(newUpazilas[0]?.id || "");
+    setDistricts([]);
+    setUpazilas([]);
+    setDistrictId(null);
+    setUpazilaId(null);
+    setDivisionId(Number(e.target.value));
   };
 
   const handleDistrictChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newDist = e.target.value;
-    setSelectedDistrict(newDist);
-    const newUpazilas = getUpazilasByDistrict(newDist);
-    setSelectedUpazila(newUpazilas[0]?.id || "");
+    setUpazilas([]);
+    setUpazilaId(null);
+    setDistrictId(Number(e.target.value));
   };
 
   const handleUpazilaChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedUpazila(e.target.value);
+    setUpazilaId(Number(e.target.value));
   };
 
   return (
@@ -88,13 +157,13 @@ export function AddressCascader({
             {language === "bn" ? "বিভাগ" : "Division"} <span className="text-red-500">*</span>
           </label>
           <select
-            value={selectedDivision}
+            value={divisionId ?? ""}
             onChange={handleDivisionChange}
             className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-medium cursor-pointer text-slate-900 dark:text-white"
           >
-            {BANGLADESH_DIVISIONS.map((div) => (
+            {divisions.map((div) => (
               <option key={div.id} value={div.id} className="dark:bg-slate-900 text-slate-900 dark:text-white">
-                {language === "bn" ? div.nameBn : div.nameEn}
+                {locationName(div, language)}
               </option>
             ))}
           </select>
@@ -106,13 +175,13 @@ export function AddressCascader({
             {language === "bn" ? "জেলা" : "District"} <span className="text-red-500">*</span>
           </label>
           <select
-            value={selectedDistrict}
+            value={districtId ?? ""}
             onChange={handleDistrictChange}
             className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-medium cursor-pointer text-slate-900 dark:text-white"
           >
             {districts.map((dist) => (
               <option key={dist.id} value={dist.id} className="dark:bg-slate-900 text-slate-900 dark:text-white">
-                {language === "bn" ? dist.nameBn : dist.nameEn}
+                {locationName(dist, language)}
               </option>
             ))}
           </select>
@@ -124,13 +193,13 @@ export function AddressCascader({
             {language === "bn" ? "উপজেলা / থানা" : "Upazila / Thana"} <span className="text-red-500">*</span>
           </label>
           <select
-            value={selectedUpazila}
+            value={upazilaId ?? ""}
             onChange={handleUpazilaChange}
             className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-medium cursor-pointer text-slate-900 dark:text-white"
           >
             {upazilas.map((up) => (
               <option key={up.id} value={up.id} className="dark:bg-slate-900 text-slate-900 dark:text-white">
-                {language === "bn" ? up.nameBn : up.nameEn}
+                {locationName(up, language)}
               </option>
             ))}
           </select>
@@ -152,24 +221,37 @@ export function AddressCascader({
         />
       </div>
 
-      {/* Zone Status Notice */}
-      <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-300 p-2.5 rounded-xl text-xs flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+      {/* Zone Status Notice: everything shown here comes from /delivery/calculate */}
+      {unavailable ? (
+        <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-300 p-2.5 rounded-xl text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
           <span>
-            {selectedDistrict === "dhaka-city"
-              ? language === "bn"
-                ? "ঢাকার ভেতরের ডেলিভারি জোন (২৪-৪৮ ঘণ্টায় ডেলিভারি)"
-                : "Inside Dhaka Delivery Zone (Estimated 24h delivery)"
-              : language === "bn"
-              ? "ঢাকার বাইরের ডেলিভারি জোন (৪৮-৭২ ঘণ্টায় ডেলিভারি)"
-              : "Outside Dhaka Nationwide Zone (Estimated 48-72h delivery)"}
+            {language === "bn"
+              ? "দুঃখিত, এই এলাকায় এখনো ডেলিভারি দেওয়া হয় না।"
+              : "Sorry, we do not deliver to this area yet."}
           </span>
         </div>
-        <span className="font-bold font-mono">
-          {selectedDistrict === "dhaka-city" ? "৳ 60.00" : "৳ 120.00"}
-        </span>
-      </div>
+      ) : loadFailed ? (
+        <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-300 p-2.5 rounded-xl text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>
+            {language === "bn"
+              ? "ডেলিভারি তথ্য লোড করা যায়নি। পৃষ্ঠাটি রিফ্রেশ করুন।"
+              : "Could not load delivery details. Refresh the page and try again."}
+          </span>
+        </div>
+      ) : quote ? (
+        <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-300 p-2.5 rounded-xl text-xs flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>
+              {language === "bn" ? quote.zone.name_bn : quote.zone.name_en} ({etaLabel(quote.eta_days, language)})
+              {!quote.cod_available && (language === "bn" ? " · ক্যাশ অন ডেলিভারি নেই" : " · Cash on delivery not available")}
+            </span>
+          </div>
+          <span className="font-bold font-mono">{formatMoney(quote.delivery_charge, language)}</span>
+        </div>
+      ) : null}
     </div>
   );
 }

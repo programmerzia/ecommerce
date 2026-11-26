@@ -12,7 +12,7 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 | [x] | CAT-04 | Product images | M | Upload, reorder, attach to variant; storefront receives full URLs; old files removed on replace | CAT-03, FND-09 | |
 | [x] | CAT-05 | Public product list | L | `GET /products` with every filter and sort in the contract, pagination and `facets`; category filter includes descendants; no N+1 (strict models) | CAT-03 | |
 | [x] | CAT-06 | Public product detail | M | `GET /products/{slug}` with variants, attribute matrix, images, availability per variant, rating summary; 404 for draft and archived | CAT-03 | |
-| [ ] | CAT-07 | Search | L | Scout index of products (names in both languages, SKU, brand, category); `q` on `/products` and `/products/search/suggest`; reindex on product change through a queued job. Needs ADR-020 decided | CAT-05 | |
+| [x] | CAT-07 | Search | L | Scout index of products (names in both languages, SKU, brand, category); `q` on `/products` and `/products/search/suggest`; reindex on product change through a queued job. Scout `database` engine over `products.search_text` (ADR-020 accepted); Meilisearch later by config | CAT-05 | |
 | [x] | CAT-08 | `ProductCatalog` contract | M | `variantsForSale(ids)` returns a `VariantSnapshot` DTO per id (ids, SKU, names, variant label, image, effective price, purchase cost, weight, COD allowed, vendor id, sellable flag); used by Cart and Checkout | CAT-03 | |
 | [x] | CAT-09 | Demo catalogue seeder | S | A separate seeder loads the products from `frontend/src/data/mock-products.ts`; not called from `DatabaseSeeder` | CAT-03 | |
 | [ ] | CAT-10 | Bulk import and export | M | CSV import of products and variants as a queued job with a row-level error report; CSV export | CAT-03 | |

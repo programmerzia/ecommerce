@@ -5,6 +5,7 @@ namespace App\Modules\Catalog\Queries;
 use App\Modules\Catalog\Enums\ProductStatus;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Support\ProductSearch;
 use App\Platform\Money\Money;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,7 +18,9 @@ use Illuminate\Support\Facades\DB;
  * Visible = status active, not soft-deleted, at least one live active variant.
  * Query count is fixed: count + page + brand + category + variants + images, then 4 for facets.
  *
- * Search (`q`) is CAT-07: see applySearch().
+ * Search (`q`, CAT-07): resolve() asks ProductSearch for the matching ids once; every query of the request
+ * (page, count, facets) then restricts to them with `whereIn`, so search composes with every filter and
+ * the statement count stays fixed (one more for the search itself, two when the LIKE fallback runs).
  */
 final class ProductListing
 {
@@ -31,6 +34,7 @@ final class ProductListing
     /** @param  array<string, mixed>  $filters  from ListProductsRequest::filters() */
     public static function paginate(array $filters, int $perPage): LengthAwarePaginator
     {
+        $filters = self::resolve($filters);
         $query = self::filtered($filters)
             ->select(['products.id', 'products.brand_id', 'products.category_id', 'products.slug', 'products.name_en', 'products.name_bn',
                 'products.is_featured', 'products.min_price', 'products.max_price', 'products.rating_avg', 'products.rating_count'])
@@ -42,7 +46,12 @@ final class ProductListing
                 'images' => fn ($q) => $q->select(['id', 'product_id', 'path', 'alt_en', 'alt_bn', 'sort_order']),
             ]);
 
-        self::applySort($query, $filters['sort'] ?? self::DEFAULT_SORT);
+        // No explicit sort and a search term: best match first (the order ProductSearch returned the ids in).
+        if (empty($filters['sort']) && ! empty($filters['_search_ids'])) {
+            $query->orderByRaw('field(products.id, '.implode(',', $filters['_search_ids']).')');
+        } else {
+            self::applySort($query, $filters['sort'] ?? self::DEFAULT_SORT);
+        }
 
         return $query->paginate($perPage);
     }
@@ -53,12 +62,30 @@ final class ProductListing
      */
     public static function facets(array $filters): array
     {
+        $filters = self::resolve($filters);
+
         return [
             'brands' => self::brandFacet($filters),
             'price' => self::priceFacet($filters),
             'attributes' => self::attributeFacet($filters),
             'categories' => self::categoryFacet($filters),
         ];
+    }
+
+    /**
+     * Runs the search once and stores the ids in the filters (`_search_ids`). Call it once per request and pass
+     * the result to paginate() and facets(); both call it themselves when you did not, so it is never required.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public static function resolve(array $filters): array
+    {
+        if (! array_key_exists('_search_ids', $filters)) {
+            $filters['_search_ids'] = filled($filters['q'] ?? null) ? ProductSearch::ids($filters['q']) : null;
+        }
+
+        return $filters;
     }
 
     /**
@@ -75,7 +102,7 @@ final class ProductListing
             // so NOT NULL means "has at least one active variant" and the index (status, min_price) serves it.
             ->whereNotNull('products.min_price');
 
-        self::applySearch($q, $f['q'] ?? null);
+        self::applySearch($q, self::resolve($f)['_search_ids']);
 
         if (! in_array('category', $except, true) && ! empty($f['category'])) {
             $category = Category::active()->where('slug', $f['category'])->first(['id', 'path']);
@@ -129,10 +156,14 @@ final class ProductListing
         return $q;
     }
 
-    /** CAT-07 plug-in point: restrict $products by the search term (Scout ids). Until then `q` is accepted and ignored. */
-    private static function applySearch(Builder $products, ?string $term): void
+    /** @param  list<int>|null  $ids  null: no search term */
+    private static function applySearch(Builder $products, ?array $ids): void
     {
-        // intentionally empty
+        if ($ids === null) {
+            return;
+        }
+
+        $ids === [] ? $products->whereRaw('0 = 1') : $products->whereIn('products.id', $ids);
     }
 
     private static function applySort(Builder $q, string $sort): void

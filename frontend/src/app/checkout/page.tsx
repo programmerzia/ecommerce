@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,6 +22,7 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useOrders } from "@/context/OrderContext";
 import { useLocale } from "@/context/LocaleContext";
+import { DeliveryQuote, poishaToTaka } from "@/lib/api";
 import { Address, PaymentMethod, OrderItem } from "@/types";
 import { formatPrice } from "@/lib/formatters";
 
@@ -49,12 +50,22 @@ export default function CheckoutPage() {
   });
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+
+  // The delivery quote comes from the API. The cart (still mock) holds the fee in taka, so convert at this boundary only.
+  const [deliveryQuote, setDeliveryQuote] = useState<DeliveryQuote | null>(null);
+  const codAvailable = deliveryQuote?.cod_available ?? true;
+  useEffect(() => {
+    if (deliveryQuote) setDeliveryFee(poishaToTaka(deliveryQuote.delivery_charge.amount));
+  }, [deliveryQuote]);
+  useEffect(() => {
+    if (!codAvailable && paymentMethod === "cod") setPaymentMethod("bkash");
+  }, [codAvailable, paymentMethod]);
   const [isBkashModalOpen, setIsBkashModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handlePlaceOrder = (e: React.FormEvent) => {
     e.preventDefault();
-    if (items.length === 0) return;
+    if (items.length === 0 || !deliveryQuote) return;
 
     if (paymentMethod === "bkash") {
       setIsBkashModalOpen(true);
@@ -225,7 +236,7 @@ export default function CheckoutPage() {
                 <AddressCascader
                   address={address}
                   onChange={setAddress}
-                  onDeliveryFeeChange={setDeliveryFee}
+                  onDeliveryQuote={setDeliveryQuote}
                 />
               </div>
 
@@ -233,6 +244,7 @@ export default function CheckoutPage() {
               <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle transition-colors">
                 <PaymentSelector
                   selectedMethod={paymentMethod}
+                  codAvailable={codAvailable}
                   onChange={setPaymentMethod}
                 />
               </div>
@@ -301,7 +313,7 @@ export default function CheckoutPage() {
                 {/* Confirm Order Button */}
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !deliveryQuote}
                   className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-4 rounded-xl text-base transition shadow-md hover:shadow-emerald-600/20 active:scale-95 disabled:opacity-50"
                 >
                   <ShieldCheck className="w-5 h-5" />

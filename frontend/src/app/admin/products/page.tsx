@@ -24,8 +24,10 @@ import {
 import { MOCK_PRODUCTS } from "@/data/mock-products";
 import { formatPrice } from "@/lib/formatters";
 import { Product } from "@/types";
+import { useStaff } from "@/context/StaffContext";
 
 export default function AdminProductsPage() {
+  const { can } = useStaff();
   const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -190,13 +192,15 @@ export default function AdminProductsPage() {
             <span>Export CSV</span>
           </button>
 
-          <button
+          {can("catalog.manage") && (
+<button
             onClick={() => setShowAddModal(true)}
             className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl transition shadow-sm active:scale-95"
           >
             <Plus className="w-4 h-4" />
             <span>Add New Product</span>
           </button>
+)}
         </div>
       </div>
 
@@ -367,6 +371,7 @@ export default function AdminProductsPage() {
                       <button
                         type="button"
                         onClick={(e) => handleToggleStock(product.id, e)}
+                        disabled={!can("catalog.manage")}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold transition shadow-subtle ${
                           product.inStock
                             ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-200"
@@ -390,7 +395,8 @@ export default function AdminProductsPage() {
 
                     {/* Actions */}
                     <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
-                      <button
+                      {can("catalog.manage") && (
+<button
                         onClick={() => handleOpenEdit(product)}
                         className="text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition inline-flex items-center gap-1 text-xs font-bold"
                         title="Edit Price & Variants"
@@ -398,6 +404,7 @@ export default function AdminProductsPage() {
                         <Edit className="w-3.5 h-3.5" />
                         <span>Edit</span>
                       </button>
+)}
 
                       <Link
                         href={`/products/${product.slug}`}

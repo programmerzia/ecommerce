@@ -18,7 +18,7 @@ class ListProductsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'q' => ['nullable', 'string', 'max:100'],
+            'q' => ['nullable', 'string', 'max:100'],   // search text (CAT-07)
             'category' => ['nullable', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:500'],
             'min_price' => ['nullable', 'integer', 'min:0'],
@@ -61,7 +61,7 @@ class ListProductsRequest extends FormRequest
             'featured' => $this->boolean('featured'),
             'rating' => $this->filled('rating') ? (float) $this->input('rating') : null,
             'attr' => $attr,
-            'sort' => (string) $this->input('sort', ProductListing::DEFAULT_SORT),
+            'sort' => $this->filled('sort') ? (string) $this->input('sort') : null,   // null: default sort, or best match when `q` is set
         ];
     }
 

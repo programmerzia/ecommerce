@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -18,14 +18,45 @@ import {
   ChevronRight,
   Truck,
   Activity,
-  CheckCircle2
+  CheckCircle2,
+  LogOut
 } from "lucide-react";
 import { useOrders } from "@/context/OrderContext";
 import { useLocale } from "@/context/LocaleContext";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
+import { StaffProvider, useStaff } from "@/context/StaffContext";
+
+const LOGIN_PATH = "/admin/login";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <StaffProvider>
+      <AdminGate>{children}</AdminGate>
+    </StaffProvider>
+  );
+}
+
+/** Shows the login page as is; everything else needs a staff session, otherwise it redirects to the login page. */
+function AdminGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { staff, isLoading } = useStaff();
+  const isLoginPage = pathname === LOGIN_PATH;
+
+  useEffect(() => {
+    if (!isLoginPage && !isLoading && !staff) router.replace(LOGIN_PATH);
+  }, [isLoginPage, isLoading, staff, router]);
+
+  if (isLoginPage) return <>{children}</>;
+  if (isLoading || !staff) return <div className="min-h-screen bg-slate-50 dark:bg-slate-950" />;
+
+  return <AdminShell>{children}</AdminShell>;
+}
+
+function AdminShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { staff, can, logout } = useStaff();
   const { orders } = useOrders();
   const { language, toggleLanguage } = useLocale();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -34,19 +65,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     (o) => o.orderStatus === "Pending Confirmation" || o.orderStatus === "Pending Payment"
   ).length;
 
-  const NAV_ITEMS = [
-    { href: "/admin", label: "Dashboard", labelBn: "ড্যাশবোর্ড", icon: LayoutDashboard },
+  // `permission` is the one a staff member needs to see the item. The API enforces the real check.
+  const ALL_NAV_ITEMS = [
+    { href: "/admin", label: "Dashboard", labelBn: "ড্যাশবোর্ড", icon: LayoutDashboard, permission: undefined as string | undefined },
     {
       href: "/admin/orders",
       label: "Order Pipeline",
       labelBn: "অর্ডার পাইপলাইন",
       icon: ShoppingBag,
+      permission: "orders.view",
       badge: pendingCount > 0 ? pendingCount : undefined,
     },
-    { href: "/admin/products", label: "Products Catalog", labelBn: "প্রোডাক্ট ক্যাটালগ", icon: Package },
-    { href: "/admin/inventory", label: "Inventory & Stock", labelBn: "ইনভেন্টরি ও স্টক", icon: Boxes },
-    { href: "/admin/coupons", label: "Discount Campaigns", labelBn: "ডিসকাউন্ট ক্যাম্পেইন", icon: Tag },
+    { href: "/admin/products", label: "Products Catalog", labelBn: "প্রোডাক্ট ক্যাটালগ", icon: Package, permission: "catalog.view" },
+    { href: "/admin/inventory", label: "Inventory & Stock", labelBn: "ইনভেন্টরি ও স্টক", icon: Boxes, permission: "inventory.view" },
+    { href: "/admin/coupons", label: "Discount Campaigns", labelBn: "ডিসকাউন্ট ক্যাম্পেইন", icon: Tag, permission: "coupons.view" },
   ];
+  const currentItem = ALL_NAV_ITEMS.find((item) => item.href !== "/admin" && pathname.startsWith(item.href));
+  const canOpenCurrentPage = !currentItem?.permission || can(currentItem.permission);
+  const NAV_ITEMS = ALL_NAV_ITEMS.filter((item) => !item.permission || can(item.permission));
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex text-slate-900 dark:text-slate-100 font-sans antialiased transition-colors duration-200">
@@ -196,23 +232,41 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {/* Admin Avatar */}
             <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-800 text-xs">
               <div className="w-8 h-8 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-xs shadow-sm">
-                OP
+                {staff?.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}
               </div>
               <div className="hidden md:block text-left">
                 <span className="font-bold text-slate-900 dark:text-slate-200 block text-xs leading-none">
-                  Principal Admin
+                  {staff?.name}
                 </span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                  HQ Dhaka
+                  {staff?.roles.join(", ")}
                 </span>
               </div>
             </div>
+
+            <button
+              onClick={async () => {
+                await logout();
+                router.replace(LOGIN_PATH);
+              }}
+              className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white p-1.5 rounded-xl transition"
+              title={language === "bn" ? "সাইন আউট" : "Sign out"}
+              aria-label={language === "bn" ? "সাইন আউট" : "Sign out"}
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </header>
 
         {/* Page Body */}
         <main className="p-4 sm:p-8 flex-1">
-          {children}
+          {canOpenCurrentPage ? (
+            children
+          ) : (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-sm font-bold text-slate-700 dark:text-slate-300">
+              {language === "bn" ? "এই পাতা দেখার অনুমতি আপনার নেই।" : "You do not have permission to view this page."}
+            </div>
+          )}
         </main>
       </div>
     </div>

@@ -8,11 +8,14 @@ import { useLocale } from "@/context/LocaleContext";
 interface PaymentSelectorProps {
   selectedMethod: PaymentMethod;
   onChange: (method: PaymentMethod) => void;
+  /** False when the delivery quote says cash on delivery is not offered for the chosen area. */
+  codAvailable?: boolean;
 }
 
 export function PaymentSelector({
   selectedMethod,
   onChange,
+  codAvailable = true,
 }: PaymentSelectorProps) {
   const { language } = useLocale();
 
@@ -75,12 +78,14 @@ export function PaymentSelector({
       <div className="space-y-3">
         {METHODS.map((method) => {
           const isSelected = selectedMethod === method.id;
+          const isDisabled = method.id === "cod" && !codAvailable;
 
           return (
             <div
               key={method.id}
-              onClick={() => onChange(method.id)}
-              className={`p-4 rounded-xl border-2 transition cursor-pointer flex items-start justify-between gap-3 ${
+              onClick={() => !isDisabled && onChange(method.id)}
+              aria-disabled={isDisabled}
+              className={`${isDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"} p-4 rounded-xl border-2 transition flex items-start justify-between gap-3 ${
                 isSelected
                   ? "border-emerald-600 dark:border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30 shadow-subtle ring-2 ring-emerald-500/10"
                   : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-850"
@@ -92,6 +97,7 @@ export function PaymentSelector({
                     type="radio"
                     name="payment_method"
                     checked={isSelected}
+                    disabled={isDisabled}
                     onChange={() => onChange(method.id)}
                     className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-700 cursor-pointer"
                   />

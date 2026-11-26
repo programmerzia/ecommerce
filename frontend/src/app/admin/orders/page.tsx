@@ -27,8 +27,10 @@ import { formatPrice, formatDate } from "@/lib/formatters";
 import { Order, OrderStatus } from "@/types";
 import { CourierBookingModal } from "@/components/admin/CourierBookingModal";
 import { InvoiceView } from "@/components/tracking/InvoiceView";
+import { useStaff } from "@/context/StaffContext";
 
 export default function AdminOrdersPage() {
+  const { can } = useStaff();
   const { orders, updateOrderStatus } = useOrders();
   const { language } = useLocale();
 
@@ -344,7 +346,8 @@ export default function AdminOrdersPage() {
                     {/* If Pending Confirmation: Tele-verification */}
                     {isPendingCod && (
                       <>
-                        <button
+                        {can("orders.manage") && (
+<button
                           onClick={() => {
                             updateOrderStatus(
                               order.id,
@@ -359,8 +362,10 @@ export default function AdminOrdersPage() {
                           <PhoneCall className="w-3.5 h-3.5" />
                           <span>Verify Phone & Confirm</span>
                         </button>
+)}
 
-                        <button
+                        {can("orders.cancel") && (
+<button
                           onClick={() => {
                             updateOrderStatus(order.id, "Cancelled", "Customer cancelled upon phone call.");
                             setToastMessage(`Order #${order.orderNumber} cancelled.`);
@@ -370,12 +375,13 @@ export default function AdminOrdersPage() {
                         >
                           Cancel
                         </button>
+)}
                       </>
                     )}
 
                     {/* If Confirmed: Send to Warehouse Packing */}
-                    {isConfirmed && (
-                      <button
+                    {isConfirmed && can("orders.manage") && (
+<button
                         onClick={() => {
                           updateOrderStatus(
                             order.id,
@@ -393,8 +399,8 @@ export default function AdminOrdersPage() {
                     )}
 
                     {/* If Processing: Book Courier Consignment */}
-                    {isProcessing && (
-                      <button
+                    {isProcessing && can("shipments.manage") && (
+<button
                         onClick={() => setSelectedOrderForCourier(order)}
                         className="bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold px-3.5 py-1.5 rounded-lg transition flex items-center gap-1.5 shadow-sm active:scale-95"
                       >
@@ -404,8 +410,8 @@ export default function AdminOrdersPage() {
                     )}
 
                     {/* If Shipped: Mark Delivered */}
-                    {isShipped && (
-                      <button
+                    {isShipped && can("shipments.manage") && (
+<button
                         onClick={() => {
                           updateOrderStatus(
                             order.id,
@@ -425,7 +431,8 @@ export default function AdminOrdersPage() {
                     {/* If Return Requested */}
                     {isReturnReq && (
                       <>
-                        <button
+                        {can("returns.manage") && (
+<button
                           onClick={() => {
                             updateOrderStatus(
                               order.id,
@@ -440,8 +447,10 @@ export default function AdminOrdersPage() {
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Accept Return</span>
                         </button>
+)}
 
-                        <button
+                        {can("payments.refund") && (
+<button
                           onClick={() => {
                             updateOrderStatus(
                               order.id,
@@ -455,6 +464,7 @@ export default function AdminOrdersPage() {
                         >
                           Disburse Refund
                         </button>
+)}
                       </>
                     )}
                   </div>

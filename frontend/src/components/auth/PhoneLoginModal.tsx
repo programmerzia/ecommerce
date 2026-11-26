@@ -1,76 +1,24 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useEffect } from "react";
 import { X, Smartphone, ShieldCheck, ArrowRight, RotateCcw, CheckCircle2, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useLocale } from "@/context/LocaleContext";
+import { useOtpLogin, normalizePhone } from "./useOtpLogin";
+import { toBengaliNumber } from "@/lib/formatters";
+import { OTP_LENGTH } from "./otp-errors";
+
+const SHOW_DEMO_HINTS = process.env.NODE_ENV !== "production";
 
 export function PhoneLoginModal() {
-  const { isLoginModalOpen, closeLoginModal, login } = useAuth();
-  const { language } = useLocale();
-
-  const [step, setStep] = useState<"phone" | "otp" | "success">("phone");
-  const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState(["", "", "", ""]);
-  const [error, setError] = useState("");
-  const [countdown, setCountdown] = useState(30);
-
-  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const { isLoginModalOpen, closeLoginModal } = useAuth();
+  const {
+    language, step, phone, setPhone, otp, error, setError, countdown, busy, otpRefs, fillOtp,
+    reset, setStep, handleSendOtp, handleResend, handleOtpChange, handleOtpKeyDown, handleVerifyOtp,
+  } = useOtpLogin();
 
   useEffect(() => {
-    if (!isLoginModalOpen) {
-      setStep("phone");
-      setError("");
-      setOtp(["", "", "", ""]);
-    }
-  }, [isLoginModalOpen]);
-
-  useEffect(() => {
-    if (step !== "otp" || countdown <= 0) return;
-    const timer = setInterval(() => {
-      setCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [step, countdown]);
-
-  if (!isLoginModalOpen) return null;
-
-  const normalizePhone = (raw: string) => raw.replace(/\D/g, "");
-
-  const handleSendOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = normalizePhone(phone);
-    if (!/^01[3-9]\d{8}$/.test(cleaned)) {
-      setError(
-        language === "bn"
-          ? "সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01712345678)"
-          : "Enter a valid 11-digit BD mobile number (e.g. 01712345678)"
-      );
-      return;
-    }
-    setError("");
-    setCountdown(30);
-    setStep("otp");
-    setTimeout(() => otpRefs.current[0]?.focus(), 100);
-  };
-
-  const handleOtpChange = (index: number, value: string) => {
-    const digit = value.replace(/\D/g, "").slice(-1);
-    const next = [...otp];
-    next[index] = digit;
-    setOtp(next);
-    setError("");
-
-    if (digit && index < 3) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace" && !otp[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    }
-  };
+    if (!isLoginModalOpen) reset();
+  }, [isLoginModalOpen, reset]);
 
   useEffect(() => {
     if (step !== "success") return;
@@ -80,34 +28,7 @@ export function PhoneLoginModal() {
     return () => clearTimeout(timer);
   }, [step, closeLoginModal]);
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = otp.join("");
-    if (code.length < 4) {
-      setError(
-        language === "bn" ? "৪ সংখ্যার ওটিপি কোডটি দিন" : "Please enter the 4-digit OTP code"
-      );
-      return;
-    }
-    if (code !== "1234" && code !== "0000") {
-      setError(
-        language === "bn"
-          ? "ভুল ওটিপি। ডেমোর জন্য 1234 ব্যবহার করুন।"
-          : "Invalid OTP. Use demo code 1234."
-      );
-      return;
-    }
-
-    const cleaned = normalizePhone(phone);
-    const displayName = cleaned === "01712345678" ? "Ziaur Rahman" : `Customer (${cleaned.slice(-4)})`;
-    login(cleaned, displayName);
-    setStep("success");
-  };
-
-  const fillDemoOtp = () => {
-    setOtp(["1", "2", "3", "4"]);
-    setError("");
-  };
+  if (!isLoginModalOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-150">
@@ -187,7 +108,8 @@ export function PhoneLoginModal() {
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98]"
+                disabled={busy}
+                className="disabled:opacity-60 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98]"
               >
                 <span>{language === "bn" ? "ওটিপি পাঠান" : "Send Verification OTP"}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -208,7 +130,7 @@ export function PhoneLoginModal() {
                   <Smartphone className="w-5 h-5" />
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {language === "bn" ? "৪ সংখ্যার ওটিপি পাঠানো হয়েছে:" : "Enter the 4-digit code sent to"}
+                  {language === "bn" ? `${toBengaliNumber(OTP_LENGTH)} সংখ্যার ওটিপি পাঠানো হয়েছে:` : `Enter the ${OTP_LENGTH}-digit code sent to`}
                 </p>
                 <div className="flex items-center justify-center gap-2">
                   <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
@@ -225,7 +147,7 @@ export function PhoneLoginModal() {
               </div>
 
               {/* 4-Box OTP Input */}
-              <div className="flex items-center justify-center gap-3 pt-1">
+              <div className="flex items-center justify-center gap-2 sm:gap-3 pt-1">
                 {otp.map((digit, idx) => (
                   <input
                     key={idx}
@@ -238,7 +160,7 @@ export function PhoneLoginModal() {
                     value={digit}
                     onChange={(e) => handleOtpChange(idx, e.target.value)}
                     onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                    className="w-12 h-13 py-3 text-center text-lg font-mono font-black rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition"
+                    className="w-10 sm:w-12 h-13 py-3 text-center text-lg font-mono font-black rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition"
                   />
                 ))}
               </div>
@@ -247,23 +169,26 @@ export function PhoneLoginModal() {
                 <p className="text-xs text-center text-rose-600 dark:text-rose-400 font-semibold">{error}</p>
               )}
 
-              {/* Demo OTP Helper */}
+              {/* Demo OTP Helper: local development only (OTP_FIXED_CODE) */}
+              {SHOW_DEMO_HINTS && (
               <div className="flex items-center justify-between bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 rounded-xl px-3 py-2 text-[11px]">
                 <span className="text-emerald-800 dark:text-emerald-300 font-medium">
-                  {language === "bn" ? "ডেমো ওটিপি কোড:" : "Demo OTP Code:"} <strong className="font-mono">1234</strong>
+                  {language === "bn" ? "ডেমো ওটিপি কোড:" : "Demo OTP Code:"} <strong className="font-mono">123456</strong>
                 </span>
                 <button
                   type="button"
-                  onClick={fillDemoOtp}
+                  onClick={() => fillOtp("123456")}
                   className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
                 >
                   {language === "bn" ? "অটো-ফিল করুন" : "Auto-fill"}
                 </button>
               </div>
+              )}
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98]"
+                disabled={busy}
+                className="disabled:opacity-60 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98]"
               >
                 <span>{language === "bn" ? "যাচাই ও লগইন করুন" : "Verify & Sign In"}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -279,7 +204,8 @@ export function PhoneLoginModal() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setCountdown(30)}
+                    onClick={handleResend}
+                    disabled={busy}
                     className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />

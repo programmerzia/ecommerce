@@ -46,6 +46,7 @@ class UpdateProduct
                 }
 
                 $changes = $hasVariants ? $this->writer->syncVariants($product, $variants) : ['added' => [], 'removed' => []];
+                $this->writer->refreshSearchText($product);
 
                 $product->refresh();
                 Audit::record('product.updated', $product, $before, $this->writer->snapshot($product) + [

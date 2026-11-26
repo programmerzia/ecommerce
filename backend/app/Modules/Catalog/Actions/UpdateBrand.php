@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalog\Actions;
 
+use App\Modules\Catalog\Jobs\RefreshProductSearchText;
 use App\Modules\Catalog\Models\Brand;
 use App\Platform\Audit\Audit;
 use App\Platform\Media\Media;
@@ -17,6 +18,10 @@ class UpdateBrand
 
             $brand->update($data);
             Media::attach($brand->logo_path ?? []);
+
+            if ($brand->wasChanged(['name_en', 'name_bn'])) {
+                RefreshProductSearchText::forBrand($brand->id);   // runs after commit
+            }
 
             Audit::record('brand.updated', $brand, $before, $brand->only($brand->getFillable()));
 

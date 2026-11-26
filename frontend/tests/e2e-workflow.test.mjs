@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { MOCK_PRODUCTS, MOCK_COUPONS } from '../src/data/mock-products.ts';
-import { BANGLADESH_DIVISIONS, calculateDeliveryFee } from '../src/data/bangladesh-locations.ts';
 import { MOCK_COURIERS } from '../src/data/mock-couriers.ts';
 import { calculateCartTotals, clampCartQuantity } from '../src/lib/cart-calculations.ts';
 import { formatPrice } from '../src/lib/formatters.ts';
@@ -22,24 +21,6 @@ test('E2E Verification: Catalog products have full variant matrices & high infor
       assert.ok(v.sellingPrice > 0, `Variant ${v.id} selling price must be positive`);
     }
   }
-});
-
-test('E2E Verification: Dynamic delivery zone calculation across 64 districts', () => {
-  // Dhaka City -> ৳60
-  const dhakaCityFee = calculateDeliveryFee('dhaka-city');
-  assert.strictEqual(dhakaCityFee, 60, 'Dhaka City should have standard ৳60 fee');
-
-  // Dhaka District outside city (e.g. Savar, Dhamrai) -> ৳120
-  const dhakaSuburbsFee = calculateDeliveryFee('dhaka-suburbs');
-  assert.strictEqual(dhakaSuburbsFee, 120, 'Dhaka suburbs should calculate as ৳120');
-
-  // Chittagong -> ৳120
-  const chittagongFee = calculateDeliveryFee('chittagong');
-  assert.strictEqual(chittagongFee, 120, 'Outside Dhaka (Chittagong) should be ৳120');
-
-  // Sylhet -> ৳120
-  const sylhetFee = calculateDeliveryFee('sylhet');
-  assert.strictEqual(sylhetFee, 120, 'Outside Dhaka (Sylhet) should be ৳120');
 });
 
 test('E2E Verification: Multi-item Cart calculations with coupons and quantity clamping', () => {

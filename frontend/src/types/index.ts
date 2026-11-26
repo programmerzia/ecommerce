@@ -59,35 +59,20 @@ export interface CartItem {
   image: string;
 }
 
-export interface Division {
-  id: string;
-  nameEn: string;
-  nameBn: string;
-}
-
-export interface District {
-  id: string;
-  divisionId: string;
-  nameEn: string;
-  nameBn: string;
-  isDhakaCity?: boolean;
-}
-
-export interface Upazila {
-  id: string;
-  districtId: string;
-  nameEn: string;
-  nameBn: string;
-}
-
 export interface Address {
   fullName: string;
   phone: string;
+  /** Ids from the Geo API (/locations/*). Absent only on mock orders that predate FE-02. */
+  divisionId?: number;
+  districtId?: number;
+  upazilaId?: number;
+  /** English names, for display in order lists and invoices. */
   division: string;
   district: string;
   upazila: string;
   streetAddress: string;
-  deliveryZone: 'inside_dhaka' | 'outside_dhaka';
+  /** Decided by the API (/delivery/calculate), one of three zones. */
+  deliveryZone: 'inside_dhaka' | 'dhaka_suburbs' | 'outside_dhaka';
 }
 
 export interface Customer {

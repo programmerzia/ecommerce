@@ -31,6 +31,7 @@ class CreateProduct
 
                 $this->writer->syncCategories($product, $additional);
                 $this->writer->syncVariants($product, $variants);
+                $this->writer->refreshSearchText($product);
 
                 $product->refresh();
                 Audit::record('product.created', $product, null, $this->writer->snapshot($product));

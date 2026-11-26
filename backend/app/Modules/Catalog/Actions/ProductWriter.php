@@ -6,6 +6,7 @@ use App\Modules\Catalog\Models\AttributeValue;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductImage;
 use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Catalog\Support\ProductSearchText;
 use App\Platform\Audit\Audit;
 use App\Platform\Http\ApiException;
 use App\Platform\Money\Money;
@@ -119,6 +120,12 @@ class ProductWriter
             'min_price' => $range->min_price === null ? null : Money::fromDecimal((string) $range->min_price),
             'max_price' => $range->max_price === null ? null : Money::fromDecimal((string) $range->max_price),
         ])->save();
+    }
+
+    /** Rebuilds the product's `search_text` (names, brand, categories, SKUs); call last, after categories and variants are written. */
+    public function refreshSearchText(Product $product): void
+    {
+        ProductSearchText::refresh([$product->id]);
     }
 
     /** @return array<string, mixed> Product columns and variant prices, for product.created / product.updated. */

@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Laravel\Scout\Attributes\SearchUsingFullText;
+use Laravel\Scout\Searchable;
 
 /**
  * The thing shown on a product page. Prices live on its variants; `min_price`/`max_price`,
@@ -17,6 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Product extends Model
 {
+    use Searchable;
     use SoftDeletes;
 
     /** Columns a request may set. vendor_id, prices, ratings and counters are deliberately absent. */
@@ -40,6 +43,25 @@ class Product extends Model
             'sold_count' => 'integer',
             'published_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The one searchable document (CAT-07): `search_text` is maintained by ProductSearchText. The id is left
+     * out on purpose: the database engine would also match a numeric query against it. Search code goes
+     * through Support\ProductSearch, never through this method directly.
+     *
+     * @return array<string, mixed>
+     */
+    #[SearchUsingFullText(['search_text'], ['mode' => 'boolean'])]
+    public function toSearchableArray(): array
+    {
+        return ['search_text' => $this->search_text];
+    }
+
+    /** Only public products belong in an external search engine. */
+    public function shouldBeSearchable(): bool
+    {
+        return $this->status === ProductStatus::Active && $this->min_price !== null;
     }
 
     public function vendor(): BelongsTo

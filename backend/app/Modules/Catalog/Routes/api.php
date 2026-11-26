@@ -15,6 +15,7 @@ Route::get('brands/{slug}', [BrandController::class, 'show']);
 Route::get('categories', [CategoryController::class, 'index']);
 Route::get('categories/{slug}', [CategoryController::class, 'show']);
 
-// Product (CAT-05, CAT-06)
+// Product (CAT-05, CAT-06, CAT-07)
 Route::get('products', [ProductController::class, 'index']);
+Route::get('products/search/suggest', [ProductController::class, 'suggest'])->middleware('throttle:60,1');   // before {slug}
 Route::get('products/{slug}', [ProductController::class, 'show']);

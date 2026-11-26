@@ -1,40 +1,31 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Smartphone, ShieldCheck, ArrowRight, RotateCcw, CheckCircle2, Sparkles } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { useAuth } from "@/context/AuthContext";
-import { useLocale } from "@/context/LocaleContext";
+import { useOtpLogin, normalizePhone } from "@/components/auth/useOtpLogin";
+import { toBengaliNumber } from "@/lib/formatters";
+import { OTP_LENGTH } from "@/components/auth/otp-errors";
+
+const SHOW_DEMO_HINTS = process.env.NODE_ENV !== "production";
 
 export default function LoginPage() {
-  const { user, login } = useAuth();
-  const { language } = useLocale();
+  const { user, isLoading } = useAuth();
   const router = useRouter();
-
-  const [step, setStep] = useState<"phone" | "otp" | "success">("phone");
-  const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState(["", "", "", ""]);
-  const [error, setError] = useState("");
-  const [countdown, setCountdown] = useState(30);
-
-  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const {
+    language, step, phone, setPhone, otp, error, setError, countdown, busy, otpRefs, fillOtp,
+    setStep, handleSendOtp, handleResend, handleOtpChange, handleOtpKeyDown, handleVerifyOtp,
+  } = useOtpLogin();
 
   useEffect(() => {
-    if (user && step !== "success") {
+    if (user && !isLoading && step !== "success") {
       router.replace("/account");
     }
-  }, [user, step, router]);
-
-  useEffect(() => {
-    if (step !== "otp" || countdown <= 0) return;
-    const timer = setInterval(() => {
-      setCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [step, countdown]);
+  }, [user, isLoading, step, router]);
 
   useEffect(() => {
     if (step !== "success") return;
@@ -43,59 +34,6 @@ export default function LoginPage() {
     }, 900);
     return () => clearTimeout(timer);
   }, [step, router]);
-
-  const normalizePhone = (raw: string) => raw.replace(/\D/g, "");
-
-  const handleSendOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = normalizePhone(phone);
-    if (!/^01[3-9]\d{8}$/.test(cleaned)) {
-      setError(
-        language === "bn"
-          ? "সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01712345678)"
-          : "Enter a valid 11-digit BD mobile number (e.g. 01712345678)"
-      );
-      return;
-    }
-    setError("");
-    setCountdown(30);
-    setStep("otp");
-    setTimeout(() => otpRefs.current[0]?.focus(), 100);
-  };
-
-  const handleOtpChange = (index: number, value: string) => {
-    const digit = value.replace(/\D/g, "").slice(-1);
-    const next = [...otp];
-    next[index] = digit;
-    setOtp(next);
-    setError("");
-    if (digit && index < 3) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace" && !otp[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    }
-  };
-
-  const handleVerifyOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = otp.join("");
-    if (code.length < 4) {
-      setError(language === "bn" ? "৪ সংখ্যার ওটিপি কোডটি দিন" : "Please enter the 4-digit OTP code");
-      return;
-    }
-    if (code !== "1234" && code !== "0000") {
-      setError(language === "bn" ? "ভুল ওটিপি। ডেমোর জন্য 1234 ব্যবহার করুন।" : "Invalid OTP. Use demo code 1234.");
-      return;
-    }
-    const cleaned = normalizePhone(phone);
-    const displayName = cleaned === "01712345678" ? "Ziaur Rahman" : `Customer (${cleaned.slice(-4)})`;
-    login(cleaned, displayName);
-    setStep("success");
-  };
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -165,7 +103,8 @@ export default function LoginPage() {
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98]"
+                  disabled={busy}
+                  className="disabled:opacity-60 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98]"
                 >
                   <span>{language === "bn" ? "ওটিপি পাঠান" : "Send Verification OTP"}</span>
                   <ArrowRight className="w-4 h-4" />
@@ -186,7 +125,7 @@ export default function LoginPage() {
                     <Smartphone className="w-5 h-5" />
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {language === "bn" ? "৪ সংখ্যার ওটিপি পাঠানো হয়েছে:" : "Enter the 4-digit code sent to"}
+                    {language === "bn" ? `${toBengaliNumber(OTP_LENGTH)} সংখ্যার ওটিপি পাঠানো হয়েছে:` : `Enter the ${OTP_LENGTH}-digit code sent to`}
                   </p>
                   <div className="flex items-center justify-center gap-2">
                     <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
@@ -202,7 +141,7 @@ export default function LoginPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-center gap-3 pt-1">
+                <div className="flex items-center justify-center gap-2 sm:gap-3 pt-1">
                   {otp.map((digit, idx) => (
                     <input
                       key={idx}
@@ -215,32 +154,32 @@ export default function LoginPage() {
                       value={digit}
                       onChange={(e) => handleOtpChange(idx, e.target.value)}
                       onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      className="w-12 py-3 text-center text-lg font-mono font-black rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none transition"
+                      className="w-10 sm:w-12 py-3 text-center text-lg font-mono font-black rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none transition"
                     />
                   ))}
                 </div>
 
                 {error && <p className="text-xs text-center text-rose-600 dark:text-rose-400 font-semibold">{error}</p>}
 
+                {SHOW_DEMO_HINTS && (
                 <div className="flex items-center justify-between bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 rounded-xl px-3 py-2 text-[11px]">
                   <span className="text-emerald-800 dark:text-emerald-300 font-medium">
-                    {language === "bn" ? "ডেমো ওটিপি কোড:" : "Demo OTP Code:"} <strong className="font-mono">1234</strong>
+                    {language === "bn" ? "ডেমো ওটিপি কোড:" : "Demo OTP Code:"} <strong className="font-mono">123456</strong>
                   </span>
                   <button
                     type="button"
-                    onClick={() => {
-                      setOtp(["1", "2", "3", "4"]);
-                      setError("");
-                    }}
+                    onClick={() => fillOtp("123456")}
                     className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
                   >
                     {language === "bn" ? "অটো-ফিল করুন" : "Auto-fill"}
                   </button>
                 </div>
+                )}
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98]"
+                  disabled={busy}
+                  className="disabled:opacity-60 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98]"
                 >
                   <span>{language === "bn" ? "যাচাই ও লগইন করুন" : "Verify & Sign In"}</span>
                   <ArrowRight className="w-4 h-4" />
@@ -256,7 +195,8 @@ export default function LoginPage() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setCountdown(30)}
+                      onClick={handleResend}
+                      disabled={busy}
                       className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />

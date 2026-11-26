@@ -6,9 +6,9 @@ Every task ends the same way: with `NEXT_PUBLIC_API_URL` set, the screens in the
 
 | | ID | Task | Size | Done when | Backend needed | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | FE-01 | Customer sign-in | M | `PhoneLoginModal` sends and verifies a real OTP, shows the resend countdown from `expires_in`, handles `OTP_INVALID` and `OTP_RATE_LIMITED`; `AuthContext` loads the profile on start and clears on 401 | built | |
-| [ ] | FE-02 | Address form | M | `AddressCascader` uses `locations.*`; delivery fee, ETA and COD availability come from `calculateDelivery`; `Address` carries ids; `data/bangladesh-locations.ts` removed | built | |
-| [ ] | FE-03 | Admin sign-in and permissions | M | Admin login page; `admin/layout.tsx` redirects when not signed in; sidebar and action buttons filtered with `can()`; the `isAdmin` toggle removed | built | |
+| [x] | FE-01 | Customer sign-in | M | `PhoneLoginModal` sends and verifies a real OTP, shows the resend countdown from `expires_in`, handles `OTP_INVALID` and `OTP_RATE_LIMITED`; `AuthContext` loads the profile on start and clears on 401 | built | |
+| [x] | FE-02 | Address form | M | `AddressCascader` uses `locations.*`; delivery fee, ETA and COD availability come from `calculateDelivery`; `Address` carries ids; `data/bangladesh-locations.ts` removed | built | |
+| [x] | FE-03 | Admin sign-in and permissions | M | Admin login page; `admin/layout.tsx` redirects when not signed in; sidebar and action buttons filtered with `can()`; the `isAdmin` toggle removed | built | |
 | [ ] | FE-04 | Catalog | L | Home, listing, search and product pages render from the API in Server Components; filters and sort are query parameters; `mock-products.ts` and `lib/catalog.ts` removed | CAT-05, CAT-06, CAT-07 | |
 | [ ] | FE-05 | Cart | M | `CartContext` holds the server cart; guest token created once; quantity and price notices shown; merge after sign-in; `cart-calculations.ts` removed | CRT-02, CRT-03 | |
 | [ ] | FE-06 | Wishlist | S | Server wishlist when signed in; local list for guests synced on sign-in | CRT-05 | |

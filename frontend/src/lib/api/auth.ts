@@ -1,5 +1,6 @@
 /** Customer sign-in (phone + OTP) and staff sign-in. Endpoints: docs/API_CONTRACT.md §5.1. */
 
+import type { Customer } from "@/types";
 import { api, tokenStore } from "./client";
 
 export interface ApiCustomer {
@@ -21,6 +22,14 @@ export interface ApiStaff {
   /** e.g. "orders.manage". Use to hide menus and buttons; the API enforces the real check. */
   permissions: string[];
 }
+
+/** API customer -> the shape the storefront components already use. */
+export const toCustomer = (c: ApiCustomer): Customer => ({
+  id: c.id,
+  name: c.name ?? "",
+  phone: c.phone,
+  email: c.email ?? undefined,
+});
 
 interface LoginResult {
   token: string;
@@ -82,5 +91,5 @@ export const staffAuth = {
   hasSession: () => tokenStore.get("staff") !== null,
 };
 
-/** `can(staff, "orders.manage")` for conditional rendering in the admin. */
+/** `can(staff, "orders.manage")` for conditional rendering in the admin. Pure; components use `useStaff().can(permission)`. */
 export const can = (staff: ApiStaff | null, permission: string): boolean => staff?.permissions.includes(permission) ?? false;
