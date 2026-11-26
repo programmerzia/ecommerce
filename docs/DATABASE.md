@@ -87,22 +87,34 @@ The Dhaka thana list is a starting set of 30; completing it and adding other met
 | One value per attribute per variant; all variants of a product use the same attributes; no two live variants of a product share a combination | unique `(product_id, live_combination_key)` |
 | Exactly one live default variant | unique `(product_id, live_default)` |
 
-Removing a variant is a soft delete: its row, SKU and attribute values stay for order items and stock history; its images stay in the product gallery with `variant_id` null. Deleting a product is a soft delete too; its variants, images and files are kept.
+Removing a variant is a soft delete, refused with `VARIANT_HAS_STOCK` while it has stock on hand (§6): its row, SKU and attribute values stay for order items and stock history; its images stay in the product gallery with `variant_id` null. Deleting a product is a soft delete too; its variants, images and files are kept.
 
 `min_price` / `max_price` are the selling-price range of the live, active variants (null when none), recomputed by `ProductWriter` on every variant write; the public list (CAT-05) filters and sorts on them. Flash-sale prices (Promotions) are not reflected there.
 
 The storefront's fixed `color`/`size`/`storage` fields become rows here. `discountPercent` is derived from the two prices, never stored (whole percent, rounded down). Changing `regular_price`, `selling_price` or `purchase_cost` of an existing variant writes one `product_variant.price_changed` audit row per variant with the old and new values (SRS §14.3); product create and update write `product.created` / `product.updated` with every variant's prices.
 
-## 6. Inventory (planned)
+## 6. Inventory (built: INV-01 to INV-03)
+
+Owned by the Inventory module; written only by `DatabaseStockLedger` (the `StockLedger` contract). Migration `2026_11_27_140000_create_inventory_tables.php`.
 
 | Table | Purpose | Key columns and rules |
 |---|---|---|
-| `inventory_locations` | Warehouses | `code` unique, `name`, `address`, `is_active`. Seed one (`MAIN`). |
-| `inventories` | The counters | `variant_id` FK, `location_id` FK, `on_hand` INT UNSIGNED, `reserved` INT UNSIGNED, `low_stock_threshold`. Unique `(variant_id, location_id)`. Check `reserved <= on_hand`. |
-| `stock_reservations` | Stock held for an order | `order_id` FK, `order_item_id` FK, `variant_id`, `location_id`, `quantity`, `status` (`active`/`committed`/`released`/`expired`), `expires_at` nullable (null = COD, no expiry). Index `(status, expires_at)`. |
-| `stock_movements` | Append-only ledger | `variant_id`, `location_id`, `type` (`opening`, `purchase`, `reserve`, `release`, `sale`, `return`, `damage`, `adjustment`), `quantity` signed, `on_hand_after`, `reserved_after`, `reference_type/id`, `staff_id` nullable, `note`. |
+| `inventory_locations` | **Built.** Warehouses | `code` VARCHAR(30) unique, `name`, `address` nullable, `is_active`. One row, `MAIN`, seeded by `InventoryLocationSeeder` (called from `DatabaseSeeder`, idempotent); the ledger also creates it on first write if it was never seeded. Every ledger call works on `MAIN` today. |
+| `inventories` | **Built.** The counters | `variant_id` FK restrict, `location_id` FK restrict, `on_hand` INT UNSIGNED, `reserved` INT UNSIGNED (both default 0), `low_stock_threshold` INT UNSIGNED nullable (null = store default, INV-06), timestamps. Unique `(variant_id, location_id)`. `CHECK inventories_reserved_check (reserved <= on_hand)`; with the unsigned columns that is `0 <= reserved <= on_hand`, enforced by MySQL whatever the code does. One row per variant: created (0/0) in the product write transaction when Catalog creates a variant (`Catalog\Events\VariantCreated` -> `CreateStockCounter`), lazily by `restock`/`adjust`, and by `php artisan inventory:backfill-counters` for older variants. A missing row means 0 available. Rows of removed variants are kept. |
+| `stock_reservations` | **Built.** Stock held for a reference | `reference_type` VARCHAR(40) + `reference_id` VARCHAR(64) (e.g. `order` + the order's public id; **changed** from `order_id`/`order_item_id` FKs: Orders does not exist yet, and place-order reserves before the order row is written, APP_FLOW §8), `variant_id` FK restrict, `location_id` FK restrict, `quantity` INT UNSIGNED (`CHECK > 0`), `status` VARCHAR(30) (`active`/`committed`/`released`/`expired`, enum `ReservationStatus`), `expires_at` nullable (null = COD, no expiry), `resolved_at` nullable (when it left `active`), timestamps. Generated `active_flag` = 1 while `active`; unique `(reference_type, reference_id, variant_id, location_id, active_flag)`: a reference holds at most one active reservation per variant. Index `(status, expires_at)` (INV-04 sweep), `variant_id`. |
+| `stock_movements` | **Built.** Append-only ledger | `variant_id` FK, `location_id` FK, `type` VARCHAR(30) (`opening`, `purchase`, `reserve`, `release`, `sale`, `return`, `damage`, `adjustment`; enum `StockMovementType`), `on_hand_delta` INT signed and `reserved_delta` INT signed (**changed** from one signed `quantity`: a sale moves both counters, and two deltas make the invariant exact: `SUM(on_hand_delta) = on_hand`, `SUM(reserved_delta) = reserved` per variant and location), `on_hand_after`, `reserved_after`, `reservation_id` FK nullable (reserve, release, sale), `reference_type/id` nullable, `staff_id` FK nullable, `note` VARCHAR(500) (the reason of an adjustment), `created_at` only. Indexes `(variant_id, location_id, id)` (history), `(reference_type, reference_id)`, `(type, created_at)`. |
 
-Available to sell = `on_hand - reserved`. All four operations are conditional single-statement updates plus a ledger row in one transaction (ADR-013). Manual adjustments need the `inventory.adjust` permission, a reason, and an audit row.
+Available to sell = `on_hand - reserved`. Each ledger write is a conditional single-statement `UPDATE` (affected rows decide; no read-then-write) plus its movement row in one transaction (ADR-013):
+
+| Call | Statement | Movement |
+|---|---|---|
+| `reserve` | `SET reserved = reserved + q WHERE variant_id = ? AND location_id = ? AND on_hand - reserved >= q`, per line in ascending variant id; then one `stock_reservations` row per line | `reserve`: reserved +q |
+| `release` | claim `UPDATE stock_reservations SET status = 'released' WHERE id = ? AND status = 'active'`, then `SET reserved = reserved - q WHERE ... AND reserved >= q` | `release`: reserved -q |
+| `commit` | claim as above with `committed`, then `SET on_hand = on_hand - q, reserved = reserved - q WHERE ... AND reserved >= q AND on_hand >= q` | `sale`: on_hand -q, reserved -q |
+| `restock` | `SET on_hand = on_hand + q` | `opening` / `purchase` / `return`: on_hand +q |
+| `adjust` | `+n`: `SET on_hand = on_hand + n`; `-n`: `SET on_hand = on_hand - n WHERE ... AND on_hand - reserved >= n` | `adjustment` with `note` and `staff_id`, plus an `inventory.adjusted` audit row |
+
+Removing a variant (Catalog `ProductWriter`) is refused with `VARIANT_HAS_STOCK` while its counter has `on_hand > 0` (reserved stock is part of on hand). The check locks the counter rows (`StockLedger::variantsHoldingStock`) until the product update commits.
 
 ## 7. Promotions (planned)
 

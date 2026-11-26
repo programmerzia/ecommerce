@@ -114,6 +114,18 @@ Add a row here before throwing a new code.
 | `CATEGORY_HAS_PRODUCTS` | 409 | Delete refused: a product (any status, not deleted) lists the category as primary or additional. |
 | `BRAND_HAS_PRODUCTS` | 409 | Delete refused: a product (any status, not deleted) uses the brand. |
 | `ATTRIBUTE_IN_USE` | 409 | Delete refused: a variant (removed variants included) uses the attribute or value. |
+| `VARIANT_HAS_STOCK` | 409 | A product update would remove a variant that still has stock on hand (and so possibly reserved). `errors.skus` lists them. Adjust the stock to zero (INV-05) or deactivate the variant instead. |
+
+**Inventory (implemented: INV-01 to INV-03)**
+
+| Code | Status | When |
+|---|---|---|
+| `OUT_OF_STOCK` | 409 | A reservation (place-order, cart checks later) or a stock decrease asked for more than is available (`on_hand - reserved`). Nothing was reserved: all lines or none. `errors.lines` has one entry per short line: `{ "variant_id": 12, "requested": 3, "available": 1 }`. |
+
+```json
+{ "success": false, "message": "Some items are no longer available in the quantity requested.", "code": "OUT_OF_STOCK",
+  "errors": { "lines": [{ "variant_id": 12, "requested": 3, "available": 1 }, { "variant_id": 15, "requested": 1, "available": 0 }] } }
+```
 
 Product and variant invariants (selling above regular, duplicate SKU, duplicate combination, mixed attribute sets, two defaults, a variant id of another product, an incomplete image reorder) are reported as `VALIDATION_FAILED` with field paths such as `errors["variants.1.sku"]`, so the admin form can mark the field.
 
@@ -122,7 +134,6 @@ Product and variant invariants (selling above regular, duplicate SKU, duplicate 
 | Code | Status | Module |
 |---|---|---|
 | `PRODUCT_UNAVAILABLE` | 409 | Catalog, Cart |
-| `OUT_OF_STOCK` | 409 | Inventory. `errors.available` |
 | `QUANTITY_LIMIT_EXCEEDED` | 422 | Cart |
 | `COUPON_INVALID`, `COUPON_EXPIRED`, `COUPON_MIN_SPEND`, `COUPON_USAGE_LIMIT` | 422 | Promotions |
 | `CART_EMPTY` | 422 | Checkout |
@@ -467,7 +478,7 @@ Visible means `status = active`, not deleted, and at least one active variant. A
 | `featured` | `1`: only `is_featured` products. |
 | `rating` | Minimum average rating, 0 to 5. |
 | `attr[code]` | Attribute filter by `value_en`, e.g. `attr[color]=red` or `attr[color]=red,blue` (OR inside one attribute, AND across attributes). Matches products with an active variant holding that value. |
-| `in_stock` | Accepted. Inventory does not exist yet (INV-01), so every product with an active variant counts as in stock. |
+| `in_stock` | `1`: at least one live, active variant has available stock (`on_hand - reserved > 0` at the selling location). Reserved stock is not available. |
 | `q` | Search text, max 100 characters. Matches both-language names, brand, category names and SKUs; every word must match (any order), and a word matches as a prefix (`sam` finds Samsung). Composes with every other filter, `sort`, pagination and `facets` (facets then describe the matching products). With `q` and no `sort`, results are best match first; an explicit `sort` wins. At most the 500 best matches are considered. See *Search* below. |
 | `sort` | `popular` (default: featured first, then units sold), `newest` (first published), `price_asc`, `price_desc` (both by the lowest active-variant price), `rating`, `best_selling`. Ties break by id, newest first. |
 | `page`, `per_page` | As in §1. |
@@ -489,7 +500,7 @@ Visible means `status = active`, not deleted, and at least one active variant. A
 
 `selling_price` is the cheapest active variant (a "from" price when `max_price` is higher). Categories are active ones whose name contains the text in either language. Products are best match first.
 
-Card (`data[]`). The price is that of the cheapest active variant (ties: the default one), the same figure `min_price`/`price_*` use; `max_price` is the dearest, so a card shows "from" when it is larger than `selling_price`. `variant_id` is the variant the price belongs to (add-to-cart from a card). `flash_sale` is `null` until the flash-sale module exists. `rating.average` is the one non-money decimal in the API.
+Card (`data[]`). The price is that of the cheapest active variant (ties: the default one), the same figure `min_price`/`price_*` use; `max_price` is the dearest, so a card shows "from" when it is larger than `selling_price`. `variant_id` is the variant the price belongs to (add-to-cart from a card). `in_stock` is true when any active variant has available stock (same rule as the `in_stock` filter). `flash_sale` is `null` until the flash-sale module exists. `rating.average` is the one non-money decimal in the API.
 
 ```json
 {
@@ -548,7 +559,7 @@ The response carries `meta` (§1) and a top-level `facets` object, computed over
     "regular_price": { "amount": 18500000, "currency": "BDT" }, "selling_price": { "amount": 17299900, "currency": "BDT" },
     "discount_percent": 6, "is_default": true, "is_active": true,
     "attribute_value_ids": [1, 3],
-    "availability": { "in_stock": true, "quantity": null }
+    "availability": { "in_stock": true, "quantity": 7 }
   }],
   "images": [{ "id": 1, "variant_id": null, "path": "product/2026/11/01jd....jpg", "url": "https://...", "thumbnail_url": "https://...",
     "alt_en": "Front", "alt_bn": null, "sort_order": 0, "is_primary": true }]
@@ -557,7 +568,7 @@ The response carries `meta` (§1) and a top-level `facets` object, computed over
 
 - `attributes` lists each option with only the values some variant uses, in the configured order; a variant's `attribute_value_ids` pick one value per attribute. The client disables combinations that no variant offers.
 - `variants` contains every live variant. An inactive one has `is_active: false` and `availability.in_stock: false`: show it greyed out or hide it, do not sell it.
-- `availability.quantity` is `null` (unknown) until INV-01 supplies stock; `in_stock` is `true` for every active variant until then.
+- `availability.quantity` is the available stock (`on_hand - reserved`), `in_stock` is `quantity > 0`. An inactive variant is always `{ "in_stock": false, "quantity": 0 }`. The value is live at the time of the request; the cart and place-order check again (`OUT_OF_STOCK`).
 - `images` is the whole gallery; an image with a `variant_id` belongs to that variant (switch the gallery when the variant changes), the first image is primary.
 - `breadcrumb` is root first and ends with the primary category. `meta_title` / `meta_description` are `null` when unset: fall back to the name and short description.
 - `rating` comes from the stored `rating_avg` / `rating_count` (written by Engagement later), so it is `0` / `0` today.

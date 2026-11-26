@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Ticket, Copy, Check, ArrowRight, Sparkles, Tag } from "lucide-react";
-import { MOCK_COUPONS } from "@/data/mock-products";
+import { MOCK_COUPONS } from "@/data/mock-coupons";
 import { useLocale } from "@/context/LocaleContext";
 import { useCart } from "@/context/CartContext";
 import { formatPrice } from "@/lib/formatters";

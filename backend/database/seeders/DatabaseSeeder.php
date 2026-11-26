@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Modules\Catalog\Database\Seeders\HouseVendorSeeder;
 use App\Modules\Geo\Database\Seeders\GeoSeeder;
 use App\Modules\Identity\Database\Seeders\RolesAndPermissionsSeeder;
+use App\Modules\Inventory\Database\Seeders\InventoryLocationSeeder;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -20,6 +21,7 @@ class DatabaseSeeder extends Seeder
             GeoSeeder::class,
             RolesAndPermissionsSeeder::class,
             HouseVendorSeeder::class,
+            InventoryLocationSeeder::class,
         ]);
     }
 }

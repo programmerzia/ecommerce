@@ -17,4 +17,12 @@ interface ProductCatalog
      * @return array<int, VariantSnapshot>
      */
     public function variantsForSale(array $variantIds): array;
+
+    /**
+     * Ids of the live (not removed) variants above `$afterId`, ascending, at most `$limit`: keyset
+     * pages over every variant, e.g. for Inventory's `inventory:backfill-counters`. One query.
+     *
+     * @return list<int>
+     */
+    public function liveVariantIds(int $afterId, int $limit): array;
 }

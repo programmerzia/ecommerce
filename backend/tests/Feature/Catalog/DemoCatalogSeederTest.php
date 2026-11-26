@@ -7,6 +7,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductImage;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Platform\Money\Money;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(fn () => Storage::fake('media'));
@@ -23,7 +24,8 @@ it('loads the demo catalogue and is safe to run twice', function () {
         ->and($first[1])->toBe(45)
         ->and(Product::where('status', 'active')->count())->toBe(20)
         ->and(Product::whereNotNull('min_price')->count())->toBe(20)
-        ->and(ProductImage::count())->toBeGreaterThanOrEqual(20);
+        ->and(ProductImage::count())->toBeGreaterThanOrEqual(20)
+        ->and(DB::table('inventories')->where('on_hand', 20)->count())->toBe(45);   // opening stock, once
 
     $variant = ProductVariant::where('sku', 'SM-S928-TITAN-GRAY-256')->first();
     expect($variant->selling_price)->toEqual(Money::fromPoisha(17299900))

@@ -4,10 +4,16 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Flame, Clock, ArrowRight } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
-import { MOCK_PRODUCTS } from "@/data/mock-products";
 import { ProductCard } from "./ProductCard";
+import { ErrorState } from "@/components/common/ErrorState";
+import type { ApiProductCard } from "@/lib/api/catalog";
+import type { SerializedApiError } from "@/lib/api/errors";
 
-export function FlashSaleSection() {
+/**
+ * The countdown is presentational until the flash-sale module exists (the API sends `flash_sale: null`),
+ * so there is no per-product "claimed" bar either. The shelf shows heavily discounted products.
+ */
+export function FlashSaleSection({ products, error }: { products: ApiProductCard[]; error?: SerializedApiError }) {
   const { language, t } = useLocale();
 
   // Active countdown timer
@@ -32,8 +38,6 @@ export function FlashSaleSection() {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
-
-  const flashProducts = MOCK_PRODUCTS.filter((p) => p.flashSale || (p.discountPercent && p.discountPercent >= 15));
 
   const format2Digits = (num: number) => String(num).padStart(2, "0");
 
@@ -77,27 +81,19 @@ export function FlashSaleSection() {
       </div>
 
       {/* Product Grid */}
+      {error ? (
+        <div className="pt-6">
+          <ErrorState error={error} />
+        </div>
+      ) : products.length === 0 ? null : (
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4 pt-6">
-        {flashProducts.slice(0, 6).map((product) => (
+        {products.map((product) => (
           <div key={product.id} className="flex flex-col">
             <ProductCard product={product} />
-            {product.flashSaleClaimed && (
-              <div className="mt-2 bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs shadow-subtle transition-colors">
-                <div className="flex justify-between items-center text-[10px] text-slate-500 dark:text-slate-400 font-bold mb-1">
-                  <span>{language === "bn" ? "অর্ডার হয়েছে" : "Claimed"}</span>
-                  <span className="text-red-600 dark:text-red-400 font-extrabold">{product.flashSaleClaimed}%</span>
-                </div>
-                <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                  <div
-                    className="bg-gradient-to-r from-amber-500 to-red-500 h-1.5 rounded-full transition-all duration-500"
-                    style={{ width: `${product.flashSaleClaimed}%` }}
-                  />
-                </div>
-              </div>
-            )}
           </div>
         ))}
       </div>
+      )}
 
       {/* Footer link */}
       <div className="mt-6 text-center">

@@ -9,7 +9,7 @@ Every task ends the same way: with `NEXT_PUBLIC_API_URL` set, the screens in the
 | [x] | FE-01 | Customer sign-in | M | `PhoneLoginModal` sends and verifies a real OTP, shows the resend countdown from `expires_in`, handles `OTP_INVALID` and `OTP_RATE_LIMITED`; `AuthContext` loads the profile on start and clears on 401 | built | |
 | [x] | FE-02 | Address form | M | `AddressCascader` uses `locations.*`; delivery fee, ETA and COD availability come from `calculateDelivery`; `Address` carries ids; `data/bangladesh-locations.ts` removed | built | |
 | [x] | FE-03 | Admin sign-in and permissions | M | Admin login page; `admin/layout.tsx` redirects when not signed in; sidebar and action buttons filtered with `can()`; the `isAdmin` toggle removed | built | |
-| [ ] | FE-04 | Catalog | L | Home, listing, search and product pages render from the API in Server Components; filters and sort are query parameters; `mock-products.ts` and `lib/catalog.ts` removed | CAT-05, CAT-06, CAT-07 | |
+| [x] | FE-04 | Catalog | L | Home, listing, search and product pages render from the API in Server Components; filters and sort are query parameters; `mock-products.ts` and `lib/catalog.ts` removed | CAT-05, CAT-06, CAT-07 | |
 | [ ] | FE-05 | Cart | M | `CartContext` holds the server cart; guest token created once; quantity and price notices shown; merge after sign-in; `cart-calculations.ts` removed | CRT-02, CRT-03 | |
 | [ ] | FE-06 | Wishlist | S | Server wishlist when signed in; local list for guests synced on sign-in | CRT-05 | |
 | [ ] | FE-07 | Checkout | L | Summary from `/checkout/calculate`; place-order with one idempotency key per attempt; handles `CHECKOUT_TOTAL_CHANGED` by showing the new total and asking again; handles `OUT_OF_STOCK` per line | CHK-02, CHK-04 | |
@@ -23,5 +23,5 @@ Every task ends the same way: with `NEXT_PUBLIC_API_URL` set, the screens in the
 | [ ] | FE-15 | Admin: staff, roles, customers, settings, audit log | L | New admin pages on the existing design system | FND-05, FND-11, FND-12 | |
 | [ ] | FE-16 | Admin: returns, refunds, reviews, COD settlements, reports | L | New admin pages | RET-02, PAY-08, ENG-02, SHP-08, RPT-01 | |
 | [ ] | FE-17 | Support tickets, notifications, content pages | M | Customer ticket pages, notification inbox, CMS-rendered policy pages, home page driven by `/home` | ENG-03, NTF-04, CMS-01, CMS-02 | |
-| [ ] | FE-18 | Error and loading states | M | One error boundary and toast pattern using `ApiError`; `request_id` shown on unexpected errors; skeletons for every API-backed list | FE-04 | |
+| [x] | FE-18 | Error and loading states | M | One error boundary and toast pattern using `ApiError`; `request_id` shown on unexpected errors; skeletons for every API-backed list | FE-04 | |
 | [ ] | FE-19 | End-to-end tests | M | Playwright against staging: guest COD order, signed-in online payment, track order, admin confirm and ship | FE-07, FE-10 | |

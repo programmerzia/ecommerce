@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Modules\Inventory;
+
+use App\Modules\Catalog\Events\VariantCreated;
+use App\Modules\Inventory\Console\BackfillStockCounters;
+use App\Modules\Inventory\Contracts\StockLedger;
+use App\Modules\Inventory\Listeners\CreateStockCounter;
+use App\Modules\Inventory\Support\DatabaseStockLedger;
+use App\Platform\Modules\ModuleServiceProvider;
+use Illuminate\Support\Facades\Event;
+
+class InventoryServiceProvider extends ModuleServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->bind(StockLedger::class, DatabaseStockLedger::class);
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        Event::listen(VariantCreated::class, CreateStockCounter::class);
+        $this->commands([BackfillStockCounters::class]);
+    }
+}

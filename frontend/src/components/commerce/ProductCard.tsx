@@ -4,36 +4,41 @@ import React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Star, ShoppingCart, Heart, Plus, Minus, Zap, ShieldCheck } from "lucide-react";
-import { Product } from "@/types";
+import { cardImage, cardToProduct, hasPriceRange, localized, savingsOf, type ApiProductCard } from "@/lib/api/catalog";
+import { formatMoney, takaToPoisha } from "@/lib/api/money";
 import { useLocale } from "@/context/LocaleContext";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
-import { formatPrice } from "@/lib/formatters";
 
 interface ProductCardProps {
-  product: Product;
+  product: ApiProductCard;
 }
+
+/** "0% EMI" badge threshold, compared against the API price (integer poisha). */
+const EMI_MIN_PRICE = takaToPoisha(10000);
 
 export function ProductCard({ product }: ProductCardProps) {
   const { language } = useLocale();
   const { items, addItem, updateQuantity, removeItem } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
-  const wishlisted = isWishlisted(product.id);
+  const productId = String(product.id);
+  const wishlisted = isWishlisted(productId);
 
-  const primaryVariant = product.variants[0];
-  const hasVariants = product.variants.length > 1;
-  const cartItem = primaryVariant
-    ? items.find((i) => i.variantId === primaryVariant.id)
-    : undefined;
+  // Cart boundary (until FE-05): the mock cart takes a mock-shaped Product + its priced variant.
+  const cartProduct = cardToProduct(product);
+  const primaryVariant = cartProduct.variants[0];
+  const cartItem = items.find((i) => i.variantId === primaryVariant.id);
 
-  const savings = product.regularPrice - product.sellingPrice;
-  const isEmiEligible = product.sellingPrice >= 10000;
+  const savings = savingsOf(product.regular_price, product.selling_price);
+  const isEmiEligible = product.selling_price.amount >= EMI_MIN_PRICE;
+  const inStock = product.in_stock;
+  const name = localized(product, language);
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (primaryVariant) {
-      addItem(product, primaryVariant, 1);
+      addItem(cartProduct, primaryVariant, 1);
     }
   };
 
@@ -60,7 +65,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const handleWishlist = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleWishlist(product.id);
+    toggleWishlist(productId);
   };
 
   return (
@@ -68,18 +73,18 @@ export function ProductCard({ product }: ProductCardProps) {
       {/* Thumbnail Container */}
       <Link href={`/products/${product.slug}`} className="block relative aspect-square bg-slate-100 dark:bg-slate-800/50 overflow-hidden">
         <Image
-          src={product.images[0]}
-          alt={product.nameEn}
+          src={cardImage(product)}
+          alt={product.name_en}
           fill
           sizes="(max-width: 768px) 50vw, (max-width: 1200px) 25vw, 20vw"
           className="object-cover object-center group-hover:scale-105 transition-transform duration-300"
         />
 
         {/* Top-Left Discount / Savings Badge */}
-        {product.discountPercent && product.discountPercent > 0 && (
+        {product.discount_percent > 0 && (
           <div className="absolute top-2.5 left-2.5 flex flex-col gap-1">
             <span className="bg-rose-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-sm w-fit">
-              -{product.discountPercent}% OFF
+              -{product.discount_percent}% OFF
             </span>
           </div>
         )}
@@ -101,7 +106,7 @@ export function ProductCard({ product }: ProductCardProps) {
         {/* Bottom-Left Pickaboo-style FastPick & EMI Pills */}
         <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1 pointer-events-none">
           <div className="flex items-center gap-1 flex-wrap">
-            {product.inStock && (
+            {inStock && (
               <span className="inline-flex items-center gap-0.5 bg-emerald-600/95 backdrop-blur-sm text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-sm">
                 <Zap className="w-2.5 h-2.5 fill-current" />
                 {language === "bn" ? "এক্সপ্রেস" : "FastPick"}
@@ -113,11 +118,6 @@ export function ProductCard({ product }: ProductCardProps) {
               </span>
             )}
           </div>
-          {hasVariants && (
-            <span className="bg-slate-900/80 dark:bg-slate-950/85 backdrop-blur-sm text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md">
-              {product.variants.length} {language === "bn" ? "রং/সাইজ" : "Options"}
-            </span>
-          )}
         </div>
       </Link>
 
@@ -126,12 +126,12 @@ export function ProductCard({ product }: ProductCardProps) {
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
           <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 uppercase text-[10px] tracking-wider">
             <ShieldCheck className="w-3 h-3" />
-            {product.brand}
+            {product.brand ? localized(product.brand, language) : ""}
           </span>
           <div className="flex items-center gap-1 text-amber-500 font-bold text-[11px]">
             <Star className="w-3.5 h-3.5 fill-current" />
-            <span>{product.rating}</span>
-            <span className="text-slate-400 font-normal">({product.reviewCount})</span>
+            <span>{product.rating.average}</span>
+            <span className="text-slate-400 font-normal">({product.rating.count})</span>
           </div>
         </div>
 
@@ -139,7 +139,7 @@ export function ProductCard({ product }: ProductCardProps) {
           href={`/products/${product.slug}`}
           className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition line-clamp-2 leading-snug mb-2"
         >
-          {language === "bn" ? product.nameBn : product.nameEn}
+          {name}
         </Link>
 
         {/* Price Block */}
@@ -148,17 +148,20 @@ export function ProductCard({ product }: ProductCardProps) {
             <div>
               <div className="flex items-baseline gap-1.5">
                 <p className="text-base font-black text-slate-900 dark:text-white font-mono">
-                  {formatPrice(product.sellingPrice, language)}
+                  {hasPriceRange(product) && (
+                    <span className="text-[10px] font-semibold text-slate-400 mr-1 font-sans">{language === "bn" ? "শুরু" : "from"}</span>
+                  )}
+                  {formatMoney(product.selling_price, language)}
                 </p>
-                {product.regularPrice > product.sellingPrice && (
+                {savings && (
                   <p className="text-xs text-slate-400 line-through font-mono">
-                    {formatPrice(product.regularPrice, language)}
+                    {formatMoney(product.regular_price, language)}
                   </p>
                 )}
               </div>
-              {savings > 0 && (
+              {savings && (
                 <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                  {language === "bn" ? `সাশ্রয় ${formatPrice(savings, language)}` : `Save ${formatPrice(savings, language)}`}
+                  {language === "bn" ? `সাশ্রয় ${formatMoney(savings, language)}` : `Save ${formatMoney(savings, language)}`}
                 </p>
               )}
             </div>
@@ -191,12 +194,12 @@ export function ProductCard({ product }: ProductCardProps) {
             <button
               type="button"
               onClick={handleQuickAdd}
-              disabled={!product.inStock}
+              disabled={!inStock}
               className="w-full py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 dark:hover:bg-emerald-500 text-emerald-700 dark:text-emerald-300 hover:text-white dark:hover:text-slate-950 border border-emerald-200/80 dark:border-emerald-800/60 hover:border-transparent font-bold text-xs flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ShoppingCart className="w-3.5 h-3.5" />
               <span>
-                {!product.inStock
+                {!inStock
                   ? language === "bn"
                     ? "স্টক শেষ"
                     : "Out of Stock"

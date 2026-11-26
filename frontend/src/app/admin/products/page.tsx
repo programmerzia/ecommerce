@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -21,14 +21,29 @@ import {
   SlidersHorizontal,
   ChevronDown
 } from "lucide-react";
-import { MOCK_PRODUCTS } from "@/data/mock-products";
+import { cardToProduct } from "@/lib/api/catalog";
+import { useProducts } from "@/lib/use-catalog";
+import { useToast } from "@/components/common/ToastProvider";
 import { formatPrice } from "@/lib/formatters";
 import { Product } from "@/types";
 import { useStaff } from "@/context/StaffContext";
 
+const ADMIN_LOOKUP_QUERY = { brands: [], attrs: {}, perPage: 100 };
+
 export default function AdminProductsPage() {
   const { can } = useStaff();
-  const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS);
+  // Until FE-11 (admin products on /admin/products) this screen lists the public catalogue read-only from the API
+  // and keeps edits in local state, as the mockup did.
+  const catalogue = useProducts(ADMIN_LOOKUP_QUERY, "admin-products");
+  const toast = useToast();
+  const [products, setProducts] = useState<Product[]>([]);
+  useEffect(() => {
+    if (catalogue.data) setProducts(catalogue.data.items.map(cardToProduct));
+  }, [catalogue.data]);
+  useEffect(() => {
+    if (catalogue.error) toast.error(catalogue.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogue.error]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [stockFilter, setStockFilter] = useState<"all" | "in_stock" | "low_stock" | "out_of_stock">("all");

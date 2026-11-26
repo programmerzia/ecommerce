@@ -176,8 +176,8 @@ Platform ─┬─ Geo ───────────┐
 |---|---|---|---|
 | **Geo** | divisions, districts, upazilas, delivery zones | `DeliveryZoneResolver::forUpazila()` | built |
 | **Identity** | customers, staff, OTP, roles, permissions, addresses | `auth:customer`, `auth:staff` guards | built (addresses: FND-04) |
-| **Catalog** | brands, categories, products, variants, attributes, images | `ProductCatalog::variantsForSale(ids)` returns price, name and snapshot data (CAT-08) | tables and admin built (CAT-01 to CAT-04); contract built (CAT-08: `VariantSnapshot`, prices through `PriceResolver`); public reads to build |
-| **Inventory** | locations, stock counters, reservations, movement ledger | `StockLedger::reserve / release / commit / restock / adjust` | to build |
+| **Catalog** | brands, categories, products, variants, attributes, images | `ProductCatalog::variantsForSale(ids)` returns price, name and snapshot data (CAT-08); `ProductCatalog::liveVariantIds(after, limit)` pages variant ids; event `VariantCreated` (synchronous, inside the product transaction) | built (CAT-01 to CAT-09): tables, admin, contract, public reads, search |
+| **Inventory** | locations, stock counters, reservations, movement ledger | `StockLedger`: writes `reserve / release / commit / restock / adjust`, reads `available(ids)`, `inStockVariantIds()` (a subquery for SQL filters), `variantsHoldingStock(ids)` (locks), `ensureCounters(ids)`; listens to Catalog's `VariantCreated` | built (INV-01 to INV-03); expiry, admin, alerts to build (INV-04 to INV-06) |
 | **Promotions** | coupons, redemptions, flash sales, free-delivery rule | `DiscountCalculator::apply(quoteDraft)` | to build |
 | **Cart** | carts, cart items, wishlist | `CartReader::forRequest()` | to build |
 | **Checkout** | nothing persistent: it orchestrates | `CheckoutQuote` (calculate), `PlaceOrder` | to build |
@@ -190,6 +190,10 @@ Platform ─┬─ Geo ───────────┐
 | **Cms** | banners, pages, home sections, settings | `Settings::get()` | to build |
 | **Reporting** | no tables: read-only queries and exports | none | to build |
 | **Marketplace** | vendors, vendor users, commission rules, settlements | `VendorDirectory::house()` | house vendor seeded with Catalog |
+
+**Catalog and Inventory.** The two depend on each other only through `Contracts` and `Events`, in a fixed split. Inventory reacts to Catalog (it listens to `Catalog\Events\VariantCreated` to create the counter row in the same transaction, and pages variant ids through `ProductCatalog` for `inventory:backfill-counters`). Catalog asks Inventory (through `Inventory\Contracts\StockLedger`): availability for the storefront (`Catalog\Queries\StockAvailability` is the only class that does, so the product list keeps a fixed query count: the `in_stock` filter and the card flag are one `EXISTS` subquery built on `inStockVariantIds()`, the detail page adds one `available()` query), and whether a variant it is about to remove still holds stock (`variantsHoldingStock`, refused with `VARIANT_HAS_STOCK`). Neither module names the other's tables in PHP; the database foreign keys from `inventories` to `product_variants` are the only schema link.
+
+**Using `StockLedger` from a caller's transaction.** Each write opens its own transaction, which inside the caller's becomes a savepoint: an `OUT_OF_STOCK` undoes only the ledger's part and the caller decides what else to roll back. The ledger retries deadlocks only when it owns the outermost transaction; place-order must wrap its unit in `DB::transaction($fn, 3)` so a deadlock retries the whole unit. Lock order is ascending variant id everywhere, which the concurrency tests show to be deadlock-free for opposite-order multi-line orders.
 
 ---
 
@@ -262,7 +266,7 @@ No load test has been run yet (task OPS-06), so nothing here is a measured numbe
 | Unit | Pest | Pure logic: Money, discount maths, state transition tables, delivery fee rules, commission maths |
 | Feature | Pest + `RefreshDatabase` | One file per endpoint group: success, validation failure, permission, business failure |
 | Architecture | `ArchitectureTest` | The rules in §3 |
-| Concurrency | Pest (MySQL) | Last-stock race, duplicate callbacks, duplicate place-order |
+| Concurrency | Pest (MySQL), separate PHP processes started together (`tests/Support/stock-worker.php`, `Process::pool`) on committed fixtures | Last-stock race (built: `tests/Feature/Inventory/StockConcurrencyTest.php`), duplicate callbacks, duplicate place-order |
 | Contract | OpenAPI (FND-08) | The frontend and Flutter clients are generated from, or checked against, the spec |
 
 `composer test` runs the whole suite on the `ecommerce_test` MySQL database (about three seconds today), so tests exercise the same engine as production. CI runs it on every pull request (task FND-01). The SRS §13.3 end-to-end scenarios are the acceptance list for the checkout, payment and shipping milestones.

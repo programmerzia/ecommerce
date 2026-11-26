@@ -1,27 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MOCK_PRODUCTS, MOCK_COUPONS } from '../src/data/mock-products.ts';
+import { MOCK_COUPONS } from '../src/data/mock-coupons.ts';
 import { MOCK_COURIERS } from '../src/data/mock-couriers.ts';
 import { calculateCartTotals, clampCartQuantity } from '../src/lib/cart-calculations.ts';
 import { formatPrice } from '../src/lib/formatters.ts';
-
-test('E2E Verification: Catalog products have full variant matrices & high information density', () => {
-  assert.ok(MOCK_PRODUCTS.length >= 6, 'Platform should have multiple rich products');
-
-  for (const prod of MOCK_PRODUCTS) {
-    assert.ok(prod.nameEn && prod.nameBn, `Product ${prod.id} must be bilingual`);
-    assert.ok(prod.variants.length > 0, `Product ${prod.id} must have variants`);
-    assert.ok(prod.images.length > 0, `Product ${prod.id} must have images`);
-    assert.ok(prod.sellingPrice > 0, `Product ${prod.id} selling price must be positive`);
-
-    for (const v of prod.variants) {
-      assert.ok(v.sku, `Variant ${v.id} must have a valid SKU`);
-      assert.ok(v.stock >= 0, `Variant ${v.id} stock must be non-negative`);
-      assert.ok(v.sellingPrice > 0, `Variant ${v.id} selling price must be positive`);
-    }
-  }
-});
 
 test('E2E Verification: Multi-item Cart calculations with coupons and quantity clamping', () => {
   const items = [

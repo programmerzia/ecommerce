@@ -10,6 +10,13 @@ interface ProductGalleryProps {
 export function ProductGallery({ images, productName }: ProductGalleryProps) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
+  // A different image set (another variant was picked) starts from its first photo
+  const [lastImages, setLastImages] = useState(images);
+  if (lastImages.join("|") !== images.join("|")) {
+    setLastImages(images);
+    setActiveImageIndex(0);
+  }
+
   const activeImage = images[activeImageIndex] || images[0] || "";
 
   return (

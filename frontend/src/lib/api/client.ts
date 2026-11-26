@@ -116,7 +116,11 @@ export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
 
-async function send(method: string, path: string, options: RequestOptions): Promise<{ data: unknown; meta?: PaginationMeta }> {
+async function send(
+  method: string,
+  path: string,
+  options: RequestOptions,
+): Promise<{ data: unknown; meta?: PaginationMeta; payload: Record<string, unknown> }> {
   const url = new URL(API_BASE_URL + path);
   for (const [key, value] of Object.entries(options.query ?? {})) {
     if (value !== null && value !== undefined && value !== "") url.searchParams.set(key, String(value));
@@ -162,7 +166,7 @@ async function send(method: string, path: string, options: RequestOptions): Prom
     );
   }
 
-  return { data: payload.data, meta: payload.meta };
+  return { data: payload.data, meta: payload.meta, payload };
 }
 
 export const api = {
@@ -179,5 +183,15 @@ export const api = {
   paginated: async <T>(path: string, options: RequestOptions = {}): Promise<Paginated<T>> => {
     const { data, meta } = await send("GET", path, options);
     return { items: data as T[], meta: meta as PaginationMeta };
+  },
+
+  /**
+   * Like `paginated`, but also returns the envelope's top-level extras (the product
+   * list's `facets`, for example). `extra` is everything except success/message/data/meta.
+   */
+  paginatedWithExtra: async <T, E extends object>(path: string, options: RequestOptions = {}): Promise<Paginated<T> & { extra: E }> => {
+    const { data, meta, payload } = await send("GET", path, options);
+    const { success: _s, message: _m, data: _d, meta: _meta, ...extra } = payload;
+    return { items: data as T[], meta: meta as PaginationMeta, extra: extra as E };
   },
 };

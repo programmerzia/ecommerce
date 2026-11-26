@@ -12,6 +12,8 @@ use App\Modules\Catalog\Models\Attribute;
 use App\Modules\Catalog\Models\Brand;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Inventory\Contracts\RestockReason;
+use App\Modules\Inventory\Contracts\StockLedger;
 use App\Platform\Media\StoreImage;
 use App\Platform\Money\Money;
 use Illuminate\Database\Seeder;
@@ -30,10 +32,13 @@ use RuntimeException;
  *
  * Images: the mock's remote photo URLs cannot be used (product_images.path must be a stored upload and
  * seeding must work offline), so each product gets generated placeholder JPEGs through StoreImage.
- * Stock is not seeded: inventory is a later module.
+ * Stock: every new variant gets an opening stock of DEMO_STOCK units through Inventory's StockLedger,
+ * so the storefront shows products in stock.
  */
 class DemoCatalogSeeder extends Seeder
 {
+    private const DEMO_STOCK = 20;
+
     private const ATTRIBUTES = [
         'color' => ['Color', 'রং', 'text'],
         'size' => ['Size', 'সাইজ', 'text'],
@@ -88,6 +93,9 @@ class DemoCatalogSeeder extends Seeder
             ]);
 
             $this->images($product, $item['image_count']);
+            foreach ($product->variants as $variant) {
+                app(StockLedger::class)->restock($variant->id, self::DEMO_STOCK, RestockReason::Opening, note: 'Demo catalogue');
+            }
             $created++;
         }
 

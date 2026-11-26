@@ -65,4 +65,10 @@ class EloquentProductCatalog implements ProductCatalog
 
         return $snapshots;
     }
+
+    public function liveVariantIds(int $afterId, int $limit): array
+    {
+        return ProductVariant::query()->where('id', '>', $afterId)->orderBy('id')->limit($limit)
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
 }

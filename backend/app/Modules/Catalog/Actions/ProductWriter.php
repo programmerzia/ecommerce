@@ -2,11 +2,13 @@
 
 namespace App\Modules\Catalog\Actions;
 
+use App\Modules\Catalog\Events\VariantCreated;
 use App\Modules\Catalog\Models\AttributeValue;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductImage;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Catalog\Support\ProductSearchText;
+use App\Modules\Inventory\Contracts\StockLedger;
 use App\Platform\Audit\Audit;
 use App\Platform\Http\ApiException;
 use App\Platform\Money\Money;
@@ -23,9 +25,15 @@ use Illuminate\Support\Collection;
  *  - SKUs unique across every variant ever created (removed ones included);
  *  - every variant uses the same attributes, one value per attribute, and no two share a combination;
  *  - exactly one default variant.
+ *
+ * Stock (Inventory, through its contract only): each new variant dispatches VariantCreated, on which
+ * Inventory creates its counter row in this same transaction; a variant with stock on hand cannot be
+ * removed (VARIANT_HAS_STOCK), checked under a lock so no stock can arrive before the removal commits.
  */
 class ProductWriter
 {
+    public function __construct(private StockLedger $stock) {}
+
     /** product_categories holds the primary category plus the additional ones. */
     public function syncCategories(Product $product, array $additionalIds): void
     {
@@ -92,6 +100,7 @@ class ProductWriter
             if ($oldValueIds === null) {
                 $variant->attributeValues()->attach($v['value_ids']);
                 $added[] = $variant->sku;
+                event(new VariantCreated($variant->id, $product->id));
             } elseif ($oldValueIds !== $v['value_ids']) {
                 $variant->attributeValues()->sync($v['value_ids']);
             }
@@ -290,6 +299,13 @@ class ProductWriter
     {
         if ($variants->isEmpty()) {
             return;
+        }
+
+        $stocked = $this->stock->variantsHoldingStock($variants->modelKeys());
+        if ($stocked !== []) {
+            throw new ApiException('VARIANT_HAS_STOCK', __('A variant that still has stock on hand or reserved cannot be removed. Adjust its stock to zero or deactivate it instead.'), 409, [
+                'skus' => $variants->only($stocked)->pluck('sku')->values()->all(),
+            ]);
         }
 
         // Their images stay in the product gallery, no longer tied to a variant.

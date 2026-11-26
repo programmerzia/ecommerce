@@ -15,7 +15,7 @@ import {
   Trash2,
   Copy
 } from "lucide-react";
-import { MOCK_COUPONS } from "@/data/mock-products";
+import { MOCK_COUPONS } from "@/data/mock-coupons";
 import { formatPrice } from "@/lib/formatters";
 import { Coupon } from "@/types";
 import { useStaff } from "@/context/StaffContext";

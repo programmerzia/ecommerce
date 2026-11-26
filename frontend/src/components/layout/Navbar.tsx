@@ -25,9 +25,11 @@ import { useLocale } from "@/context/LocaleContext";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
-import { MOCK_PRODUCTS } from "@/data/mock-products";
+import { useToast } from "@/components/common/ToastProvider";
+import { catalog, localized, PLACEHOLDER_IMAGE, type ApiSuggestion } from "@/lib/api/catalog";
+import { formatMoney } from "@/lib/api/money";
 import { formatPrice } from "@/lib/formatters";
-import { filterProducts } from "@/lib/catalog";
+import { useCategories } from "@/lib/use-catalog";
 
 const QUICK_DISTRICTS = [
   { name: "Dhaka", bn: "ঢাকা", fee: 60, eta: "Same-Day / 3-6 Hrs" },
@@ -42,15 +44,10 @@ const QUICK_DISTRICTS = [
 
 const TRENDING_TERMS = ["Galaxy S24", "Jamdani", "Keychron", "Anker", "Panjabi"];
 
-const SEARCH_CATEGORIES = [
-  { id: "all", en: "All Categories", bn: "সকল ক্যাটাগরি" },
-  { id: "smartphones", en: "Smartphones & Tablets", bn: "স্মার্টফোন ও ট্যাব" },
-  { id: "audio", en: "Audio & Headphones", bn: "অডিও ও হেডফোন" },
-  { id: "mens-fashion", en: "Men's Fashion", bn: "পুরুষদের ফ্যাশন" },
-  { id: "womens-fashion", en: "Women's Fashion", bn: "নারীদের ফ্যাশন" },
-  { id: "computers", en: "Computers & Gaming", bn: "কম্পিউটার ও গেমিং" },
-  { id: "leather", en: "Leather Goods", bn: "লেদার পণ্য" },
-];
+/** Search suggestions wait for the shopper to stop typing, and need at least this many characters (API minimum). */
+const SUGGEST_DEBOUNCE_MS = 250;
+const SUGGEST_MIN_CHARS = 2;
+const SUGGEST_LIMIT = 5;
 
 export function Navbar() {
   const { language, toggleLanguage, t, deliveryDistrict, setDeliveryDistrict, isInsideDhaka } = useLocale();
@@ -68,9 +65,44 @@ export function Navbar() {
   const searchRef = useRef<HTMLDivElement>(null);
   const locationRef = useRef<HTMLDivElement>(null);
 
-  const searchResults = searchQuery.trim()
-    ? filterProducts(MOCK_PRODUCTS, { query: searchQuery, category: searchCat }).slice(0, 5)
-    : [];
+  const toast = useToast();
+  const { data: categoryTree } = useCategories();
+  const SEARCH_CATEGORIES = [
+    { id: "all", en: "All Categories", bn: "সকল ক্যাটাগরি" },
+    ...(categoryTree ?? []).map((c) => ({ id: c.slug, en: c.name_en, bn: c.name_bn })),
+  ];
+
+  // Suggestions from the API, debounced; a newer keystroke cancels the request in flight
+  const [searchResults, setSearchResults] = useState<ApiSuggestion[]>([]);
+  useEffect(() => {
+    const term = searchQuery.trim();
+    if (term.length < SUGGEST_MIN_CHARS) {
+      setSearchResults([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      // The suggest endpoint has no category scope: when one is chosen, ask the list for a few matches in it
+      const request =
+        searchCat === "all"
+          ? catalog.suggest(term, controller.signal).then((r) => r.products)
+          : catalog
+              .products({ q: term, category: searchCat, brands: [], attrs: {}, perPage: SUGGEST_LIMIT })
+              .then((r) => r.items.map((p) => ({ id: p.id, slug: p.slug, name_en: p.name_en, name_bn: p.name_bn, thumbnail_url: p.thumbnail_url, selling_price: p.selling_price, max_price: p.max_price })));
+      request
+        .then((items) => !controller.signal.aborted && setSearchResults(items.slice(0, SUGGEST_LIMIT)))
+        .catch((e) => {
+          if (controller.signal.aborted) return;
+          setSearchResults([]);
+          toast.error(e);
+        });
+    }, SUGGEST_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, searchCat]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -348,27 +380,22 @@ export function Navbar() {
                     >
                       <div className="relative w-12 h-12 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 bg-slate-100 dark:bg-slate-800">
                         <Image
-                          src={product.images[0]}
-                          alt={product.nameEn}
+                          src={product.thumbnail_url ?? PLACEHOLDER_IMAGE}
+                          alt={product.name_en}
                           fill
                           className="object-cover group-hover:scale-105 transition-transform"
                         />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition">
-                          {language === "bn" ? product.nameBn : product.nameEn}
+                          {localized(product, language)}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{product.brand} · SKU: {product.variants[0]?.sku}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{product.max_price.amount > product.selling_price.amount ? (language === "bn" ? "শুরু" : "From") : ""}</p>
                       </div>
                       <div className="text-right shrink-0">
                         <p className="text-sm font-mono font-black text-emerald-600 dark:text-emerald-400">
-                          {formatPrice(product.sellingPrice, language)}
+                          {formatMoney(product.selling_price, language)}
                         </p>
-                        {product.regularPrice > product.sellingPrice && (
-                          <p className="text-xs font-mono text-slate-400 line-through">
-                            {formatPrice(product.regularPrice, language)}
-                          </p>
-                        )}
                       </div>
                     </Link>
                   ))}

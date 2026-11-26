@@ -6,6 +6,8 @@ export interface ProductVariant {
   color?: string;
   size?: string;
   storage?: string;
+  /** Full attribute label from the API ("Black · 256GB"); the cart prefers it over color/size/storage. */
+  label?: string;
   regularPrice: number;
   sellingPrice: number;
   stock: number;

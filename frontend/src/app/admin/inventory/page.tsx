@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Boxes,
   AlertTriangle,
@@ -15,7 +15,9 @@ import {
   ShieldAlert,
   Download
 } from "lucide-react";
-import { MOCK_PRODUCTS } from "@/data/mock-products";
+import { cardToProduct } from "@/lib/api/catalog";
+import { useProducts } from "@/lib/use-catalog";
+import { useToast } from "@/components/common/ToastProvider";
 import { formatPrice } from "@/lib/formatters";
 
 interface StockMovement {
@@ -29,10 +31,14 @@ interface StockMovement {
 }
 import { useStaff } from "@/context/StaffContext";
 
+const ADMIN_LOOKUP_QUERY = { brands: [], attrs: {}, perPage: 100 };
+
 export default function AdminInventoryPage() {
   const { can } = useStaff();
-  // Extract all variants as standalone inventory items
-  const initialVariants = MOCK_PRODUCTS.flatMap((p) =>
+  // Until INV-01 / FE-11 this lists the catalogue's priced variants from the API (stock figures are not known to it)
+  const catalogue = useProducts(ADMIN_LOOKUP_QUERY, "admin-inventory");
+  const toast = useToast();
+  const initialVariants = (catalogue.data?.items ?? []).map(cardToProduct).flatMap((p) =>
     p.variants.map((v) => ({
       ...v,
       productId: p.id,
@@ -43,7 +49,15 @@ export default function AdminInventoryPage() {
     }))
   );
 
-  const [inventory, setInventory] = useState(initialVariants);
+  const [inventory, setInventory] = useState<typeof initialVariants>([]);
+  useEffect(() => {
+    if (catalogue.data) setInventory(initialVariants);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogue.data]);
+  useEffect(() => {
+    if (catalogue.error) toast.error(catalogue.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogue.error]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
   const [selectedVariant, setSelectedVariant] = useState<(typeof initialVariants)[0] | null>(null);

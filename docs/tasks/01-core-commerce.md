@@ -21,9 +21,9 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | INV-01 | Locations and stock counters | M | `inventory_locations` (one `MAIN` seeded), `inventories` with the check constraint; a counter row is created with each variant; removing a variant with stock on hand or reserved is refused | CAT-03 | |
-| [ ] | INV-02 | `StockLedger` contract | L | `reserve`, `release`, `commit`, `restock`, `adjust` as conditional single-statement updates plus a `stock_movements` row in one transaction; multi-line reserve in ascending variant id; `OUT_OF_STOCK` carries `available` | INV-01 | |
-| [ ] | INV-03 | Concurrency tests | M | On MySQL: 20 parallel reservations for 5 units yield exactly 5 successes; `reserved` never exceeds `on_hand`; ledger sums equal the counters | INV-02 | |
+| [x] | INV-01 | Locations and stock counters | M | `inventory_locations` (one `MAIN` seeded), `inventories` with the check constraint; a counter row is created with each variant; removing a variant with stock on hand or reserved is refused | CAT-03 | |
+| [x] | INV-02 | `StockLedger` contract | L | `reserve`, `release`, `commit`, `restock`, `adjust` as conditional single-statement updates plus a `stock_movements` row in one transaction; multi-line reserve in ascending variant id; `OUT_OF_STOCK` carries `available` | INV-01 | |
+| [x] | INV-03 | Concurrency tests | M | On MySQL: 20 parallel reservations for 5 units yield exactly 5 successes; `reserved` never exceeds `on_hand`; ledger sums equal the counters | INV-02 | |
 | [ ] | INV-04 | Reservation expiry | S | Scheduled every minute: active reservations past `expires_at` are released and their unpaid order is cancelled through the Orders contract | INV-02, ORD-02 | |
 | [ ] | INV-05 | Admin inventory | M | List with on hand, reserved, available, low-stock filter; stock receive and manual adjustment with reason (permission `inventory.adjust`, audited); movement history per variant | INV-02 | |
 | [ ] | INV-06 | Low-stock and out-of-stock alerts | S | Event when available crosses the threshold; in-app alert to inventory managers; variant `in_stock` flag reflected in the search index | INV-02 | |

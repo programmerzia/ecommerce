@@ -9,7 +9,8 @@ interface WishlistContextType {
   removeFromWishlist: (productId: string) => void;
 }
 
-const DEFAULT_WISHLIST_IDS = ["prod-1", "prod-2", "prod-4"];
+// Ids are API product ids as strings. The mock-era default ("prod-1"...) pointed at mock products that no longer exist.
+const DEFAULT_WISHLIST_IDS: string[] = [];
 const STORAGE_KEY = "bd_ecom_wishlist";
 
 const WishlistContext = createContext<WishlistContextType | undefined>(undefined);

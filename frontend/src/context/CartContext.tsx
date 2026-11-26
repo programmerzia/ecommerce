@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { CartItem, Product, ProductVariant, Coupon } from "@/types";
 import { calculateCartTotals, clampCartQuantity } from "@/lib/cart-calculations";
-import { MOCK_COUPONS } from "@/data/mock-products";
+import { MOCK_COUPONS } from "@/data/mock-coupons";
 
 interface CartContextType {
   items: CartItem[];
@@ -84,7 +84,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         updated[existingIndex] = { ...existing, quantity: newQty };
         return updated;
       } else {
-        const variantLabel = [variant.color, variant.size, variant.storage].filter(Boolean).join(" - ");
+        const variantLabel = variant.label ?? [variant.color, variant.size, variant.storage].filter(Boolean).join(" - ");
         const newItem: CartItem = {
           productId: product.id,
           variantId: variant.id,

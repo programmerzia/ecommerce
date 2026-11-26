@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Visible = status active, not soft-deleted, at least one live active variant.
  * Query count is fixed: count + page + brand + category + variants + images, then 4 for facets.
+ * Stock (`in_stock` filter and card flag) is an EXISTS subquery inside those queries (StockAvailability).
  *
  * Search (`q`, CAT-07): resolve() asks ProductSearch for the matching ids once; every query of the request
  * (page, count, facets) then restricts to them with `whereIn`, so search composes with every filter and
@@ -38,6 +39,7 @@ final class ProductListing
         $query = self::filtered($filters)
             ->select(['products.id', 'products.brand_id', 'products.category_id', 'products.slug', 'products.name_en', 'products.name_bn',
                 'products.is_featured', 'products.min_price', 'products.max_price', 'products.rating_avg', 'products.rating_count'])
+            ->tap(fn (Builder $q) => StockAvailability::selectInStockFlag($q))   // card `in_stock`, inside the page query
             ->with([
                 'brand:id,slug,name_en,name_bn',
                 'category:id,slug,name_en,name_bn',

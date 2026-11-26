@@ -9,22 +9,27 @@ import { Footer } from "@/components/layout/Footer";
 import { useCart } from "@/context/CartContext";
 import { useLocale } from "@/context/LocaleContext";
 import { useWishlist } from "@/context/WishlistContext";
-import { MOCK_PRODUCTS } from "@/data/mock-products";
-import { formatPrice } from "@/lib/formatters";
-import { Product } from "@/types";
+import { ErrorState } from "@/components/common/ErrorState";
+import { cardImage, cardToProduct, localized, savingsOf, type ApiProductCard } from "@/lib/api/catalog";
+import { formatMoney } from "@/lib/api/money";
+import { useProducts } from "@/lib/use-catalog";
+
+/** The wishlist is local (FE-06 moves it to the server); there is no "products by id" endpoint, so we read the first page of the catalogue and keep the saved ones. */
+const WISHLIST_LOOKUP_QUERY = { brands: [], attrs: {}, perPage: 100 };
 
 export default function WishlistPage() {
   const { addItem, openDrawer } = useCart();
   const { language } = useLocale();
   const { wishlistIds, removeFromWishlist } = useWishlist();
 
-  const wishlistItems = MOCK_PRODUCTS.filter((p) => wishlistIds.includes(p.id));
+  const catalogue = useProducts(WISHLIST_LOOKUP_QUERY, "wishlist");
+  const wishlistItems = (catalogue.data?.items ?? []).filter((p) => wishlistIds.includes(String(p.id)));
   const [notification, setNotification] = useState<string | null>(null);
 
-  const handleMoveToCart = (product: Product) => {
-    const defaultVariant = product.variants[0];
-    addItem(product, defaultVariant, 1);
-    removeFromWishlist(product.id);
+  const handleMoveToCart = (card: ApiProductCard) => {
+    const product = cardToProduct(card);
+    addItem(product, product.variants[0], 1);
+    removeFromWishlist(String(card.id));
     setNotification(
       language === "bn"
         ? `"${product.nameBn}" কার্টে যুক্ত করা হয়েছে!`
@@ -86,7 +91,15 @@ export default function WishlistPage() {
         )}
 
         {/* Wishlist Items Grid */}
-        {wishlistItems.length === 0 ? (
+        {catalogue.error ? (
+          <ErrorState error={catalogue.error} onRetry={catalogue.reload} />
+        ) : catalogue.loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5" aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="aspect-[3/4] rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+            ))}
+          </div>
+        ) : wishlistItems.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center space-y-4 shadow-subtle">
             <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto">
               <Heart className="w-8 h-8" />
@@ -112,9 +125,7 @@ export default function WishlistPage() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {wishlistItems.map((product) => {
-              const defaultVariant = product.variants[0];
-              const price = defaultVariant?.sellingPrice || product.sellingPrice;
-              const regularPrice = defaultVariant?.regularPrice || product.regularPrice;
+              const savings = savingsOf(product.regular_price, product.selling_price);
 
               return (
                 <div
@@ -125,20 +136,20 @@ export default function WishlistPage() {
                     {/* Image and Badges */}
                     <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800">
                       <Image
-                        src={product.images[0]}
-                        alt={product.nameEn}
+                        src={cardImage(product)}
+                        alt={product.name_en}
                         fill
                         className="object-cover group-hover:scale-105 transition duration-300"
                       />
                       <button
-                        onClick={() => handleRemove(product.id)}
+                        onClick={() => handleRemove(String(product.id))}
                         className="absolute top-2.5 right-2.5 w-8 h-8 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm text-slate-400 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-full flex items-center justify-center shadow-sm transition border border-slate-100 dark:border-slate-800"
                         title="Remove from wishlist"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
 
-                      {product.inStock ? (
+                      {product.in_stock ? (
                         <span className="absolute bottom-2.5 left-2.5 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-sm">
                           In Stock
                         </span>
@@ -152,29 +163,29 @@ export default function WishlistPage() {
                     {/* Content */}
                     <div>
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                        {product.brand}
+                        {product.brand ? localized(product.brand, language) : ""}
                       </span>
                       <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2 mt-0.5">
                         <Link href={`/products/${product.slug}`} className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">
-                          {language === "bn" ? product.nameBn : product.nameEn}
+                          {localized(product, language)}
                         </Link>
                       </h4>
 
                       <div className="flex items-center gap-1.5 mt-1 text-[11px] text-amber-500">
                         <Star className="w-3.5 h-3.5 fill-current" />
-                        <span className="font-bold">{product.rating}</span>
-                        <span className="text-slate-400 dark:text-slate-500">({product.reviewCount})</span>
+                        <span className="font-bold">{product.rating.average}</span>
+                        <span className="text-slate-400 dark:text-slate-500">({product.rating.count})</span>
                       </div>
                     </div>
 
                     {/* Price */}
                     <div className="flex items-baseline gap-2 pt-1">
                       <span className="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
-                        {formatPrice(price, language)}
+                        {formatMoney(product.selling_price, language)}
                       </span>
-                      {regularPrice > price && (
+                      {savings && (
                         <span className="font-mono text-xs text-slate-400 dark:text-slate-500 line-through">
-                          {formatPrice(regularPrice, language)}
+                          {formatMoney(product.regular_price, language)}
                         </span>
                       )}
                     </div>
@@ -184,7 +195,7 @@ export default function WishlistPage() {
                   <div className="p-4 pt-0">
                     <button
                       onClick={() => handleMoveToCart(product)}
-                      disabled={!product.inStock}
+                      disabled={!product.in_stock}
                       className="w-full bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-600 text-white font-bold text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-2 active:scale-95 shadow-sm"
                     >
                       <ShoppingBag className="w-4 h-4" />

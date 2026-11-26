@@ -10,7 +10,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Storefront card (lists). Never exposes purchase_cost or any admin field.
- * Needs: brand, category, variants (active only, price columns), images loaded.
+ * Needs: brand, category, variants (active only, price columns), images loaded, and the `in_stock`
+ * column from StockAvailability::selectInStockFlag() (true when any active variant has available stock).
  *
  * The price shown is that of the cheapest active variant (ties: the default one), which is the
  * "from" price that `min_price` sorting and filtering use; `max_price` tells the card when to
@@ -40,7 +41,7 @@ class PublicProductCardResource extends JsonResource
             'selling_price' => $variant?->selling_price,
             'max_price' => $this->max_price,
             'discount_percent' => $variant ? ProductVariant::discountPercent($variant->regular_price, $variant->selling_price) : 0,
-            'in_stock' => $variant !== null && StockAvailability::productInStock(),
+            'in_stock' => $variant !== null && StockAvailability::productInStock($this->resource),
             'is_featured' => $this->is_featured,
             'rating' => ['average' => (float) $this->rating_avg, 'count' => $this->rating_count],
             'flash_sale' => null,   // Marketing module (flash sales) fills this later

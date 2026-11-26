@@ -2,6 +2,8 @@
 
 use App\Modules\Catalog\Database\Seeders\HouseVendorSeeder;
 use App\Modules\Catalog\Models\ProductImage;
+use App\Modules\Inventory\Contracts\RestockReason;
+use App\Modules\Inventory\Contracts\StockLedger;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -23,6 +25,15 @@ beforeEach(function () {
     ])->json('data');
     $this->seq = 0;
 });
+
+/** Puts stock on a product's variants (all of them, or the one at `$index`). Products start with none. */
+function stockUp(array $product, int $quantity = 10, ?int $index = null): void
+{
+    $variants = $index === null ? $product['variants'] : [$product['variants'][$index]];
+    foreach ($variants as $v) {
+        app(StockLedger::class)->restock($v['id'], $quantity, RestockReason::Opening);
+    }
+}
 
 function mkProduct(array $over = []): array
 {
@@ -61,7 +72,7 @@ it('filters by category including descendants, brand, price, attribute and sorts
     $red = $this->color['values'][1]['id'];
     mkProduct(['slug' => 'cheap-phone', 'brand_id' => $this->brand, 'variants' => [['sku' => 'C-1', 'regular_price' => 500000, 'selling_price' => 400000, 'attribute_value_ids' => [$black]]]]);
     mkProduct(['slug' => 'dear-phone', 'variants' => [['sku' => 'D-1', 'regular_price' => 900000, 'selling_price' => 900000, 'attribute_value_ids' => [$red]]]]);
-    mkProduct(['slug' => 'speaker', 'category_id' => $this->audio, 'variants' => [['sku' => 'S-1', 'regular_price' => 100000, 'selling_price' => 100000]]]);
+    stockUp(mkProduct(['slug' => 'speaker', 'category_id' => $this->audio, 'variants' => [['sku' => 'S-1', 'regular_price' => 100000, 'selling_price' => 100000]]]));
 
     $slugs = fn ($qs) => array_column($this->getJson("/api/v1/products?{$qs}")->assertOk()->json('data'), 'slug');
 
@@ -73,7 +84,8 @@ it('filters by category including descendants, brand, price, attribute and sorts
         ->and($slugs('attr[color]=red'))->toBe(['dear-phone'])
         ->and($slugs('attr[color]=red,black&sort=price_asc'))->toBe(['cheap-phone', 'dear-phone'])
         ->and($slugs('on_sale=1'))->toBe(['cheap-phone'])
-        ->and($slugs('in_stock=1&category=audio'))->toBe(['speaker']);
+        ->and($slugs('in_stock=1&category=audio'))->toBe(['speaker'])
+        ->and($slugs('in_stock=1'))->toBe(['speaker']);   // the phones have no stock
 
     $this->getJson('/api/v1/products?sort=bogus')->assertStatus(422);
 
@@ -106,10 +118,10 @@ it('keeps the query count constant whatever the page size', function () {
 it('shows a product detail with the attribute matrix, hides non-public ones and leaks no cost', function () {
     $black = $this->color['values'][0]['id'];
     $red = $this->color['values'][1]['id'];
-    mkProduct(['slug' => 'xm5', 'brand_id' => $this->brand, 'description_en' => 'Great', 'variants' => [
+    stockUp(mkProduct(['slug' => 'xm5', 'brand_id' => $this->brand, 'description_en' => 'Great', 'variants' => [
         ['sku' => 'X-B', 'regular_price' => 100000, 'selling_price' => 90000, 'is_default' => true, 'attribute_value_ids' => [$black]],
         ['sku' => 'X-R', 'regular_price' => 100000, 'selling_price' => 100000, 'attribute_value_ids' => [$red], 'is_active' => false],
-    ]]);
+    ]]), 4);
 
     DB::flushQueryLog();
     DB::enableQueryLog();
@@ -117,13 +129,13 @@ it('shows a product detail with the attribute matrix, hides non-public ones and 
     $detailQueries = count(DB::getQueryLog());
     DB::disableQueryLog();
 
-    expect($detailQueries)->toBeLessThanOrEqual(8)
+    expect($detailQueries)->toBeLessThanOrEqual(9)   // 8 + one availability query for all variants
         ->and($res->json('data.brand.slug'))->toBe('sony')
         ->and(array_column($res->json('data.breadcrumb'), 'slug'))->toBe(['electronics', 'phones'])
         ->and($res->json('data.attributes.0.values'))->toHaveCount(2)
         ->and($res->json('data.variants.0.attribute_value_ids'))->toBe([$black])
-        ->and($res->json('data.variants.0.availability'))->toBe(['in_stock' => true, 'quantity' => null])
-        ->and($res->json('data.variants.1.availability.in_stock'))->toBeFalse()
+        ->and($res->json('data.variants.0.availability'))->toBe(['in_stock' => true, 'quantity' => 4])
+        ->and($res->json('data.variants.1.availability'))->toBe(['in_stock' => false, 'quantity' => 0])   // inactive, although stocked
         ->and($res->json('data.rating'))->toEqual(['average' => 0, 'count' => 0])
         ->and($res->getContent())->not->toContain('purchase_cost');
 
@@ -340,6 +352,7 @@ it('renders the card with every documented field, integer amounts and both langu
         'variants' => [['sku' => 'CARD-1', 'regular_price' => 1000000, 'selling_price' => 900000]],
     ]);
     pubStats($product, 4.5, 12, 3);
+    stockUp($product);
 
     $card = $this->getJson('/api/v1/products?brand=sony')->assertOk()->json('data.0');
 
@@ -466,9 +479,9 @@ it('keeps hidden products out of the list and every facet', function () {
 it('returns a detail with breadcrumb, a matrix of used values only, variant availability and no cost', function () {
     pubExtraCatalog();
     $black = $this->color['values'][0]['id'];
-    mkProduct(['slug' => 'detail-one', 'brand_id' => $this->brand, 'description_en' => 'Good', 'variants' => [
+    stockUp(mkProduct(['slug' => 'detail-one', 'brand_id' => $this->brand, 'description_en' => 'Good', 'variants' => [
         ['sku' => 'DT-1', 'regular_price' => 100000, 'selling_price' => 90000, 'purchase_cost' => 61234, 'attribute_value_ids' => [$black, $this->gb256], 'is_default' => true],
-    ]]);
+    ]]), 3);
 
     $res = $this->getJson('/api/v1/products/detail-one')->assertOk();
     $body = $res->getContent();
@@ -479,7 +492,7 @@ it('returns a detail with breadcrumb, a matrix of used values only, variant avai
         ->and(collect($res->json('data.attributes'))->firstWhere('code', 'color')['values'][0]['value_en'])->toBe('Black')
         ->and(collect($res->json('data.attributes'))->firstWhere('code', 'storage')['values'][0]['value_en'])->toBe('256GB')
         ->and($res->json('data.variants.0.attribute_value_ids'))->toBe([$black, $this->gb256])
-        ->and($res->json('data.variants.0.availability'))->toBe(['in_stock' => true, 'quantity' => null])
+        ->and($res->json('data.variants.0.availability'))->toBe(['in_stock' => true, 'quantity' => 3])
         ->and($res->json('data.variants.0.discount_percent'))->toBe(10)
         ->and($res->json('data.description_en'))->toBe('Good')
         ->and($body)->not->toContain('purchase_cost')->not->toContain('61234');
