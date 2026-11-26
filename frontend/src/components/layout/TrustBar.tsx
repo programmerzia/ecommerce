@@ -40,7 +40,7 @@ export function TrustBar() {
 
   return (
     <section className="bg-slate-100/70 dark:bg-slate-900/40 border-y border-slate-200 dark:border-slate-800/80 py-6 my-8 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+      <div className="store-container">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {PILLARS.map((pillar, idx) => (
             <div

@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Star, ShoppingCart, Heart, Plus, Minus, Zap, ShieldCheck } from "lucide-react";
 import { Product } from "@/types";
 import { useLocale } from "@/context/LocaleContext";
 import { useCart } from "@/context/CartContext";
+import { useWishlist } from "@/context/WishlistContext";
 import { formatPrice } from "@/lib/formatters";
 
 interface ProductCardProps {
@@ -16,7 +17,8 @@ interface ProductCardProps {
 export function ProductCard({ product }: ProductCardProps) {
   const { language } = useLocale();
   const { items, addItem, updateQuantity, removeItem } = useCart();
-  const [wishlisted, setWishlisted] = useState(false);
+  const { isWishlisted, toggleWishlist } = useWishlist();
+  const wishlisted = isWishlisted(product.id);
 
   const primaryVariant = product.variants[0];
   const hasVariants = product.variants.length > 1;
@@ -58,7 +60,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const handleWishlist = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setWishlisted((prev) => !prev);
+    toggleWishlist(product.id);
   };
 
   return (

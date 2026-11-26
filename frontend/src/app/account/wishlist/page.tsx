@@ -8,6 +8,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { useCart } from "@/context/CartContext";
 import { useLocale } from "@/context/LocaleContext";
+import { useWishlist } from "@/context/WishlistContext";
 import { MOCK_PRODUCTS } from "@/data/mock-products";
 import { formatPrice } from "@/lib/formatters";
 import { Product } from "@/types";
@@ -15,21 +16,15 @@ import { Product } from "@/types";
 export default function WishlistPage() {
   const { addItem, openDrawer } = useCart();
   const { language } = useLocale();
+  const { wishlistIds, removeFromWishlist } = useWishlist();
 
-  // Initial wishlist populated with mock items (e.g. products 1, 2, 4)
-  const [wishlistItems, setWishlistItems] = useState<Product[]>([
-    MOCK_PRODUCTS[0],
-    MOCK_PRODUCTS[1],
-    MOCK_PRODUCTS[3],
-  ]);
-
+  const wishlistItems = MOCK_PRODUCTS.filter((p) => wishlistIds.includes(p.id));
   const [notification, setNotification] = useState<string | null>(null);
 
   const handleMoveToCart = (product: Product) => {
     const defaultVariant = product.variants[0];
     addItem(product, defaultVariant, 1);
-    // Remove from wishlist
-    setWishlistItems((prev) => prev.filter((p) => p.id !== product.id));
+    removeFromWishlist(product.id);
     setNotification(
       language === "bn"
         ? `"${product.nameBn}" কার্টে যুক্ত করা হয়েছে!`
@@ -40,7 +35,7 @@ export default function WishlistPage() {
   };
 
   const handleRemove = (productId: string) => {
-    setWishlistItems((prev) => prev.filter((p) => p.id !== productId));
+    removeFromWishlist(productId);
   };
 
   return (

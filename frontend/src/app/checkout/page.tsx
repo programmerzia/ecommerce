@@ -133,7 +133,7 @@ export default function CheckoutPage() {
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       <Navbar />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 w-full py-8 flex-1">
+      <main className="store-container py-8 flex-1">
         {/* Breadcrumb */}
         <nav className="flex items-center space-x-2 text-xs text-slate-500 dark:text-slate-400 mb-6">
           <Link href="/" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition">Home</Link>
