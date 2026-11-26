@@ -33,6 +33,8 @@
 |---|---|---|
 | `idempotency_keys` | Stored responses for retried POSTs | `scope` (hash of caller + method + path), `key`, `request_hash`, `status_code`, `response_body`, `completed_at`. Unique `(scope, key)`. Pruned after 2 days. |
 | `audit_logs` | Who changed what | `actor_type/id`, `action`, `subject_type/id`, `old_values`, `new_values` (JSON), `ip`, `user_agent`, `request_id`. Append-only. |
+| `settings` | **Built** (task FND-11). Typed key-value store, read through `App\Platform\Settings\Settings` | `key` unique, `value` TEXT (integer poisha for money, `0`/`1` for bool, JSON text for json), `type` (`int`, `bool`, `string`, `money`, `json`), timestamps. A row exists only once a key is changed; otherwise the default in `SettingDefinitions` applies. Cached forever, forgotten on write; every change audited (`setting.updated`, old and new value). |
+| `uploads` | **Built** (task FND-09). One row per stored image, model `App\Platform\Media\Upload` | `public_id` (ULID, unique), `disk`, `path` (unique, `{purpose}/{yyyy}/{mm}/{ulid}.{ext}`), `mime`, `size` (bytes), `width`, `height`, `purpose` (product, brand, category, banner, review, return), `uploader_type/id` (morph, nullable), `attached_at` (null until a module calls `Media::attach`), timestamps. Index `(attached_at, created_at)`. Rows unattached for 24h are pruned hourly with their file. |
 | `personal_access_tokens` | Sanctum tokens for customers and staff | `tokenable_type/id`, `token` (hashed), `abilities`, `expires_at`. |
 | `roles`, `permissions`, `model_has_roles`, `model_has_permissions`, `role_has_permissions` | spatie/laravel-permission, guard `staff` | Seeded from `Identity/Support/Permissions.php`. |
 | `jobs`, `job_batches`, `failed_jobs`, `cache`, `cache_locks` | Laravel defaults. Redis is used at runtime; `failed_jobs` is the dead-letter record. | |
@@ -173,7 +175,6 @@ Receiving a return restocks sellable units through `StockLedger::restock` and re
 | `banners` | Cms | `placement`, `image_desktop_path`, `image_mobile_path`, `link_url`, titles, `sort_order`, `starts_at`, `ends_at`, `is_active`. |
 | `home_sections` | Cms | `type` (`featured`, `flash_sale`, `category_grid`, `brand_strip`, ...), `title_*`, `config` JSON, `sort_order`, `is_active`. |
 | `cms_pages` | Cms | `slug` unique, `title_*`, `body_*`, SEO fields, `is_published`. |
-| `settings` | Cms | `key` unique, `value` JSON, `group`. Free-delivery threshold, COD limit, return window, store profile. Changes are audited. |
 
 ## 14. Marketplace (planned, dormant)
 

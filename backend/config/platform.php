@@ -31,4 +31,21 @@ return [
         'staff_ttl_hours' => (int) env('STAFF_TOKEN_TTL_HOURS', 12),
     ],
 
+    'media' => [
+        'disk' => 'media',
+        'private_disk' => 'documents',
+        'max_kb' => (int) env('MEDIA_MAX_KB', 5120),
+        'max_width' => (int) env('MEDIA_MAX_WIDTH', 6000),
+        'max_height' => (int) env('MEDIA_MAX_HEIGHT', 6000),
+        // Sniffed MIME type => stored extension. SVG is deliberately absent.
+        'mimes' => ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'],
+        'purposes' => [
+            'staff' => ['product', 'brand', 'category', 'banner', 'review', 'return'],
+            'customer' => ['review', 'return'],
+        ],
+        'jpeg_quality' => 85,
+        'prune_after_hours' => 24,
+        'temporary_url_minutes' => 15,
+    ],
+
 ];

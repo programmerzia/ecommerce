@@ -1,6 +1,7 @@
 <?php
 
 use App\Platform\Idempotency\IdempotencyKey;
+use App\Platform\Media\Media;
 use Illuminate\Support\Facades\Schedule;
 
 /*
@@ -14,3 +15,7 @@ Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Schedule::call(fn () => IdempotencyKey::where('created_at', '<', now()->subDays(2))->delete())
     ->name('prune-idempotency-keys')
     ->daily();
+
+Schedule::call(fn () => Media::pruneUnattached())
+    ->name('prune-unattached-uploads')
+    ->hourly();

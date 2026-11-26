@@ -3,6 +3,8 @@
 use App\Modules\Catalog\CatalogServiceProvider;
 use App\Modules\Geo\GeoServiceProvider;
 use App\Modules\Identity\IdentityServiceProvider;
+use App\Modules\Media\MediaServiceProvider;
+use App\Modules\Settings\SettingsServiceProvider;
 use App\Providers\AppServiceProvider;
 
 return [
@@ -12,4 +14,6 @@ return [
     GeoServiceProvider::class,
     IdentityServiceProvider::class,
     CatalogServiceProvider::class,
+    SettingsServiceProvider::class,
+    MediaServiceProvider::class,
 ];

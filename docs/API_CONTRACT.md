@@ -280,6 +280,44 @@ Zone codes: `inside_dhaka`, `dhaka_suburbs`, `outside_dhaka`. Error: `LOCATION_N
 
 Every write is audited (`brand.created`, `brand.updated`, `brand.deleted`). This is the shape `make:module-crud` produces for any model.
 
+### 5.7 Admin: settings
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/admin/settings` | `settings.view` | Every known setting with its current value and default. |
+| PUT | `/admin/settings` | `settings.update` | Bulk update: `{ "settings": { "<key>": value, ... } }`. Only known keys; unknown keys and wrong types return `422`. Money is sent as integer poisha. Each changed key is audited (`setting.updated`). |
+
+Keys, types and defaults (from CONTEXT §6): `free_delivery_threshold` money 200000, `cod_limit` money 1500000, `return_window_days` int 7, `vat_rate_bp` int 0 (basis points), `store_name` string, `store_phone`, `store_email`, `store_address` string (empty by default).
+
+```json
+{ "key": "free_delivery_threshold", "group": "shipping", "type": "money",
+  "description": "Orders at or above this subtotal ship free (poisha).",
+  "value": { "amount": 200000, "currency": "BDT" }, "default": { "amount": 200000, "currency": "BDT" } }
+```
+
+Backend code reads settings with `Settings::get('return_window_days')` (money returns a `Money`), never from the table.
+
+---
+
+### 5.8 Uploads
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/admin/uploads` | `media.upload` (admin, product-manager, super-admin); 60/min | Staff image upload. `purpose`: `product`, `brand`, `category`, `banner`, `review`, `return`. |
+| POST | `/uploads` | customer; 10/min | Customer image upload. `purpose`: `review`, `return` only. |
+
+`multipart/form-data` with `file` and `purpose`. JPEG, PNG and WebP only, detected by content (SVG and renamed files are refused), at most `MEDIA_MAX_KB` (5120) and `MEDIA_MAX_WIDTH` x `MEDIA_MAX_HEIGHT` (6000 x 6000). The server re-encodes the image, which removes EXIF and GPS data, and stores it under a random path. Errors: `VALIDATION_FAILED` (422), `FORBIDDEN`, `UNAUTHENTICATED`, `RATE_LIMITED`.
+
+```json
+{ "success": true, "message": "File uploaded", "data": {
+  "id": "01JD...", "path": "product/2026/11/01jd....jpg", "url": "https://api.example.com/storage/media/product/2026/11/01jd....jpg",
+  "width": 1200, "height": 800, "size": 183422, "mime": "image/jpeg" } }
+```
+
+Clients send `path` back in the owning request (e.g. a product's image); the owning module calls `Media::attach($path)`. Uploads never attached within 24 hours are deleted. Modules use `App\Platform\Media\Media`: `url($path)`, `attach($paths)`, `delete($path, $private = false)`, `temporaryUrl($path)` (private `documents` disk, signed, 15 minutes), `pruneUnattached()`.
+
+Disks (`config/filesystems.php`): `media` (public) and `documents` (private), local in development. For S3, set `MEDIA_DISK_DRIVER=s3` / `DOCUMENTS_DISK_DRIVER=s3` with the `MEDIA_AWS_*` / `DOCUMENTS_AWS_*` keys and `MEDIA_URL` (CDN) in `.env`, and `composer require league/flysystem-aws-s3-v3`. Run `php artisan storage:link` locally.
+
 ---
 
 ## 6. Endpoints to build
@@ -310,7 +348,6 @@ Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/g
 | GET | `/products/search/suggest?q=` | none | Up to 8 products and 4 categories for the search box. |
 | GET | `/home` | none | Banners and configured sections in one call, cached. Replaces `/products/featured`, `/best-selling`, `/new-arrivals`, which exist as `sort`/filter values on `/products`. |
 | CRUD | `/admin/products`, `/admin/products/{id}/variants`, `/admin/categories`, `/admin/brands`, `/admin/attributes` | `catalog.view` / `catalog.manage` | Price changes audited. |
-| POST | `/admin/uploads` | staff | Returns a stored path for images. |
 
 Product card shape (lists):
 
@@ -445,7 +482,7 @@ Order shape adds to the storefront's current `Order` type: `id` (ULID), `display
 | GET | `/pages/{slug}` | none | CMS page. |
 | GET | `/notifications`, POST `/notifications/{id}/read` | customer | In-app inbox. |
 | POST | `/devices` | customer | Register a push token. |
-| CRUD | `/admin/coupons`, `/admin/promotions`, `/admin/banners`, `/admin/home-sections`, `/admin/pages`, `/admin/settings` | matching permission | |
+| CRUD | `/admin/coupons`, `/admin/promotions`, `/admin/banners`, `/admin/home-sections`, `/admin/pages` | matching permission | |
 
 ### 6.9 Reporting
 

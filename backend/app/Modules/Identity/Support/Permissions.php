@@ -35,8 +35,9 @@ final class Permissions
         'reviews.moderate',
         'support.view', 'support.reply',
         'cms.manage',
+        'media.upload',
         'reports.view',
-        'settings.manage',
+        'settings.view', 'settings.update',
     ];
 
     /**
@@ -47,14 +48,14 @@ final class Permissions
      */
     public const ROLES = [
         'admin' => [
-            'staff.view', 'audit-logs.view', 'delivery-zones.view', 'delivery-zones.manage',
+            'staff.view', 'audit-logs.view', 'settings.view', 'delivery-zones.view', 'delivery-zones.manage',
             'customers.view', 'customers.manage', 'catalog.view', 'catalog.manage',
             'inventory.view', 'inventory.adjust', 'orders.view', 'orders.manage', 'orders.cancel',
             'payments.view', 'shipments.view', 'shipments.manage', 'cod-settlements.view',
             'coupons.view', 'coupons.manage', 'returns.view', 'returns.manage', 'reviews.moderate',
-            'support.view', 'support.reply', 'cms.manage', 'reports.view',
+            'support.view', 'support.reply', 'cms.manage', 'reports.view', 'media.upload',
         ],
-        'product-manager' => ['catalog.view', 'catalog.manage', 'inventory.view', 'reviews.moderate'],
+        'product-manager' => ['catalog.view', 'catalog.manage', 'inventory.view', 'reviews.moderate', 'media.upload'],
         'inventory-manager' => ['catalog.view', 'inventory.view', 'inventory.adjust'],
         'order-manager' => ['orders.view', 'orders.manage', 'orders.cancel', 'customers.view', 'shipments.view', 'returns.view', 'returns.manage'],
         'accounts-manager' => ['orders.view', 'payments.view', 'payments.refund', 'cod-settlements.view', 'cod-settlements.manage', 'reports.view'],

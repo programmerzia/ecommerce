@@ -19,11 +19,12 @@ final class Audit
     /**
      * @param  array<string, mixed>|null  $old
      * @param  array<string, mixed>|null  $new
+     * @param  Model|null  $actor  defaults to the authenticated user of the current request
      */
-    public static function record(string $action, ?Model $subject = null, ?array $old = null, ?array $new = null): AuditLog
+    public static function record(string $action, ?Model $subject = null, ?array $old = null, ?array $new = null, ?Model $actor = null): AuditLog
     {
         $request = request();
-        $actor = $request->user();
+        $actor ??= $request->user();
 
         return AuditLog::create([
             'actor_type' => $actor?->getMorphClass(),

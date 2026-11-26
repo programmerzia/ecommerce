@@ -25,7 +25,7 @@ All of this is in `backend/`, covered by 61 tests that run on MySQL.
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | FND-01 | CI pipeline (GitHub Actions) | S | Every pull request runs Pint and `composer test` against a MySQL service, plus `tsc` and the frontend tests | | |
+| [x] | FND-01 | CI pipeline (GitHub Actions) | S | Every pull request runs Pint and `composer test` against a MySQL service, plus `tsc` and the frontend tests | | |
 | [ ] | FND-02 | Staging environment | M | The API and the Next.js app are deployed on every merge to main; seeded; reachable by the team | FND-01, OPS-01 | |
 | [ ] | FND-03 | Bangla translations for API messages | S | `lang/bn.json` covers every `__()` string; a test fails when a key is missing | | |
 | [ ] | FND-04 | Customer addresses | M | `customer_addresses` table and `/addresses` CRUD; one default per customer; upazila validated against Geo | | |
@@ -33,9 +33,9 @@ All of this is in `backend/`, covered by 61 tests that run on MySQL.
 | [ ] | FND-06 | Two-factor authentication for staff | M | TOTP enrolment and challenge on login; required for `super-admin`, `admin`, `accounts-manager` | FND-05 | |
 | [ ] | FND-07 | Customer sessions and account deletion | S | List and revoke own tokens; deletion anonymises the profile and keeps orders | | |
 | [ ] | FND-08 | OpenAPI document | M | Generated from the code (Scramble or equivalent) at `/docs/api` outside production; CI fails when it cannot be generated; TypeScript types generated into `frontend/src/lib/api` | | |
-| [ ] | FND-09 | File uploads | M | `POST /admin/uploads` and a customer upload endpoint store validated images on the S3 disk, strip metadata, return a path; private disk and signed URLs for sensitive documents | | |
+| [x] | FND-09 | File uploads | M | `POST /admin/uploads` and a customer upload endpoint store validated images on the S3 disk, strip metadata, return a path; private disk and signed URLs for sensitive documents | | |
 | [ ] | FND-10 | Horizon for queues | S | Horizon installed with supervisors for `default`, `notifications`, `payments`, `couriers`; dashboard restricted to `super-admin` | | |
-| [ ] | FND-11 | Settings store | S | `settings` table, typed `Settings::get/set`, cached, audited, `/admin/settings`; seeded with free-delivery threshold, COD limit, return window, store profile | | |
+| [x] | FND-11 | Settings store | S | `settings` table, typed `Settings::get/set`, cached, audited, `/admin/settings`; seeded with free-delivery threshold, COD limit, return window, store profile | | |
 | [ ] | FND-12 | Admin customers | S | `/admin/customers` list, detail with order history, block and unblock (audited) | ORD-01 for history | |
 | [ ] | FND-14 | Redis for cache and queues | S | Staging and production use `redis` for `CACHE_STORE` and `QUEUE_CONNECTION` with separate instances (ADR-009); development stays on the database driver | OPS-01 | |
 | [ ] | FND-13 | Complete the Dhaka thana list and add other metropolitan thanas | S | Chattogram, Sylhet, Rajshahi, Khulna metro thanas added to `upazilas.json`; reviewed by operations | | |
