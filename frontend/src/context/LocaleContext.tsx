@@ -113,7 +113,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
         isInsideDhaka: deliveryDistrict === "Dhaka",
       }}
     >
-      <div className={language === "bn" ? "font-bengali" : "font-sans"}>
+      <div className={language === "bn" ? "font-bengali" : "font-sans"} suppressHydrationWarning>
         {children}
       </div>
     </LocaleContext.Provider>
