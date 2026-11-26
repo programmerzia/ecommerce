@@ -407,9 +407,9 @@ export function Navbar() {
                   className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 px-2.5 sm:px-3 py-1.5 rounded-xl text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 transition"
                 >
                   <div className="w-6 h-6 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">
-                    {user.name.charAt(0).toUpperCase()}
+                    {(user.name || "C").charAt(0).toUpperCase()}
                   </div>
-                  <span className="hidden sm:inline max-w-[90px] truncate">{user.name.split(" ")[0]}</span>
+                  <span className="hidden sm:inline max-w-[90px] truncate">{(user.name || "Account").split(" ")[0]}</span>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                 </button>
 

@@ -27,7 +27,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const savedUser = localStorage.getItem("bd_ecom_user");
       if (savedUser) {
-        setUser(JSON.parse(savedUser));
+        const parsed = JSON.parse(savedUser);
+        if (parsed && typeof parsed === "object" && parsed.phone) {
+          setUser({
+            id: parsed.id || "cust-1",
+            name: parsed.name || "Customer",
+            phone: String(parsed.phone),
+            email: parsed.email,
+          });
+        }
       }
       const savedAdmin = localStorage.getItem("bd_ecom_admin_mode");
       if (savedAdmin) {

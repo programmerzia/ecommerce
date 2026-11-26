@@ -1,0 +1,35 @@
+/** Address cascade and delivery pricing. Endpoints: docs/API_CONTRACT.md §5.2. */
+
+import { api } from "./client";
+import type { Money } from "./money";
+
+export interface ApiLocation {
+  id: number;
+  name_en: string;
+  name_bn: string;
+  division_id?: number;
+  district_id?: number;
+  /** Upazilas only: "upazila" or "thana" (metropolitan). */
+  type?: "upazila" | "thana";
+}
+
+export type DeliveryZoneCode = "inside_dhaka" | "dhaka_suburbs" | "outside_dhaka";
+
+export interface DeliveryQuote {
+  zone: { code: DeliveryZoneCode; name_en: string; name_bn: string };
+  delivery_charge: Money;
+  eta_days: { min: number; max: number };
+  cod_available: boolean;
+}
+
+// Location lists change a few times a year: let Next cache them for a day when called from a Server Component.
+const cached = { next: { revalidate: 86400 } };
+
+export const locations = {
+  divisions: () => api.get<ApiLocation[]>("/locations/divisions", cached),
+  districts: (divisionId: number) => api.get<ApiLocation[]>("/locations/districts", { ...cached, query: { division_id: divisionId } }),
+  upazilas: (districtId: number) => api.get<ApiLocation[]>("/locations/upazilas", { ...cached, query: { district_id: districtId } }),
+
+  /** Throws ApiError LOCATION_NOT_SERVICEABLE when we do not deliver to the area. */
+  calculateDelivery: (upazilaId: number) => api.post<DeliveryQuote>("/delivery/calculate", { upazila_id: upazilaId }),
+};

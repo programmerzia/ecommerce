@@ -178,7 +178,10 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     try {
       const saved = localStorage.getItem("bd_ecom_orders");
       if (saved) {
-        setOrders(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setOrders(parsed);
+        }
       }
     } catch {
       // fallback

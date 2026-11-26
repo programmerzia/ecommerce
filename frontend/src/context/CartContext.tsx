@@ -40,7 +40,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     try {
       const saved = localStorage.getItem("bd_ecom_cart");
       if (saved) {
-        setItems(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setItems(parsed);
+        }
       }
       const savedCoupon = localStorage.getItem("bd_ecom_coupon");
       if (savedCoupon) {
