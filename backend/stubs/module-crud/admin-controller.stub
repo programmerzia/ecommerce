@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Modules\{{Module}}\Http\Controllers\Admin;
+
+use App\Modules\{{Module}}\Actions\Create{{Model}};
+use App\Modules\{{Module}}\Actions\Delete{{Model}};
+use App\Modules\{{Module}}\Actions\Update{{Model}};
+use App\Modules\{{Module}}\Http\Requests\Store{{Model}}Request;
+use App\Modules\{{Module}}\Http\Requests\Update{{Model}}Request;
+use App\Modules\{{Module}}\Http\Resources\{{Model}}Resource;
+use App\Modules\{{Module}}\Models\{{Model}};
+use App\Platform\Http\ApiResponse;
+use App\Platform\Http\Pagination;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * Staff endpoints. Every method is: validated input -> one Action -> Resource.
+ * If a method needs an `if`, that rule belongs in the Action.
+ */
+class {{Model}}Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'q' => ['sometimes', 'string', 'max:100'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+
+        ${{models}} = {{Model}}::query()
+            ->when($filters['q'] ?? null, fn ($query, $q) => $query->where(fn ($w) => $w
+                ->where('name_en', 'like', "%{$q}%")
+                ->orWhere('name_bn', 'like', "%{$q}%")
+                ->orWhere('slug', 'like', "%{$q}%")))
+            ->when(array_key_exists('is_active', $filters), fn ($query) => $query->where('is_active', $filters['is_active']))
+            ->latest('id')
+            ->paginate(Pagination::perPage($request));
+
+        return ApiResponse::paginated(${{models}}, {{Model}}Resource::class);
+    }
+
+    public function store(Store{{Model}}Request $request, Create{{Model}} $action): JsonResponse
+    {
+        ${{model}} = $action->handle($request->validated());
+
+        return ApiResponse::created({{Model}}Resource::make(${{model}}), __('{{Human}} created'));
+    }
+
+    public function show({{Model}} ${{model}}): JsonResponse
+    {
+        return ApiResponse::success({{Model}}Resource::make(${{model}}));
+    }
+
+    public function update(Update{{Model}}Request $request, {{Model}} ${{model}}, Update{{Model}} $action): JsonResponse
+    {
+        ${{model}} = $action->handle(${{model}}, $request->validated());
+
+        return ApiResponse::success({{Model}}Resource::make(${{model}}), __('{{Human}} updated'));
+    }
+
+    public function destroy({{Model}} ${{model}}, Delete{{Model}} $action): JsonResponse
+    {
+        $action->handle(${{model}});
+
+        return ApiResponse::success(null, __('{{Human}} deleted'));
+    }
+}

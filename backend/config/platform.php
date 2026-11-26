@@ -1,0 +1,34 @@
+<?php
+
+return [
+
+    // Browser origins allowed to call the API are set by FRONTEND_URLS in config/cors.php.
+
+    'sms' => [
+        // log | <provider> - add a driver in App\Platform\Sms and map it in AppServiceProvider.
+        'driver' => env('SMS_DRIVER', 'log'),
+    ],
+
+    'otp' => [
+        'length' => 6,
+        'ttl_seconds' => (int) env('OTP_TTL_SECONDS', 120),
+        'max_verify_attempts' => 5,
+        // Sends allowed per phone number per window.
+        'max_sends' => (int) env('OTP_MAX_SENDS', 3),
+        'send_window_seconds' => (int) env('OTP_SEND_WINDOW_SECONDS', 900),
+        // Developer convenience. Honoured ONLY when APP_ENV is local or testing.
+        'fixed_code' => env('OTP_FIXED_CODE'),
+    ],
+
+    // First super admin, created by RolesAndPermissionsSeeder only while the staff table is empty.
+    'bootstrap_admin' => [
+        'email' => env('ADMIN_EMAIL'),
+        'password' => env('ADMIN_PASSWORD'),
+    ],
+
+    'tokens' => [
+        'customer_ttl_days' => (int) env('CUSTOMER_TOKEN_TTL_DAYS', 60),
+        'staff_ttl_hours' => (int) env('STAFF_TOKEN_TTL_HOURS', 12),
+    ],
+
+];

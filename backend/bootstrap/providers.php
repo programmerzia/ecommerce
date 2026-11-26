@@ -1,0 +1,15 @@
+<?php
+
+use App\Modules\Catalog\CatalogServiceProvider;
+use App\Modules\Geo\GeoServiceProvider;
+use App\Modules\Identity\IdentityServiceProvider;
+use App\Providers\AppServiceProvider;
+
+return [
+    AppServiceProvider::class,
+
+    // Modules. Add one line per module (php artisan make:module <Name> does it for you).
+    GeoServiceProvider::class,
+    IdentityServiceProvider::class,
+    CatalogServiceProvider::class,
+];

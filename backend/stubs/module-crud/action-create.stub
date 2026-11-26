@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Modules\{{Module}}\Actions;
+
+use App\Modules\{{Module}}\Models\{{Model}};
+use App\Platform\Audit\Audit;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * One Action = one thing the system can do. Business rules live here,
+ * not in the controller and not in the model.
+ */
+class Create{{Model}}
+{
+    /** @param  array<string, mixed>  $data  Already validated by Store{{Model}}Request. */
+    public function handle(array $data): {{Model}}
+    {
+        return DB::transaction(function () use ($data) {
+            ${{model}} = {{Model}}::create($data);
+
+            Audit::record('{{snake}}.created', ${{model}}, null, ${{model}}->only(${{model}}->getFillable()));
+
+            return ${{model}}->refresh();
+        });
+    }
+}

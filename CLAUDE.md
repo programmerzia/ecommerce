@@ -1,100 +1,118 @@
 # Bangladesh E-Commerce & Marketplace Engineering Guide
 
-Welcome to the **Bangladesh E-Commerce Platform** codebase. This project is an enterprise-grade, nationwide e-commerce solution architected for high conversion, rock-solid financial integrity, and a seamless transition from single-vendor launch to multi-vendor marketplace.
+An e-commerce platform for Bangladesh that launches as a single-vendor store and is built to become a multi-vendor marketplace. This file is the entry point for anyone (person or AI agent) working in the repository.
+
+**State of the project (2026-11-26):** the Next.js storefront and admin are complete as an interactive mockup on mock data. The Laravel backend foundation is built and tested. The business modules (catalog, cart, checkout, orders, payments, shipping and the rest) are designed in `docs/` and listed as tasks in `docs/tasks/`; they are not built yet.
 
 ---
 
-## 1. High-Level Architecture
-
-The system consists of three client applications powered by a single centralized backend API:
+## 1. Architecture
 
 ```
-[ Next.js 15 Customer Web ]   [ Flutter Android / iOS ]   [ Laravel Admin Portal ]
-                    \                   |                   /
-                     \                  |                  /
-                      ▼                 ▼                 ▼
-                       [ Laravel 12+ REST API Engine ]
-                                        |
-                 +----------------------+----------------------+
-                 ▼                                             ▼
-       [ MySQL 8.0 Primary DB ]                       [ Redis Cache / Queues ]
-    (InnoDB, Strict DECIMAL(12,2))                  (Sessions, Rate Limits, Jobs)
+[ Next.js storefront ]   [ Next.js admin ]   [ Flutter Android / iOS (later) ]
+            \                   |                   /
+             \     HTTPS JSON, Bearer tokens, /api/v1
+              v                 v                 v
+                 [ Laravel 13 REST API - backend/ ]
+                 Platform kernel + Modules (modular monolith)
+                        |                    |
+              [ MySQL 8 ]         [ Redis - production only ]
+           all business data     cache, rate limits, queues
+                                 (development uses the database driver)
 ```
 
-- **Customer Web:** Next.js 15 (App Router, Server Components + Client interactivity, Tailwind CSS, TypeScript, Lucide Icons).
-- **Backend API:** Laravel 12+, PHP 8.3+, Sanctum token authentication, Redis queues, FormRequest validation.
-- **Mobile Applications:** Flutter cross-platform (Android & iOS).
-- **Database:** MySQL 8.x with strict foreign keys, UTC storage, and `DECIMAL(12,2)` for all monetary transactions.
+- **Customer web and admin:** one Next.js 15 app in `frontend/` (App Router, TypeScript, Tailwind). It is kept as built; Laravel renders no HTML (ADR-017).
+- **Backend:** Laravel 13, PHP 8.3+, Sanctum tokens, Pest. API-only.
+- **Mobile:** Flutter, later, on the same API.
 
 ---
 
-## 2. Project Directory Structure
+## 2. Where things are
 
 ```
 ecommerce/
-├── docs/                               # Comprehensive Technical Specifications
-│   ├── E-Commerce.md                   # Upstream finalized SRS v2.0
-│   ├── CONTEXT.md                      # Bangladesh market context & business goals
-│   ├── PRD.md                          # Product Requirements Document
-│   ├── APP_FLOW.md                     # Application flows & state machines
-│   ├── ARD.md                          # Architecture Decision Records
-│   └── VISUAL_GUIDE.md                 # Design system, color tokens & UX specs
-├── frontend/                           # Next.js 15 Customer Web & Interactive Mockup
-│   ├── src/
-│   │   ├── app/                        # App router pages & layouts
-│   │   │   ├── (storefront)/           # Public shopping pages (Home, Catalog, Product, Cart)
-│   │   │   ├── (checkout)/             # Streamlined 2-step checkout flow
-│   │   │   ├── (account)/              # Customer dashboard, orders, tracking, wishlist
-│   │   │   └── (admin)/                # Full administrative portal & operations
-│   │   ├── components/                 # Reusable UI & domain components
-│   │   ├── data/                       # Bangladesh geographic data & mock seed data
-│   │   ├── hooks/                      # Custom hooks (cart, auth, currency, locale)
-│   │   ├── lib/                        # Utilities, formatters, api client abstraction
-│   │   └── types/                      # TypeScript domain models & API contracts
-│   ├── public/                         # Static assets, logos, payment badges
-│   └── package.json
-└── backend/                            # Laravel REST API (To be scaffolded upon mockup sign-off)
+├── CLAUDE.md                      this file
+├── docs/
+│   ├── E-Commerce.md              SRS v2.0: the business requirements (upstream, do not edit)
+│   ├── CONTEXT.md                 market context, business rules, glossary, open business decisions
+│   ├── PRD.md                     product requirements by module
+│   ├── ARD.md                     architecture decision records, ADR-001 to ADR-020
+│   ├── ARCHITECTURE.md            how the backend is shaped, the rules, the module map
+│   ├── DATABASE.md                every table: built and planned
+│   ├── API_CONTRACT.md            envelope, error codes, endpoints: built and planned
+│   ├── APP_FLOW.md                business flows, state machines, sequence diagrams
+│   ├── DEVELOPER_GUIDE.md         run it, anatomy of a feature, how to build a module
+│   ├── FRONTEND_INTEGRATION.md    switching the Next.js app from mock data to the API
+│   ├── VISUAL_GUIDE.md            design system
+│   ├── plans/ROADMAP.md           milestones, dependencies, gates, risks
+│   └── tasks/                     task lists per milestone (stable ids such as CAT-03)
+├── frontend/                      Next.js 15 storefront + admin
+│   └── src/
+│       ├── app/                   pages: storefront, checkout, account, admin
+│       ├── components/  context/  data/ (mock)  types/
+│       └── lib/api/               the API layer: the only code that calls fetch
+└── backend/                       Laravel 13 API
+    ├── CLAUDE.md                  backend rules in brief
+    ├── app/Platform/              shared kernel: Money, envelope, idempotency, audit, SMS
+    ├── app/Modules/               Geo, Identity and Catalog (brands) are built; one folder per module
+    ├── stubs/module-crud/         templates behind `make:module-crud`
+    └── tests/
 ```
 
----
-
-## 3. Engineering Core Tenets & Standards
-
-1. **No "AI-Generated Slop" or Generic Templates:**
-   - Real-world business focus with high information density, intentional whitespace (8pt grid), and authentic e-commerce affordances (e.g., sticky mobile cart buttons, clear stock indicators, genuine BDT currency formatting `৳1,450.00`).
-   - Clean, human-designed aesthetics using `Plus Jakarta Sans` for Latin script and `Hind Siliguri` for Bengali.
-
-2. **Bangladesh Market First:**
-   - 3-tier geographic cascade: **Division $\rightarrow$ District $\rightarrow$ Upazila/Thana** required on all shipping forms.
-   - Dynamic delivery fees: Inside Dhaka (`৳60`) vs Outside Dhaka (`৳120-150`).
-   - Frictionless Guest Checkout with optional one-click account creation.
-   - Mobile Financial Services (bKash, Nagad, Rocket) alongside Cash on Delivery (COD).
-
-3. **Financial & Data Integrity:**
-   - Never use floating point numbers for prices, discounts, delivery charges, or commissions. Always use integers (in poisha) or `DECIMAL(12,2)`.
-   - Snapshots in Order Items: Never rely on live product prices for past orders. Every `order_items` record stores frozen `unit_price`, `purchase_cost`, `tax_amount`, and `discount_amount`.
-   - Webhook Idempotency: All payment callbacks must be verified with gateway APIs and recorded with unique transaction IDs to prevent double credits.
-
-4. **Bilingual Native Support:**
-   - All user-facing strings support seamless toggling between **English (EN)** and **বাংলা (BN)**.
+**Reading order for a new backend developer:** `docs/ARCHITECTURE.md`, `docs/DEVELOPER_GUIDE.md`, then the section of `docs/tasks/` you are picking up, with `docs/DATABASE.md` and `docs/API_CONTRACT.md` open as reference.
 
 ---
 
-## 4. Development Workflow
+## 3. Rules that are not negotiable
 
-### Frontend (Interactive Mockup & Next.js App)
+1. **Money is never a float.** `DECIMAL(12,2)` in MySQL, the `Money` value object (integer poisha) in PHP, `{ "amount": 145000, "currency": "BDT" }` in JSON. The frontend formats it for display and does no arithmetic on prices.
+2. **The server decides.** Prices, discounts, delivery charges, totals, stock and statuses are computed by the API. Clients send identifiers and quantities.
+3. **Orders are snapshots.** `order_items` freeze `unit_price`, `purchase_cost`, `tax_amount`, `discount_amount`, names and SKU. A past order never reads a live product.
+4. **Money-moving requests are idempotent.** Place-order, payment and refund endpoints require an `Idempotency-Key`. Payment callbacks are verified with the provider and processed once.
+5. **Stock cannot be oversold.** Reserve with a conditional update at order placement; deduct at dispatch; every change writes a ledger row.
+6. **One way to build a feature.** Route, FormRequest, thin Controller, Action, Model, Resource. No repository layer (ADR-021). Start from `make:module-crud`.
+7. **Modules do not reach into each other.** Another module is used through its `Contracts` or `Events` only. A test enforces it.
+8. **Bangladesh first.** Division, District, Upazila or Thana on every address. Three delivery zones. Guest checkout. Phone OTP sign-in. bKash, Nagad, cards and COD.
+9. **Bilingual.** Every user-facing entity has `name_en` and `name_bn`. Every user-facing string supports English and Bangla.
+10. **No generic template look.** The storefront follows `docs/VISUAL_GUIDE.md`: 8pt grid, `Plus Jakarta Sans` and `Hind Siliguri`, real commerce affordances, BDT formatting `৳1,450`.
+11. **Docs move with code.** An endpoint, table or decision that changes is updated in `docs/` in the same pull request.
+
+---
+
+## 4. Development
+
+### Backend
+
+```bash
+cd backend
+sudo mysql < database/setup/create-databases.sql    # once; local MySQL 8, no Docker
+cp .env.example .env && composer install && php artisan key:generate
+php artisan migrate --seed
+php artisan serve                    # http://localhost:8000/api/v1
+composer test                        # runs on the ecommerce_test MySQL database
+./vendor/bin/pint                    # format
+php artisan make:module Catalog      # scaffold a module
+php artisan make:module-crud Catalog Category   # generate a working CRUD slice with tests
+```
+
+Local sign-in: any Bangladeshi mobile number with OTP `123456`; admin `admin@example.com` / `change-me-now`.
+
+### Frontend
+
 ```bash
 cd frontend
 npm install
-npm run dev
-# Server runs on http://localhost:3000
+npm run dev                          # http://localhost:3000
+npm test
 ```
 
-### Backend (Laravel - Scheduled for Phase 2)
-```bash
-cd backend
-composer install
-php artisan migrate --seed
-php artisan serve
-# API runs on http://localhost:8000
-```
+It runs on mock data until `NEXT_PUBLIC_API_URL` is set (see `frontend/.env.example`) and the relevant screens are switched over (tasks FE-01 onward).
+
+---
+
+## 5. Working agreements
+
+- Pick tasks from `docs/tasks/`; keep their ids stable; tick them in the pull request that completes them.
+- Branch from `main`, one task per pull request where practical. CI (task FND-01) must be green.
+- A decision that contradicts an ADR needs a new ADR that supersedes it.
+- Open business questions are listed in `docs/CONTEXT.md` §6. Do not invent the answer in code: read it from a setting with the documented default.

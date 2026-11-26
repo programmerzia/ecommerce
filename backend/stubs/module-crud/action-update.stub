@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Modules\{{Module}}\Actions;
+
+use App\Modules\{{Module}}\Models\{{Model}};
+use App\Platform\Audit\Audit;
+use Illuminate\Support\Facades\DB;
+
+class Update{{Model}}
+{
+    /** @param  array<string, mixed>  $data  Already validated by Update{{Model}}Request. */
+    public function handle({{Model}} ${{model}}, array $data): {{Model}}
+    {
+        return DB::transaction(function () use (${{model}}, $data) {
+            $before = ${{model}}->only(${{model}}->getFillable());
+
+            ${{model}}->update($data);
+
+            Audit::record('{{snake}}.updated', ${{model}}, $before, ${{model}}->only(${{model}}->getFillable()));
+
+            return ${{model}};
+        });
+    }
+}

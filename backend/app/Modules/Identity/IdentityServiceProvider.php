@@ -1,0 +1,19 @@
+<?php
+
+namespace App\Modules\Identity;
+
+use App\Modules\Identity\Models\Staff;
+use App\Modules\Identity\Support\Permissions;
+use App\Platform\Modules\ModuleServiceProvider;
+use Illuminate\Support\Facades\Gate;
+
+class IdentityServiceProvider extends ModuleServiceProvider
+{
+    public function boot(): void
+    {
+        parent::boot();
+
+        // A super admin passes every permission check, including ones added later.
+        Gate::before(fn ($user, string $ability) => $user instanceof Staff && $user->hasRole(Permissions::SUPER_ADMIN) ? true : null);
+    }
+}

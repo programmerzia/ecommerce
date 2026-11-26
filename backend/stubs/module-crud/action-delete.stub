@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Modules\{{Module}}\Actions;
+
+use App\Modules\{{Module}}\Models\{{Model}};
+use App\Platform\Audit\Audit;
+use Illuminate\Support\Facades\DB;
+
+class Delete{{Model}}
+{
+    public function handle({{Model}} ${{model}}): void
+    {
+        DB::transaction(function () use (${{model}}) {
+            // If other records depend on this one, refuse here:
+            //   throw new ApiException('{{SNAKE}}_IN_USE', __('This {{human}} is still in use'), 409);
+
+            ${{model}}->delete();   // soft delete: the row stays for history
+
+            Audit::record('{{snake}}.deleted', ${{model}});
+        });
+    }
+}

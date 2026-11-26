@@ -1,0 +1,23 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Modules\Geo\Database\Seeders\GeoSeeder;
+use App\Modules\Identity\Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Database\Seeder;
+
+class DatabaseSeeder extends Seeder
+{
+    /**
+     * Reference data every environment needs, production included.
+     * Every seeder listed here must be idempotent. Demo/sample data belongs
+     * in a separate seeder that is never called from here.
+     */
+    public function run(): void
+    {
+        $this->call([
+            GeoSeeder::class,
+            RolesAndPermissionsSeeder::class,
+        ]);
+    }
+}

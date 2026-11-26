@@ -1,0 +1,83 @@
+<?php
+
+use App\Modules\{{Module}}\Models\{{Model}};
+use App\Platform\Audit\AuditLog;
+
+/*
+| Generated tests. They pass as generated; extend them as you add columns and rules.
+| Every endpoint needs: the success path, the main failure, and the permission check.
+*/
+
+function make{{Model}}(array $attributes = []): {{Model}}
+{
+    return {{Model}}::create($attributes + ['slug' => 'sample', 'name_en' => 'Sample', 'name_bn' => 'নমুনা']);
+}
+
+it('lists only active {{humans}} to the public', function () {
+    make{{Model}}();
+    make{{Model}}(['slug' => 'hidden', 'is_active' => false]);
+
+    $this->getJson('/api/v1/{{route}}')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.slug', 'sample')
+        ->assertJsonPath('meta.total', 1);
+});
+
+it('shows one {{human}} by slug, and 404s for unknown or inactive ones', function () {
+    make{{Model}}();
+    make{{Model}}(['slug' => 'hidden', 'is_active' => false]);
+
+    $this->getJson('/api/v1/{{route}}/sample')->assertOk()->assertJsonPath('data.name_bn', 'নমুনা');
+    $this->getJson('/api/v1/{{route}}/hidden')->assertNotFound();
+    $this->getJson('/api/v1/{{route}}/nope')->assertNotFound()->assertJsonPath('code', 'NOT_FOUND');
+});
+
+it('lets permitted staff create, update and delete, and audits each change', function () {
+    actingAsStaff('super-admin');
+
+    $id = $this->postJson('/api/v1/admin/{{route}}', ['slug' => 'new-one', 'name_en' => 'New One', 'name_bn' => 'নতুন'])
+        ->assertCreated()
+        ->assertJsonPath('data.slug', 'new-one')
+        ->json('data.id');
+
+    $this->patchJson("/api/v1/admin/{{route}}/{$id}", ['name_en' => 'Renamed'])
+        ->assertOk()
+        ->assertJsonPath('data.name_en', 'Renamed')
+        ->assertJsonPath('data.slug', 'new-one');
+
+    $this->deleteJson("/api/v1/admin/{{route}}/{$id}")->assertOk();
+
+    expect({{Model}}::count())->toBe(0)
+        ->and({{Model}}::withTrashed()->count())->toBe(1)
+        ->and(AuditLog::where('action', 'like', '{{snake}}.%')->orderBy('id')->pluck('action')->all())
+        ->toBe(['{{snake}}.created', '{{snake}}.updated', '{{snake}}.deleted']);
+});
+
+it('validates input', function () {
+    actingAsStaff('super-admin');
+    make{{Model}}();
+
+    $this->postJson('/api/v1/admin/{{route}}', ['slug' => 'sample', 'name_en' => ''])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'VALIDATION_FAILED')
+        ->assertJsonStructure(['errors' => ['slug', 'name_en', 'name_bn']]);
+});
+
+it('searches and filters the admin list', function () {
+    actingAsStaff('super-admin');
+    make{{Model}}();
+    make{{Model}}(['slug' => 'other', 'name_en' => 'Other', 'is_active' => false]);
+
+    $this->getJson('/api/v1/admin/{{route}}?q=oth')->assertOk()->assertJsonCount(1, 'data');
+    $this->getJson('/api/v1/admin/{{route}}?is_active=1')->assertOk()->assertJsonPath('data.0.slug', 'sample');
+});
+
+it('refuses staff without the permission, and anyone not signed in', function () {
+    $this->getJson('/api/v1/admin/{{route}}')->assertStatus(401);
+
+    actingAsStaff(null);   // a staff member with no role at all
+
+    $this->getJson('/api/v1/admin/{{route}}')->assertStatus(403);
+    $this->postJson('/api/v1/admin/{{route}}', ['slug' => 'x', 'name_en' => 'X', 'name_bn' => 'এক্স'])->assertStatus(403);
+});
