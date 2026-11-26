@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
  * and call these methods:
  *
  *   Media::url($product->image_path)          full public URL (CDN-ready)
+ *   Media::thumbnailUrl($path)                the small copy StoreImage writes next to every image
  *   Media::attach($path)                      claim an upload so it is not pruned
  *   Media::delete($path)                      remove the file and its row
  *   Media::temporaryUrl($path)                time-limited URL for the private disk
@@ -30,6 +31,18 @@ final class Media
     public static function url(?string $path): ?string
     {
         return $path === null || $path === '' ? null : Storage::disk(self::disk())->url($path);
+    }
+
+    /** Where StoreImage puts the thumbnail of an image: `a/b/{ulid}.jpg` -> `a/b/{ulid}_thumb.jpg`. */
+    public static function thumbnailPath(string $path): string
+    {
+        return (string) preg_replace('/(\.[A-Za-z0-9]+)$/', '_thumb$1', $path, 1);
+    }
+
+    /** Public URL of the thumbnail, or null for an empty path. */
+    public static function thumbnailUrl(?string $path): ?string
+    {
+        return $path === null || $path === '' ? null : self::url(self::thumbnailPath($path));
     }
 
     /**
@@ -58,7 +71,7 @@ final class Media
             ->update(['attached_at' => now()]);
     }
 
-    /** Delete the file (from the media disk, or the private disk when $private) and its upload row. */
+    /** Delete the file and its thumbnail (from the media disk, or the private disk when $private) and its upload row. */
     public static function delete(?string $path, bool $private = false): void
     {
         if ($path === null || $path === '') {
@@ -67,7 +80,7 @@ final class Media
 
         $disk = $private ? self::privateDisk() : self::disk();
 
-        Storage::disk($disk)->delete($path);
+        Storage::disk($disk)->delete([$path, self::thumbnailPath($path)]);
         Upload::query()->where('disk', $disk)->where('path', $path)->delete();
     }
 
@@ -83,7 +96,7 @@ final class Media
             ->orderBy('id')
             ->chunkById(200, function ($uploads) use (&$count) {
                 foreach ($uploads as $upload) {
-                    Storage::disk($upload->disk)->delete($upload->path);
+                    Storage::disk($upload->disk)->delete([$upload->path, self::thumbnailPath($upload->path)]);
                     $upload->delete();
                     $count++;
                 }

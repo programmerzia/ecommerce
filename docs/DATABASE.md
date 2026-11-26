@@ -34,7 +34,7 @@
 | `idempotency_keys` | Stored responses for retried POSTs | `scope` (hash of caller + method + path), `key`, `request_hash`, `status_code`, `response_body`, `completed_at`. Unique `(scope, key)`. Pruned after 2 days. |
 | `audit_logs` | Who changed what | `actor_type/id`, `action`, `subject_type/id`, `old_values`, `new_values` (JSON), `ip`, `user_agent`, `request_id`. Append-only. |
 | `settings` | **Built** (task FND-11). Typed key-value store, read through `App\Platform\Settings\Settings` | `key` unique, `value` TEXT (integer poisha for money, `0`/`1` for bool, JSON text for json), `type` (`int`, `bool`, `string`, `money`, `json`), timestamps. A row exists only once a key is changed; otherwise the default in `SettingDefinitions` applies. Cached forever, forgotten on write; every change audited (`setting.updated`, old and new value). |
-| `uploads` | **Built** (task FND-09). One row per stored image, model `App\Platform\Media\Upload` | `public_id` (ULID, unique), `disk`, `path` (unique, `{purpose}/{yyyy}/{mm}/{ulid}.{ext}`), `mime`, `size` (bytes), `width`, `height`, `purpose` (product, brand, category, banner, review, return), `uploader_type/id` (morph, nullable), `attached_at` (null until a module calls `Media::attach`), timestamps. Index `(attached_at, created_at)`. Rows unattached for 24h are pruned hourly with their file. |
+| `uploads` | **Built** (task FND-09). One row per stored image, model `App\Platform\Media\Upload` | `public_id` (ULID, unique), `disk`, `path` (unique, `{purpose}/{yyyy}/{mm}/{ulid}.{ext}`), `mime`, `size` (bytes), `width`, `height`, `purpose` (product, brand, category, banner, review, return), `uploader_type/id` (morph, nullable), `attached_at` (null until a module calls `Media::attach`), timestamps. Index `(attached_at, created_at)`. Stored images are scaled down to `MEDIA_MAX_EDGE` (2000 px) on the long edge, with a thumbnail (`MEDIA_THUMBNAIL_EDGE`, 400 px) at `{ulid}_thumb.{ext}` next to the file (`Media::thumbnailPath`); `width`/`height` describe the stored image. Rows unattached for 24h are pruned hourly with their file and thumbnail. |
 | `personal_access_tokens` | Sanctum tokens for customers and staff | `tokenable_type/id`, `token` (hashed), `abilities`, `expires_at`. |
 | `roles`, `permissions`, `model_has_roles`, `model_has_permissions`, `role_has_permissions` | spatie/laravel-permission, guard `staff` | Seeded from `Identity/Support/Permissions.php`. |
 | `jobs`, `job_batches`, `failed_jobs`, `cache`, `cache_locks` | Laravel defaults. Redis is used at runtime; `failed_jobs` is the dead-letter record. | |
@@ -62,21 +62,36 @@ The Dhaka thana list is a starting set of 30; completing it and adding other met
 | `password_reset_tokens` | built | Staff password reset | Laravel default. |
 | `customer_addresses` | planned (FND-04) | Saved delivery addresses | `customer_id` FK, `label`, `recipient_name`, `phone`, `division_id`, `district_id`, `upazila_id` FKs, `address_line`, `landmark`, `is_default`. |
 
-## 5. Catalog (brands, categories and vendors built; the rest planned)
+## 5. Catalog (built: CAT-01 to CAT-04)
 
 | Table | Purpose | Key columns and rules |
 |---|---|---|
-| `brands` | **Built** (CAT-01) | `slug` unique, `name_en`, `name_bn`, `logo_path`, `is_active`, soft deletes. |
-| `categories` | **Built** (CAT-02). Tree | `parent_id` self FK nullable (restrict), `slug` unique, `name_en`, `name_bn`, `image_path`, `banner_path`, `sort_order` (unsigned), `is_active`, `meta_title`, `meta_description`, `depth` (0 = top level), `path` (ids from the root including the row itself, e.g. `1/14/52`; descendants are `path LIKE '1/14/%'`), soft deletes. `path` and `depth` are written only by `CategoryTreeWriter`, never from a request. Index on `path`. |
-| `products` | The thing shown on a product page | `vendor_id` FK NOT NULL (house vendor today), `brand_id` FK nullable, `category_id` FK (primary category), `slug` unique, `name_en`, `name_bn`, `short_description_*`, `description_*`, `status` (`draft`/`active`/`archived`), `is_featured`, `cod_allowed`, `weight_grams`, `rating_avg` DECIMAL(3,2), `rating_count`, `sold_count`, SEO fields, `published_at`, soft deletes. |
-| `product_categories` | Extra categories | `(product_id, category_id)` primary key. |
-| `product_images` | | `product_id` FK cascade, `variant_id` FK nullable, `path`, `alt_en`, `alt_bn`, `sort_order`. |
-| `attributes` | Variant axes: Color, Size, Storage | `code` unique, `name_en`, `name_bn`, `display_type` (`text`/`swatch`). |
-| `attribute_values` | Red, XL, 256GB | `attribute_id` FK, `value_en`, `value_bn`, `swatch_hex`, `sort_order`. |
-| `product_variants` | The thing that is priced, stocked and sold | `product_id` FK, `sku` unique, `regular_price`, `selling_price`, `purchase_cost` (all DECIMAL), `weight_grams` nullable, `is_default`, `is_active`, soft deletes. Check `selling_price <= regular_price`. A product with no options still has exactly one variant. |
-| `variant_attribute_values` | Which values make up a variant | `(variant_id, attribute_value_id)` primary key. |
+| `brands` | **Built** (CAT-01) | `slug` unique, `name_en`, `name_bn`, `logo_path`, `is_active`, soft deletes. Delete refused (`BRAND_HAS_PRODUCTS`) while a live product uses it. |
+| `categories` | **Built** (CAT-02). Tree | `parent_id` self FK nullable (restrict), `slug` unique, `name_en`, `name_bn`, `image_path`, `banner_path`, `sort_order` (unsigned), `is_active`, `meta_title`, `meta_description`, `depth` (0 = top level), `path` (ids from the root including the row itself, e.g. `1/14/52`; descendants are `path LIKE '1/14/%'`), soft deletes. `path` and `depth` are written only by `CategoryTreeWriter`, never from a request. Index on `path`. Delete refused (`CATEGORY_HAS_PRODUCTS`) while a live product (any status) lists it, as primary or additional. |
+| `vendors` | **Built** (CAT-01) | One seeded house row (`is_house`), ADR-016. |
+| `products` | **Built** (CAT-03). The thing shown on a product page | `vendor_id` FK NOT NULL restrict (house vendor, set by `CreateProduct`, never from a request), `brand_id` FK nullable restrict, `category_id` FK restrict (primary category), `slug` unique, `name_en`, `name_bn`, `short_description_en/bn` (500), `description_en/bn` (TEXT), `status` VARCHAR(30) (`draft`/`active`/`archived`, enum `ProductStatus`, default `draft`), `is_featured`, `cod_allowed` (default true), `weight_grams` nullable, `min_price` / `max_price` DECIMAL(12,2) nullable, `rating_avg` DECIMAL(3,2), `rating_count`, `sold_count`, `meta_title`, `meta_description`, `published_at` (set the first time the status becomes `active`), timestamps, soft deletes. Indexes `(status, published_at)` (newest), `(status, min_price)` (price filter and sort), `(status, is_featured)`, `(brand_id, status)`. |
+| `product_categories` | **Built** (CAT-03). Every category a product is listed in | `(product_id, category_id)` primary key, index `(category_id, product_id)`. Holds the primary category **and** the additional ones (changed from "extra categories only"), so "in category X or its descendants" is one join: `product_categories` to `categories` where `id = X or path LIKE 'X-path/%'` (`Product::inCategoryTree()`). `product_id` cascade, `category_id` restrict. |
+| `product_images` | **Built** (CAT-04) | `product_id` FK cascade, `variant_id` FK nullable (null on delete; set to null when the variant is removed), `path` unique (an `uploads.path` with purpose `product`; one image row per file, so deleting an image never deletes a file another row uses), `alt_en`, `alt_bn`, `sort_order`. Index `(product_id, sort_order)`. The image with the lowest `sort_order` is the primary one: there is no flag that could disagree. |
+| `attributes` | **Built** (CAT-03). Variant axes: Color, Size, Storage | `code` unique (`^[a-z][a-z0-9_]*$`), `name_en`, `name_bn`, `display_type` (`text`/`swatch`). Hard delete, refused while any variant (removed ones included) uses one of its values. |
+| `attribute_values` | **Built** (CAT-03). Red, XL, 256GB | `attribute_id` FK cascade, `value_en`, `value_bn`, `swatch_hex` CHAR(7) nullable, `sort_order`. Unique `(attribute_id, value_en)`. Hard delete, refused (`ATTRIBUTE_IN_USE`) while any variant uses it. |
+| `product_variants` | **Built** (CAT-03). The thing that is priced, stocked and sold | `product_id` FK restrict, `sku` VARCHAR(64) unique, `regular_price`, `selling_price`, `purchase_cost` (DECIMAL(12,2); `purchase_cost` nullable = not recorded), `weight_grams` nullable (overrides the product), `is_default`, `is_active`, `sort_order` (position in the admin request), `combination_key` (sorted attribute value ids, e.g. `3-17`; `''` without options), timestamps, soft deletes. Generated (stored) `live_combination_key` = `combination_key` while not deleted, `live_default` = 1 while default and not deleted. See the invariants below. |
+| `variant_attribute_values` | **Built** (CAT-03). Which values make up a variant | `(variant_id, attribute_value_id)` primary key, index `attribute_value_id`. `variant_id` cascade, `attribute_value_id` restrict. |
 
-The storefront's fixed `color`/`size`/`storage` fields become rows here. `discountPercent` is derived from the two prices, never stored. Changing `regular_price`, `selling_price` or `purchase_cost` writes an audit row (SRS §14.3).
+**Variant invariants.** Checked by `ProductWriter` inside the create/update transaction (field-level `VALIDATION_FAILED` errors), and by MySQL where it can:
+
+| Invariant | Database backstop |
+|---|---|
+| A product has at least one live variant; a product without options has exactly one | (Action only) |
+| `0 <= selling_price <= regular_price`, `purchase_cost >= 0` | `CHECK` constraints `product_variants_price_check`, `product_variants_cost_check` |
+| SKU unique across every variant ever created, removed ones included, compared case-insensitively: a SKU in order history is never reused | unique `sku` (collation is case-insensitive) |
+| One value per attribute per variant; all variants of a product use the same attributes; no two live variants of a product share a combination | unique `(product_id, live_combination_key)` |
+| Exactly one live default variant | unique `(product_id, live_default)` |
+
+Removing a variant is a soft delete: its row, SKU and attribute values stay for order items and stock history; its images stay in the product gallery with `variant_id` null. Deleting a product is a soft delete too; its variants, images and files are kept.
+
+`min_price` / `max_price` are the selling-price range of the live, active variants (null when none), recomputed by `ProductWriter` on every variant write; the public list (CAT-05) filters and sorts on them. Flash-sale prices (Promotions) are not reflected there.
+
+The storefront's fixed `color`/`size`/`storage` fields become rows here. `discountPercent` is derived from the two prices, never stored (whole percent, rounded down). Changing `regular_price`, `selling_price` or `purchase_cost` of an existing variant writes one `product_variant.price_changed` audit row per variant with the old and new values (SRS §14.3); product create and update write `product.created` / `product.updated` with every variant's prices.
 
 ## 6. Inventory (planned)
 

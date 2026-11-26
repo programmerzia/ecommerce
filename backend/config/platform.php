@@ -43,6 +43,10 @@ return [
             'staff' => ['product', 'brand', 'category', 'banner', 'review', 'return'],
             'customer' => ['review', 'return'],
         ],
+        // Stored images are scaled down so the long edge is at most this many pixels (never up),
+        // and a thumbnail with this long edge is written next to each one as {name}_thumb.{ext}.
+        'max_edge' => (int) env('MEDIA_MAX_EDGE', 2000),
+        'thumbnail_edge' => (int) env('MEDIA_THUMBNAIL_EDGE', 400),
         'jpeg_quality' => 85,
         'prune_after_hours' => 24,
         'temporary_url_minutes' => 15,

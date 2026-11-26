@@ -111,7 +111,11 @@ Add a row here before throwing a new code.
 |---|---|---|
 | `CATEGORY_INVALID_PARENT` | 422 | A category was moved under itself or one of its own descendants. |
 | `CATEGORY_HAS_CHILDREN` | 409 | Delete refused: the category still has subcategories. |
-| `CATEGORY_HAS_PRODUCTS` | 409 | Delete refused: products still use the category. Reserved: enabled by CAT-03. |
+| `CATEGORY_HAS_PRODUCTS` | 409 | Delete refused: a product (any status, not deleted) lists the category as primary or additional. |
+| `BRAND_HAS_PRODUCTS` | 409 | Delete refused: a product (any status, not deleted) uses the brand. |
+| `ATTRIBUTE_IN_USE` | 409 | Delete refused: a variant (removed variants included) uses the attribute or value. |
+
+Product and variant invariants (selling above regular, duplicate SKU, duplicate combination, mixed attribute sets, two defaults, a variant id of another product, an incomplete image reorder) are reported as `VALIDATION_FAILED` with field paths such as `errors["variants.1.sku"]`, so the admin form can mark the field.
 
 **Reserved for the modules to come**
 
@@ -280,7 +284,7 @@ Zone codes: `inside_dhaka`, `dhaka_suburbs`, `outside_dhaka`. Error: `LOCATION_N
 | POST | `/admin/brands` | `catalog.manage` | `{ slug, name_en, name_bn, logo_path?, is_active? }`. `logo_path` is the `path` returned by `POST /admin/uploads` with `purpose=brand`. |
 | GET | `/admin/brands/{id}` | `catalog.view` | |
 | PATCH | `/admin/brands/{id}` | `catalog.manage` | Any subset of the fields. |
-| DELETE | `/admin/brands/{id}` | `catalog.manage` | Soft delete. |
+| DELETE | `/admin/brands/{id}` | `catalog.manage` | Soft delete. `BRAND_HAS_PRODUCTS` while a product uses it. |
 
 ```json
 { "id": 1, "slug": "sony", "name_en": "Sony", "name_bn": "সনি", "logo_url": "https://cdn.example.com/brands/sony.png", "is_active": true }
@@ -299,7 +303,7 @@ Zone codes: `inside_dhaka`, `dhaka_suburbs`, `outside_dhaka`. Error: `LOCATION_N
 | GET | `/admin/categories/{id}` | `catalog.view` | |
 | PATCH | `/admin/categories/{id}` | `catalog.manage` | Any subset. Sending a different `parent_id` (or `null`) moves the subtree; `CATEGORY_INVALID_PARENT` if that would create a cycle. |
 | PUT | `/admin/categories/reorder` | `catalog.manage` | `{ "items": [{ "id": 3, "sort_order": 0 }, ...] }` (1 to 500 items), applied in one transaction. |
-| DELETE | `/admin/categories/{id}` | `catalog.manage` | Soft delete. `CATEGORY_HAS_CHILDREN` if it has subcategories. |
+| DELETE | `/admin/categories/{id}` | `catalog.manage` | Soft delete. `CATEGORY_HAS_CHILDREN` if it has subcategories; `CATEGORY_HAS_PRODUCTS` if a product lists it (primary or additional, any status). |
 
 ```json
 { "id": 14, "parent_id": 1, "slug": "headphones", "name_en": "Headphones", "name_bn": "হেডফোন", "image_url": null, "banner_url": null, "sort_order": 0, "is_active": true, "meta_title": null, "meta_description": null, "depth": 1, "path": "1/14" }
@@ -337,7 +341,7 @@ Backend code reads settings with `Settings::get('return_window_days')` (money re
 | POST | `/admin/uploads` | `media.upload` (admin, product-manager, super-admin); 60/min | Staff image upload. `purpose`: `product`, `brand`, `category`, `banner`, `review`, `return`. |
 | POST | `/uploads` | customer; 10/min | Customer image upload. `purpose`: `review`, `return` only. |
 
-`multipart/form-data` with `file` and `purpose`. JPEG, PNG and WebP only, detected by content (SVG and renamed files are refused), at most `MEDIA_MAX_KB` (5120) and `MEDIA_MAX_WIDTH` x `MEDIA_MAX_HEIGHT` (6000 x 6000). The server re-encodes the image, which removes EXIF and GPS data, and stores it under a random path. Errors: `VALIDATION_FAILED` (422), `FORBIDDEN`, `UNAUTHENTICATED`, `RATE_LIMITED`.
+`multipart/form-data` with `file` and `purpose`. JPEG, PNG and WebP only, detected by content (SVG and renamed files are refused), at most `MEDIA_MAX_KB` (5120) and `MEDIA_MAX_WIDTH` x `MEDIA_MAX_HEIGHT` (6000 x 6000). The server re-encodes the image, which removes EXIF and GPS data, scales it down so the long edge is at most `MEDIA_MAX_EDGE` (2000 px; never up), and stores it under a random path with a thumbnail (`MEDIA_THUMBNAIL_EDGE`, 400 px) next to it at `{name}_thumb.{ext}`. `width` and `height` in the response describe the stored image. Errors: `VALIDATION_FAILED` (422), `FORBIDDEN`, `UNAUTHENTICATED`, `RATE_LIMITED`.
 
 ```json
 { "success": true, "message": "File uploaded", "data": {
@@ -345,9 +349,102 @@ Backend code reads settings with `Settings::get('return_window_days')` (money re
   "width": 1200, "height": 800, "size": 183422, "mime": "image/jpeg" } }
 ```
 
-Clients send `path` back in the owning request (e.g. a product's image); the owning module calls `Media::attach($path)`. Uploads never attached within 24 hours are deleted. Modules use `App\Platform\Media\Media`: `url($path)`, `attach($paths)`, `delete($path, $private = false)`, `temporaryUrl($path)` (private `documents` disk, signed, 15 minutes), `pruneUnattached()`.
+Clients send `path` back in the owning request (e.g. a product's image); the owning module calls `Media::attach($path)`. Uploads never attached within 24 hours are deleted. Modules use `App\Platform\Media\Media`: `url($path)`, `thumbnailUrl($path)`, `thumbnailPath($path)`, `attach($paths)`, `delete($path, $private = false)` (removes the thumbnail too), `temporaryUrl($path)` (private `documents` disk, signed, 15 minutes), `pruneUnattached()`.
 
 Disks (`config/filesystems.php`): `media` (public) and `documents` (private), local in development. For S3, set `MEDIA_DISK_DRIVER=s3` / `DOCUMENTS_DISK_DRIVER=s3` with the `MEDIA_AWS_*` / `DOCUMENTS_AWS_*` keys and `MEDIA_URL` (CDN) in `.env`, and `composer require league/flysystem-aws-s3-v3`. Run `php artisan storage:link` locally.
+
+
+### 5.10 Admin: products, variants and attributes
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/admin/products?q=&status=&category_id=&brand_id=&page=&per_page=` | `catalog.view` | Newest first. `q` matches names, slug and variant SKU; `category_id` includes the category's descendants and additional categories. |
+| POST | `/admin/products` | `catalog.manage` | Create with nested variants, one transaction. |
+| GET | `/admin/products/{id}` | `catalog.view` | |
+| PATCH | `/admin/products/{id}` | `catalog.manage` | Any subset; `variants`, when sent, is the complete new list (below). |
+| DELETE | `/admin/products/{id}` | `catalog.manage` | Soft delete. To hide a product but keep editing it, PATCH `status: "archived"`. |
+| GET | `/admin/attributes?page=&per_page=` | `catalog.view` | With `values`, by id. |
+| POST | `/admin/attributes` | `catalog.manage` | `{ code, name_en, name_bn, display_type?: "text"\|"swatch", values?: [{ value_en, value_bn, swatch_hex? }] }` |
+| GET | `/admin/attributes/{id}` | `catalog.view` | |
+| PATCH | `/admin/attributes/{id}` | `catalog.manage` | `{ code?, name_en?, name_bn?, display_type? }` |
+| DELETE | `/admin/attributes/{id}` | `catalog.manage` | With its values. `ATTRIBUTE_IN_USE` if a variant uses one. |
+| POST | `/admin/attributes/{id}/values` | `catalog.manage` | `{ value_en, value_bn, swatch_hex?, sort_order? }`; `value_en` unique within the attribute. Appended last by default. |
+| PATCH | `/admin/attributes/{id}/values/{valueId}` | `catalog.manage` | Any subset. Past orders keep their snapshot label. |
+| DELETE | `/admin/attributes/{id}/values/{valueId}` | `catalog.manage` | `ATTRIBUTE_IN_USE` if a variant uses it. |
+
+Create request (money in integer poisha):
+
+```json
+{
+  "slug": "galaxy-s24", "name_en": "Galaxy S24", "name_bn": "গ্যালাক্সি এস২৪",
+  "category_id": 2, "additional_category_ids": [3], "brand_id": 1,
+  "short_description_en": null, "short_description_bn": null, "description_en": null, "description_bn": null,
+  "status": "draft", "is_featured": false, "cod_allowed": true, "weight_grams": 230,
+  "meta_title": null, "meta_description": null,
+  "variants": [
+    { "sku": "S24-BLK-256", "regular_price": 18500000, "selling_price": 17299900, "purchase_cost": 15000000,
+      "weight_grams": null, "is_default": true, "is_active": true, "attribute_value_ids": [1, 3] },
+    { "sku": "S24-GRY-512", "regular_price": 20500000, "selling_price": 19499900, "attribute_value_ids": [2, 4] }
+  ]
+}
+```
+
+Required: `slug`, `name_en`, `name_bn`, `category_id`, and 1 to 100 `variants`, each with `sku` (`^[A-Za-z0-9][A-Za-z0-9._/-]*$`, max 64), `regular_price` and `selling_price`. `vendor_id` is never sent: products belong to the house vendor. `published_at` is set by the server the first time the status becomes `active`.
+
+Update: any subset of the same fields. When `variants` is sent it is the complete list, in display order:
+
+- an item with `id` changes that variant; fields it leaves out keep their value (`{ "id": 7, "selling_price": 16999900 }`);
+- an item without `id` creates a variant (`sku`, `regular_price`, `selling_price` required);
+- a live variant whose id is not listed is removed: soft-deleted, its SKU is never reused, its images stay in the gallery without a variant.
+
+Rules over the final list: at least one variant; `selling_price <= regular_price` (also when only one of the two is sent); SKUs unique, case-insensitively, against every variant ever created; every variant uses the same attributes with one value each, and no two share a combination; exactly one default: the item flagged `is_default: true`, otherwise the current default if kept, otherwise the first. Sending `additional_category_ids` replaces the additional categories; changing `category_id` alone keeps the others.
+
+Each changed variant price writes a `product_variant.price_changed` audit row with old and new `regular_price`, `selling_price` and `purchase_cost`; writes also record `product.created`, `product.updated` (with `variants_added` / `variants_removed` SKUs), `product.deleted`, `attribute.*` and `attribute_value.*`.
+
+Response (`data`, admin only: it contains `purchase_cost`):
+
+```json
+{
+  "id": 1, "vendor_id": 1, "slug": "galaxy-s24", "name_en": "Galaxy S24", "name_bn": "গ্যালাক্সি এস২৪",
+  "short_description_en": null, "short_description_bn": null, "description_en": null, "description_bn": null,
+  "status": "draft", "is_featured": false, "cod_allowed": true, "weight_grams": 230,
+  "min_price": { "amount": 17299900, "currency": "BDT" }, "max_price": { "amount": 19499900, "currency": "BDT" },
+  "rating": { "average": 0, "count": 0 }, "sold_count": 0, "meta_title": null, "meta_description": null,
+  "published_at": null, "created_at": "2026-11-27T10:00:00+00:00", "updated_at": "2026-11-27T10:00:00+00:00",
+  "brand": { "id": 1, "slug": "samsung", "name_en": "Samsung", "name_bn": "স্যামসাং" },
+  "category": { "id": 2, "slug": "android", "name_en": "Android", "name_bn": "অ্যান্ড্রয়েড", "path": "1/2" },
+  "additional_categories": [{ "id": 3, "slug": "audio", "name_en": "Audio", "name_bn": "অডিও" }],
+  "variants": [{
+    "id": 1, "sku": "S24-BLK-256",
+    "regular_price": { "amount": 18500000, "currency": "BDT" }, "selling_price": { "amount": 17299900, "currency": "BDT" },
+    "purchase_cost": { "amount": 15000000, "currency": "BDT" }, "discount_percent": 6,
+    "weight_grams": null, "is_default": true, "is_active": true, "sort_order": 0,
+    "attributes": [
+      { "attribute_id": 1, "code": "color", "name_en": "Color", "name_bn": "রং", "display_type": "swatch",
+        "value_id": 1, "value_en": "Black", "value_bn": "কালো", "swatch_hex": "#000000" },
+      { "attribute_id": 2, "code": "storage", "name_en": "Storage", "name_bn": "স্টোরেজ", "display_type": "text",
+        "value_id": 3, "value_en": "256GB", "value_bn": "২৫৬জিবি", "swatch_hex": null }
+    ]
+  }],
+  "images": [{ "id": 1, "variant_id": null, "path": "product/2026/11/01jd....jpg",
+    "url": "https://api.example.com/storage/media/product/2026/11/01jd....jpg",
+    "thumbnail_url": "https://api.example.com/storage/media/product/2026/11/01jd..._thumb.jpg",
+    "alt_en": "Front", "alt_bn": null, "sort_order": 0, "is_primary": true }]
+}
+```
+
+`min_price` / `max_price` are the selling-price range of the active variants (null if none). `discount_percent` is whole percent, rounded down. The storefront's `color` / `size` / `storage` become `attributes` entries (`code` is the attribute code).
+
+### 5.11 Admin: product images
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| POST | `/admin/products/{id}/images` | `catalog.manage` | `{ path, variant_id?, alt_en?, alt_bn? }`. Appended last. |
+| PATCH | `/admin/products/{id}/images/{imageId}` | `catalog.manage` | `{ path?, variant_id?, alt_en?, alt_bn? }`. A new `path` replaces the file; the old file and its thumbnail are deleted after commit. |
+| PUT | `/admin/products/{id}/images/reorder` | `catalog.manage` | `{ "ids": [5, 3, 4] }`: every image of the product exactly once. |
+| DELETE | `/admin/products/{id}/images/{imageId}` | `catalog.manage` | Deletes the row, then the file and thumbnail. |
+
+`path` is the `path` returned by `POST /admin/uploads` with `purpose=product`; any other string, an upload of another purpose, or a path another image already uses is `VALIDATION_FAILED`. Saving calls `Media::attach`, so the upload is not pruned. `variant_id` must be a live variant of the same product. An image id of another product is `404`. Every call returns the whole gallery in display order (`data` is the `images` array above); the first image is the primary one (`is_primary`), so set the primary by reordering. Writes are audited (`product_image.created`, `.updated`, `.deleted`, `.reordered`).
 
 ---
 
@@ -377,7 +474,7 @@ Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/g
 | GET | `/products/{slug}` | none | Product with variants, attributes, images, availability per variant, rating summary. |
 | GET | `/products/search/suggest?q=` | none | Up to 8 products and 4 categories for the search box. |
 | GET | `/home` | none | Banners and configured sections in one call, cached. Replaces `/products/featured`, `/best-selling`, `/new-arrivals`, which exist as `sort`/filter values on `/products`. |
-| CRUD | `/admin/products`, `/admin/products/{id}/variants`, `/admin/categories`, `/admin/brands`, `/admin/attributes` | `catalog.view` / `catalog.manage` | Price changes audited. |
+| CRUD | `/admin/products`, `/admin/attributes`, product images | `catalog.view` / `catalog.manage` | **Built**: see §5.10 and §5.11. Variants are written through the product's POST/PATCH, so there is no separate `/admin/products/{id}/variants` endpoint. |
 
 Product card shape (lists):
 

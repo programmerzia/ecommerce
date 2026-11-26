@@ -11,7 +11,9 @@ use Illuminate\Support\Str;
 
 /**
  * Re-encodes an uploaded image with GD (which drops EXIF/GPS and any
- * embedded payload) and stores it under {purpose}/{yyyy}/{mm}/{ulid}.{ext}.
+ * embedded payload), scales it down to `max_edge` on its long side, and stores
+ * it under {purpose}/{yyyy}/{mm}/{ulid}.{ext} with a `thumbnail_edge` copy at
+ * {ulid}_thumb.{ext} (see Media::thumbnailPath). Resizing happens once, here.
  */
 final class StoreImage
 {
@@ -35,16 +37,22 @@ final class StoreImage
             throw $this->invalid(__('The image could not be read.'));
         }
 
+        if (! imageistruecolor($source)) {
+            imagepalettetotruecolor($source);
+        }
         $source = $this->orient($source, $mime, $file->getRealPath());
+        $source = $this->fit($source, (int) config('platform.media.max_edge', 2000));
         $width = imagesx($source);
         $height = imagesy($source);
 
         $binary = $this->encode($source, $mime);
+        $thumbnail = $this->encode($this->fit($source, (int) config('platform.media.thumbnail_edge', 400)), $mime);
         $ext = $allowed[$mime];
         $path = sprintf('%s/%s/%s.%s', $purpose, now()->format('Y/m'), Str::lower((string) Str::ulid()), $ext);
         $disk = Media::disk();
 
         Storage::disk($disk)->put($path, $binary, 'public');
+        Storage::disk($disk)->put(Media::thumbnailPath($path), $thumbnail, 'public');
 
         return Upload::create([
             'disk' => $disk,
@@ -75,6 +83,27 @@ final class StoreImage
         };
 
         return $rotated instanceof GdImage ? $rotated : $image;
+    }
+
+    /** Scale down (never up) so the long edge is at most $edge pixels, keeping the aspect ratio and transparency. */
+    private function fit(GdImage $image, int $edge): GdImage
+    {
+        $width = imagesx($image);
+        $height = imagesy($image);
+        if ($edge <= 0 || max($width, $height) <= $edge) {
+            return $image;
+        }
+
+        $newWidth = $width >= $height ? $edge : max(1, intdiv($width * $edge, $height));
+        $newHeight = $width >= $height ? max(1, intdiv($height * $edge, $width)) : $edge;
+
+        $resized = imagecreatetruecolor($newWidth, $newHeight);
+        imagealphablending($resized, false);
+        imagesavealpha($resized, true);
+        imagefill($resized, 0, 0, (int) imagecolorallocatealpha($resized, 0, 0, 0, 127));
+        imagecopyresampled($resized, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
+
+        return $resized;
     }
 
     private function encode(GdImage $image, string $mime): string

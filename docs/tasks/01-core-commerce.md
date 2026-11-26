@@ -8,8 +8,8 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 |---|---|---|---|---|---|---|
 | [x] | CAT-01 | `vendors` table with the seeded house vendor; finish brands | S | The Catalog module and brand CRUD already exist (generated). Add `logo_path` to brands; `vendors` migration and seeder (one `is_house` row) | | |
 | [x] | CAT-02 | Categories | M | Start with `make:module-crud Catalog Category`. Tree with `path` and `depth` maintained on write; `GET /categories` returns the cached active tree; admin CRUD with reorder; a category with products cannot be deleted (the check is a marked placeholder in `DeleteCategory`; CAT-03 switches it on) | CAT-01 | |
-| [ ] | CAT-03 | Products, variants, attributes | L | Tables per DATABASE §5; every product has at least one variant; SKU unique; `selling_price <= regular_price`; admin create and update in one request with nested variants; price changes audited | CAT-02 | |
-| [ ] | CAT-04 | Product images | M | Upload, reorder, attach to variant; storefront receives full URLs; old files removed on replace | CAT-03, FND-09 | |
+| [x] | CAT-03 | Products, variants, attributes | L | Tables per DATABASE §5; every product has at least one variant; SKU unique; `selling_price <= regular_price`; admin create and update in one request with nested variants; price changes audited | CAT-02 | |
+| [x] | CAT-04 | Product images | M | Upload, reorder, attach to variant; storefront receives full URLs; old files removed on replace | CAT-03, FND-09 | |
 | [ ] | CAT-05 | Public product list | L | `GET /products` with every filter and sort in the contract, pagination and `facets`; category filter includes descendants; no N+1 (strict models) | CAT-03 | |
 | [ ] | CAT-06 | Public product detail | M | `GET /products/{slug}` with variants, attribute matrix, images, availability per variant, rating summary; 404 for draft and archived | CAT-03 | |
 | [ ] | CAT-07 | Search | L | Scout index of products (names in both languages, SKU, brand, category); `q` on `/products` and `/products/search/suggest`; reindex on product change through a queued job. Needs ADR-020 decided | CAT-05 | |
@@ -21,7 +21,7 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | INV-01 | Locations and stock counters | M | `inventory_locations` (one `MAIN` seeded), `inventories` with the check constraint; a counter row is created with each variant | CAT-03 | |
+| [ ] | INV-01 | Locations and stock counters | M | `inventory_locations` (one `MAIN` seeded), `inventories` with the check constraint; a counter row is created with each variant; removing a variant with stock on hand or reserved is refused | CAT-03 | |
 | [ ] | INV-02 | `StockLedger` contract | L | `reserve`, `release`, `commit`, `restock`, `adjust` as conditional single-statement updates plus a `stock_movements` row in one transaction; multi-line reserve in ascending variant id; `OUT_OF_STOCK` carries `available` | INV-01 | |
 | [ ] | INV-03 | Concurrency tests | M | On MySQL: 20 parallel reservations for 5 units yield exactly 5 successes; `reserved` never exceeds `on_hand`; ledger sums equal the counters | INV-02 | |
 | [ ] | INV-04 | Reservation expiry | S | Scheduled every minute: active reservations past `expires_at` are released and their unpaid order is cancelled through the Orders contract | INV-02, ORD-02 | |
@@ -53,7 +53,7 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | ORD-01 | Order tables and creation | L | Tables per DATABASE §9; order number generator (random, unique, non-sequential); snapshots of items and address; one vendor order per order; totals invariant asserted in a test | CAT-08 | |
+| [ ] | ORD-01 | Order tables and creation | L | Tables per DATABASE §9; order number generator (random, unique, non-sequential); snapshots of items and address (the item image file is copied to an order-owned path, because Catalog deletes image files when a product image is removed); one vendor order per order; totals invariant asserted in a test | CAT-08 | |
 | [ ] | ORD-02 | `OrderLifecycle` | M | Transition map per ADR-012; `transition()` updates with `WHERE status = from`, writes history with actor; illegal moves throw `INVALID_STATUS_TRANSITION`; unit test covers every pair | ORD-01 | |
 | [ ] | ORD-03 | `display_status` and timeline | S | The table in APP_FLOW §7.5 as one tested function; timeline built from history | ORD-02 | |
 | [ ] | ORD-04 | Customer order endpoints | M | List, detail (owner only, 404 otherwise), `POST /orders/track` with throttling and one generic failure | ORD-03 | |
