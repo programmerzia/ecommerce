@@ -28,8 +28,9 @@ final class ApiResponse
 
     /**
      * @param  class-string<JsonResource>  $resource
+     * @param  array<string, mixed>  $extra  extra top-level keys next to `meta` (e.g. `facets`)
      */
-    public static function paginated(LengthAwarePaginator $paginator, string $resource, string $message = 'OK'): JsonResponse
+    public static function paginated(LengthAwarePaginator $paginator, string $resource, string $message = 'OK', array $extra = []): JsonResponse
     {
         return response()->json([
             'success' => true,
@@ -41,7 +42,7 @@ final class ApiResponse
                 'total' => $paginator->total(),
                 'last_page' => $paginator->lastPage(),
             ],
-        ]);
+        ] + $extra);
     }
 
     /**

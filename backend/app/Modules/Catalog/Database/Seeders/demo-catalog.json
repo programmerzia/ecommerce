@@ -1,0 +1,574 @@
+{
+  "source": "frontend/src/data/mock-products.ts (generated once; prices in whole taka)",
+  "products": [
+    {
+      "slug": "samsung-galaxy-s24-ultra-5g",
+      "name_en": "Samsung Galaxy S24 Ultra 5G (Official)",
+      "name_bn": "স্যামসাং গ্যালাক্সি এস২৪ আল্ট্রা ৫জি (অফিসিয়াল)",
+      "category_en": "Smartphones & Tablets",
+      "category_bn": "স্মার্টফোন ও ট্যাবলেট",
+      "brand": "Samsung",
+      "description_en": "Galaxy S24 Ultra featuring Titanium Frame, 200MP Quad Telephoto Camera with AI Nightography, Snapdragon 8 Gen 3 for Galaxy, and integrated S-Pen. 1-Year Official Warranty in Bangladesh.",
+      "description_bn": "টাইটানিয়াম ফ্রেম, ২০০ মেগাপিক্সেল কোয়াড ক্যামেরা, এআই নাইটোগ্রাফি এবং স্ন্যাপড্রাগন ৮ জেন ৩ প্রসেসর সমৃদ্ধ স্যামসাং গ্যালাক্সি এস২৪ আল্ট্রা। বাংলাদেশে ১ বছরের অফিসিয়াল ওয়ারেন্টি সহ।",
+      "featured": true,
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "SM-S928-TITAN-GRAY-256",
+          "regular_price_taka": 185000,
+          "selling_price_taka": 172999,
+          "color": "Titanium Gray",
+          "storage": "256GB / 12GB RAM"
+        },
+        {
+          "sku": "SM-S928-TITAN-BLACK-512",
+          "regular_price_taka": 205000,
+          "selling_price_taka": 194999,
+          "color": "Titanium Black",
+          "storage": "512GB / 12GB RAM"
+        },
+        {
+          "sku": "SM-S928-TITAN-VIOLET-256",
+          "regular_price_taka": 185000,
+          "selling_price_taka": 172999,
+          "color": "Titanium Violet",
+          "storage": "256GB / 12GB RAM"
+        }
+      ]
+    },
+    {
+      "slug": "sony-wh1000xm5-wireless-noise-cancelling-headphones",
+      "name_en": "Sony WH-1000XM5 Wireless ANC Headphones",
+      "name_bn": "সোনি ডব্লিউএইচ-১০০০এক্সএম৫ ওয়্যারলেস নয়েজ ক্যানসেলিং হেডফোন",
+      "category_en": "Audio & Accessories",
+      "category_bn": "অডিও ও হেডফোন",
+      "brand": "Sony",
+      "description_en": "Industry-leading noise cancellation with two processors and 8 microphones. Up to 30-hour battery life with quick charging. Premium sound with Hi-Res Audio wireless.",
+      "description_bn": "৮টি মাইক্রোফোন এবং দুটি ডেডিকেটেড প্রসেসর যুক্ত শীর্ষস্থানীয় নয়েজ ক্যানসেলিং হেডফোন। ৩০ ঘণ্টার অসাধারণ ব্যাটারি ব্যাকআপ ও হাই-রেস অডিও সাপোর্ট।",
+      "featured": true,
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "SONY-XM5-BLK",
+          "regular_price_taka": 42000,
+          "selling_price_taka": 36990,
+          "color": "Midnight Black"
+        },
+        {
+          "sku": "SONY-XM5-SLV",
+          "regular_price_taka": 42000,
+          "selling_price_taka": 36990,
+          "color": "Silver White"
+        },
+        {
+          "sku": "SONY-XM5-BLU",
+          "regular_price_taka": 44000,
+          "selling_price_taka": 38500,
+          "color": "Smoky Blue"
+        }
+      ]
+    },
+    {
+      "slug": "mens-premium-semi-fitted-cotton-panjabi",
+      "name_en": "Men's Premium Cotton Festive Panjabi",
+      "name_bn": "পুরুষদের প্রিমিয়াম সুতি ফেস্টিভ পাঞ্জাবি",
+      "category_en": "Fashion & Lifestyle",
+      "category_bn": "ফ্যাশন ও লাইফস্টাইল",
+      "brand": "Heritage Craft",
+      "description_en": "Crafted from 100% long-staple combed cotton with elegant collar and placket hand embroidery. Breathable, comfortable, and tailored for Bangladeshi climate and occasions.",
+      "description_bn": "১০০% প্রিমিয়াম সুতি কাপড়ে তৈরি আরামদায়ক সেমি-ফিটেড পাঞ্জাবি। কলার এবং প্লেকেটে দৃষ্টিনন্দন সুক্ষ্ম হাতের কাজ। প্রতিটি উৎসব ও অনুষ্ঠানের জন্য সেরা পছন্দ।",
+      "featured": true,
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "PANJ-NAVY-M",
+          "regular_price_taka": 3850,
+          "selling_price_taka": 2890,
+          "color": "Navy Blue",
+          "size": "M (40)"
+        },
+        {
+          "sku": "PANJ-NAVY-L",
+          "regular_price_taka": 3850,
+          "selling_price_taka": 2890,
+          "color": "Navy Blue",
+          "size": "L (42)"
+        },
+        {
+          "sku": "PANJ-NAVY-XL",
+          "regular_price_taka": 3850,
+          "selling_price_taka": 2890,
+          "color": "Navy Blue",
+          "size": "XL (44)"
+        },
+        {
+          "sku": "PANJ-MAROON-M",
+          "regular_price_taka": 3850,
+          "selling_price_taka": 2890,
+          "color": "Deep Maroon",
+          "size": "M (40)"
+        },
+        {
+          "sku": "PANJ-MAROON-L",
+          "regular_price_taka": 3850,
+          "selling_price_taka": 2890,
+          "color": "Deep Maroon",
+          "size": "L (42)"
+        }
+      ]
+    },
+    {
+      "slug": "traditional-dhakai-handloom-jamdani-saree",
+      "name_en": "Traditional Dhakai Handloom Jamdani Saree (84 Count)",
+      "name_bn": "ঐতিহ্যবাহী ঢাকাই তাঁতের জামদানি শাড়ি (৮৪ কাউন্ট)",
+      "category_en": "Women's Fashion",
+      "category_bn": "মেয়েদের ফ্যাশন",
+      "brand": "Dhakai Weaves",
+      "description_en": "Authentic 84-count pure cotton Jamdani saree, handwoven by master artisans in Narayanganj. Features traditional floral motifs and Zari border work. Matching blouse piece included.",
+      "description_bn": "নারায়ণগঞ্জের রূপগঞ্জের ঐতিহ্যবাহী তাঁতিদের হাতে বোনা খাঁটি সুতি জামদানি শাড়ি। চমৎকার ফুলের নকশা ও নিখুঁত জরির কাজ সমৃদ্ধ। ব্লাউজ পিস অন্তর্ভুক্ত।",
+      "featured": true,
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "JAM-RED-GLD",
+          "regular_price_taka": 12500,
+          "selling_price_taka": 9800,
+          "color": "Crimson Red & Gold"
+        },
+        {
+          "sku": "JAM-ROYAL-BLU",
+          "regular_price_taka": 12500,
+          "selling_price_taka": 9800,
+          "color": "Royal Blue & Silver"
+        },
+        {
+          "sku": "JAM-EMERALD",
+          "regular_price_taka": 12500,
+          "selling_price_taka": 9800,
+          "color": "Emerald Green"
+        }
+      ]
+    },
+    {
+      "slug": "anker-65w-gan-fast-charger-3port",
+      "name_en": "Anker 65W GaN III Fast Charger (3-Port)",
+      "name_bn": "অ্যাঙ্কার ৬৫ ওয়াট গ্যান ফাস্ট চার্জার (৩-পোর্ট)",
+      "category_en": "Electronics & Gadgets",
+      "category_bn": "ইলেকট্রনিক্স ও গ্যাজেটস",
+      "brand": "Anker",
+      "description_en": "Ultra-compact 65W high-speed charger with 2 USB-C and 1 USB-A port. Powers MacBook Pro, iPhone, Samsung, and laptops simultaneously with dynamic power distribution and heat control.",
+      "description_bn": "অত্যাধুনিক গ্যালিয়াম নাইট্রাইড প্রযুক্তির ৬৫ ওয়াট ফাস্ট চার্জার। একসাথে ম্যাকবুক, ল্যাপটপ এবং মোবাইল ফোন সুপার ফাস্ট চার্জ করার সুবিধা। ওভারহিটিং প্রটেকশন সমৃদ্ধ।",
+      "featured": false,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "ANK-65W-BLK",
+          "regular_price_taka": 4800,
+          "selling_price_taka": 3850,
+          "color": "Matte Black"
+        },
+        {
+          "sku": "ANK-65W-WHT",
+          "regular_price_taka": 4800,
+          "selling_price_taka": 3850,
+          "color": "Glacier White"
+        }
+      ]
+    },
+    {
+      "slug": "keychron-k2-pro-wireless-mechanical-keyboard",
+      "name_en": "Keychron K2 Pro QMK Wireless Mechanical Keyboard",
+      "name_bn": "কিক্রন কে২ প্রো ওয়্যারলেস মেকানিক্যাল কিবোর্ড",
+      "category_en": "Computers & Gaming",
+      "category_bn": "কম্পিউটার ও গেমিং",
+      "brand": "Keychron",
+      "description_en": "75% compact wireless mechanical keyboard with QMK/VIA programmable keys, hot-swappable switches, sound-absorbing foam, and RGB backlighting. Bluetooth 5.1 and Type-C wired.",
+      "description_bn": "প্রোগ্রামেবল কিযুক্ত ৭৫% কমপ্যাক্ট মেকানিক্যাল কিবোর্ড। হট-সোয়াপ্যাবল সুইচ এবং ব্লুটুথ ও টাইপ-সি ডুয়েল মোড সাপোর্ট। উইন্ডোজ ও ম্যাক উভয়েই ব্যবহারযোগ্য।",
+      "featured": false,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "K2PRO-RED-RGB",
+          "regular_price_taka": 12500,
+          "selling_price_taka": 10499,
+          "color": "RGB Backlight",
+          "storage": "Red Switch (Linear/Silent)"
+        },
+        {
+          "sku": "K2PRO-BRN-RGB",
+          "regular_price_taka": 12500,
+          "selling_price_taka": 10499,
+          "color": "RGB Backlight",
+          "storage": "Brown Switch (Tactile)"
+        },
+        {
+          "sku": "K2PRO-BLU-RGB",
+          "regular_price_taka": 12500,
+          "selling_price_taka": 10499,
+          "color": "RGB Backlight",
+          "storage": "Blue Switch (Clicky)"
+        }
+      ]
+    },
+    {
+      "slug": "philips-daily-collection-1-8l-electric-kettle",
+      "name_en": "Philips 1.8L Stainless Steel Electric Kettle",
+      "name_bn": "ফিলিপস ১.৮ লিটার স্টেইনলেস স্টিল ইলেকট্রিক কেটলি",
+      "category_en": "Home & Kitchen",
+      "category_bn": "হোম ও কিচেন",
+      "brand": "Philips",
+      "description_en": "Durable food-grade stainless steel body with 1800W rapid boil element, auto shut-off, boil-dry safety protection, and 360-degree cordless pirouette base.",
+      "description_bn": "১৮০০ ওয়াট দ্রুত পানি ফুটানোর সুবিধাযুক্ত ফুড-গ্রেড স্টেইনলেস স্টিল ইলেকট্রিক কেটলি। পানি শুকিয়ে যাওয়া রোধে অটো-কাট সুরক্ষা ব্যবস্থা। ১ বছরের ওয়ারেন্টি।",
+      "featured": false,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "PH-KET-SILVER",
+          "regular_price_taka": 3200,
+          "selling_price_taka": 2490,
+          "color": "Brushed Steel"
+        },
+        {
+          "sku": "PH-KET-BLACK",
+          "regular_price_taka": 3400,
+          "selling_price_taka": 2650,
+          "color": "Matte Black Coating"
+        }
+      ]
+    },
+    {
+      "slug": "hazaribagh-pure-cowhide-leather-formal-bifold-wallet",
+      "name_en": "Pure Full-Grain Leather RFID Bifold Wallet",
+      "name_bn": "খাঁটি ফুল-গ্রেইন লেদার আরএফআইডি ওয়ালেট",
+      "category_en": "Leather Goods",
+      "category_bn": "লেদার ও ফ্যাশন এক্সেসরিজ",
+      "brand": "Bengal Craft",
+      "description_en": "Handcrafted from 100% genuine vegetable-tanned Bangladeshi cowhide leather. Includes RFID-blocking protection, 8 card slots, dual cash compartments, and gift box packaging.",
+      "description_bn": "১০০% খাঁটি বাংলাদেশি গরুর চামড়ায় হাতে তৈরি প্রিমিয়াম ওয়ালেট। আরএফআইডি প্রটেকশন সহ ৮টি কার্ড স্লট ও দুটি টাকা রাখার কম্পার্টমেন্ট।",
+      "featured": false,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "WAL-BRN",
+          "regular_price_taka": 1800,
+          "selling_price_taka": 1350,
+          "color": "Vintage Tan Brown"
+        },
+        {
+          "sku": "WAL-BLK",
+          "regular_price_taka": 1800,
+          "selling_price_taka": 1350,
+          "color": "Classic Pitch Black"
+        }
+      ]
+    },
+    {
+      "slug": "apple-iphone-15-pro-max-official-bd",
+      "name_en": "Apple iPhone 15 Pro Max (256GB Natural Titanium)",
+      "name_bn": "অ্যাপল আইফোন ১৫ প্রো ম্যাক্স (২৫৬জিবি)",
+      "category_en": "Smartphones & Tablets",
+      "category_bn": "স্মার্টফোন ও গ্যাজেট",
+      "brand": "Apple",
+      "description_en": "Aerospace-grade titanium design, A17 Pro chip, 5x Telephoto camera, USB-C 10Gbps transfer, and 1-Year Official Apple Care Bangladesh Warranty.",
+      "description_bn": "টাইটানিয়াম বডি, এ১৭ প্রো চিপ, ৫এক্স টেলিফটো ক্যামেরা ও অফিসিয়াল ওয়ারেন্টি সহ।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "IP15PM-256-TI",
+          "regular_price_taka": 189999,
+          "selling_price_taka": 169500,
+          "color": "Natural Titanium",
+          "storage": "256GB"
+        },
+        {
+          "sku": "IP15PM-512-BLK",
+          "regular_price_taka": 219999,
+          "selling_price_taka": 196000,
+          "color": "Black Titanium",
+          "storage": "512GB"
+        }
+      ]
+    },
+    {
+      "slug": "xiaomi-redmi-note-13-pro-5g-official",
+      "name_en": "Xiaomi Redmi Note 13 Pro 5G (8GB/256GB)",
+      "name_bn": "শাওমি রেডমি নোট ১৩ প্রো ৫জি",
+      "category_en": "Smartphones & Tablets",
+      "category_bn": "স্মার্টফোন ও গ্যাজেট",
+      "brand": "Xiaomi",
+      "description_en": "200MP OIS camera, 1.5K 120Hz AMOLED curved display, Snapdragon 7s Gen 2 processor, and 67W turbo charging in the box.",
+      "description_bn": "২০০ মেগাপিক্সেল ওআইএস ক্যামেরা, ১২০হার্জ অ্যামোলেড ডিসপ্লে ও ৬৭ ওয়াট টার্বো চার্জার।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "RN13P-256-PUR",
+          "regular_price_taka": 39999,
+          "selling_price_taka": 34490,
+          "color": "Aurora Purple",
+          "storage": "256GB"
+        },
+        {
+          "sku": "RN13P-256-BLK",
+          "regular_price_taka": 39999,
+          "selling_price_taka": 34490,
+          "color": "Midnight Black",
+          "storage": "256GB"
+        }
+      ]
+    },
+    {
+      "slug": "anker-soundcore-liberty-4-nc-earbuds",
+      "name_en": "Anker Soundcore Liberty 4 NC Wireless Earbuds",
+      "name_bn": "অ্যাংকার সাউন্ডকোর লিবার্টি ৪ এনসি ইয়ারবাডস",
+      "category_en": "Audio & Accessories",
+      "category_bn": "অডিও ও হেডফোন",
+      "brand": "Anker",
+      "description_en": "98.5% noise reduction Adaptive ANC 2.0, Hi-Res LDAC audio, 50-hour total battery life with wireless charging, and IPX4 water resistance.",
+      "description_bn": "৯৮.৫% নয়েজ ক্যান্সেলেশন, হাই-রেজ অডিও ও ৫০ ঘণ্টা ব্যাটারি ব্যাকআপ।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "ANK-L4NC-BLK",
+          "regular_price_taka": 11500,
+          "selling_price_taka": 8950,
+          "color": "Velvet Black"
+        },
+        {
+          "sku": "ANK-L4NC-NAV",
+          "regular_price_taka": 11500,
+          "selling_price_taka": 8950,
+          "color": "Deep Navy"
+        }
+      ]
+    },
+    {
+      "slug": "jbl-flip-6-waterproof-bluetooth-speaker",
+      "name_en": "JBL Flip 6 Portable Waterproof Bluetooth Speaker",
+      "name_bn": "জেবিএল ফ্লিপ ৬ ওয়াটারপ্রুফ ব্লুটুথ স্পিকার",
+      "category_en": "Audio & Accessories",
+      "category_bn": "অডিও ও হেডফোন",
+      "brand": "JBL",
+      "description_en": "Bold JBL Original Pro Sound with 2-way speaker system, IP67 waterproof and dustproof rating, PartyBoost support, and 12 hours of playtime.",
+      "description_bn": "পাওয়ারফুল বেজ, আইপি৬৭ ওয়াটারপ্রুফ রেটিং ও ১২ ঘণ্টা মিউজিক প্লেটাইম।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "JBL-F6-TEAL",
+          "regular_price_taka": 15500,
+          "selling_price_taka": 12400,
+          "color": "Ocean Teal"
+        },
+        {
+          "sku": "JBL-F6-BLK",
+          "regular_price_taka": 15500,
+          "selling_price_taka": 12400,
+          "color": "Squad Black"
+        }
+      ]
+    },
+    {
+      "slug": "logitech-mx-master-3s-wireless-mouse",
+      "name_en": "Logitech MX Master 3S Performance Wireless Mouse",
+      "name_bn": "লজিটেক এমএক্স মাস্টার ৩এস ওয়্যারলেস মাউস",
+      "category_en": "Computers & Gaming",
+      "category_bn": "কম্পিউটার ও গেমিং",
+      "brand": "Logitech",
+      "description_en": "8K DPI Any-Surface tracking (works on glass), MagSpeed electromagnetic scroll wheel, quiet clicks, and multi-device Flow connectivity.",
+      "description_bn": "৮০০০ ডিপিআই সেন্সর, ম্যাগস্পিড স্ক্রল হুইল ও সাইলেন্ট ক্লিক প্রযুক্তি।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "LOGI-MX3S-GRP",
+          "regular_price_taka": 13500,
+          "selling_price_taka": 11200,
+          "color": "Graphite"
+        },
+        {
+          "sku": "LOGI-MX3S-GRY",
+          "regular_price_taka": 13500,
+          "selling_price_taka": 11200,
+          "color": "Pale Gray"
+        }
+      ]
+    },
+    {
+      "slug": "apple-macbook-air-m3-13-inch-256gb",
+      "name_en": "Apple MacBook Air 13.6\" M3 Chip (8GB/256GB)",
+      "name_bn": "অ্যাপল ম্যাকবুক এয়ার এম৩ (২৫৬জিবি)",
+      "category_en": "Computers & Gaming",
+      "category_bn": "কম্পিউটার ও গেমিং",
+      "brand": "Apple",
+      "description_en": "Supercharged by the M3 chip, Liquid Retina display, up to 18 hours battery life, MagSafe 3 charging, and fanless silent aluminum chassis.",
+      "description_bn": "অ্যাপল এম৩ চিপ, লিকুইড রেটিনা ডিসপ্লে ও ১৮ ঘণ্টা ব্যাটারি লাইফ।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "MBA-M3-MID",
+          "regular_price_taka": 148000,
+          "selling_price_taka": 132500,
+          "color": "Midnight",
+          "storage": "256GB"
+        },
+        {
+          "sku": "MBA-M3-STR",
+          "regular_price_taka": 148000,
+          "selling_price_taka": 132500,
+          "color": "Starlight",
+          "storage": "256GB"
+        }
+      ]
+    },
+    {
+      "slug": "aarong-slim-fit-handloom-cotton-shirt",
+      "name_en": "Aarong Taaga Man Slim-Fit Handloom Cotton Shirt",
+      "name_bn": "আড়ং তাগা ম্যান স্লিম-ফিট কটন শার্ট",
+      "category_en": "Fashion & Lifestyle",
+      "category_bn": "পুরুষদের ফ্যাশন",
+      "brand": "Aarong",
+      "description_en": "Breathable 100% Bangladeshi woven cotton casual shirt tailored for humid weather. Features mother-of-pearl buttons and subtle textured weave.",
+      "description_bn": "গরমের জন্য উপযোগী ১০০% সুতি কাপড়ে তৈরি আধুনিক স্লিম-ফিট ক্যাজুয়াল শার্ট।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "ARG-SHRT-M",
+          "regular_price_taka": 2450,
+          "selling_price_taka": 1990,
+          "color": "Olive Sage",
+          "size": "M"
+        },
+        {
+          "sku": "ARG-SHRT-L",
+          "regular_price_taka": 2450,
+          "selling_price_taka": 1990,
+          "color": "Olive Sage",
+          "size": "L"
+        }
+      ]
+    },
+    {
+      "slug": "tangail-pure-katan-festive-silk-saree",
+      "name_en": "Tangail Pure Katan Zari Border Festive Saree",
+      "name_bn": "টাঙ্গাইল পিওর কাতান জরি পাড় উৎসব শাড়ি",
+      "category_en": "Women's Fashion",
+      "category_bn": "নারীদের ফ্যাশন",
+      "brand": "Tangail Tant",
+      "description_en": "Handwoven Tangail Katan silk saree with intricate antique gold zari border and rich pallu. Comes with 1-meter matching running blouse piece.",
+      "description_bn": "হাতে বোনা টাঙ্গাইল কাতান সিল্ক শাড়ি ও ম্যাচিং ব্লাউজ পিস। বিয়ে ও উৎসবের জন্য সেরা।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "TNG-KAT-MAR",
+          "regular_price_taka": 12500,
+          "selling_price_taka": 9450,
+          "color": "Royal Maroon"
+        },
+        {
+          "sku": "TNG-KAT-EMR",
+          "regular_price_taka": 12500,
+          "selling_price_taka": 9450,
+          "color": "Emerald Green"
+        }
+      ]
+    },
+    {
+      "slug": "xiaomi-smart-air-purifier-4-compact",
+      "name_en": "Xiaomi Smart Air Purifier 4 Compact (HEPA 13)",
+      "name_bn": "শাওমি স্মার্ট এয়ার পিউরিফায়ার ৪ কমপ্যাক্ট",
+      "category_en": "Home & Kitchen",
+      "category_bn": "হোম ও কিচেন",
+      "brand": "Xiaomi",
+      "description_en": "3-in-1 True HEPA filtration captures 99.97% of Dhaka dust, PM2.5 particles, and allergens. Whisper-quiet 20dB sleep mode with Mi Home Wi-Fi control.",
+      "description_bn": "ধুলোবালি ও অ্যালার্জি ৯৯.৯৭% দূর করে। স্মার্টফোন অ্যাপ দিয়ে নিয়ন্ত্রণযোগ্য।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "MI-AP4C-WHT",
+          "regular_price_taka": 14500,
+          "selling_price_taka": 11800,
+          "color": "Matte White"
+        }
+      ]
+    },
+    {
+      "slug": "apple-watch-series-9-gps-45mm",
+      "name_en": "Apple Watch Series 9 GPS 45mm (Midnight Aluminum)",
+      "name_bn": "অ্যাপল ওয়াচ সিরিজ ৯ (৪৫ মিমি)",
+      "category_en": "Smartphones & Tablets",
+      "category_bn": "স্মার্টফোন ও গ্যাজেট",
+      "brand": "Apple",
+      "description_en": "S9 SiP dual-core processor, Double Tap gesture, 2000-nit Always-On Retina display, Blood Oxygen & ECG health tracking, and crash detection.",
+      "description_bn": "ডাবল ট্যাপ ফিচার, ২০০০ নিট ডিসপ্লে ও ইসিজি হেলথ মনিটরিং।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "AWS9-45-MID",
+          "regular_price_taka": 54000,
+          "selling_price_taka": 46500,
+          "color": "Midnight"
+        },
+        {
+          "sku": "AWS9-45-STR",
+          "regular_price_taka": 54000,
+          "selling_price_taka": 46500,
+          "color": "Starlight"
+        }
+      ]
+    },
+    {
+      "slug": "bengal-craft-executive-leather-laptop-briefcase",
+      "name_en": "Executive Full-Grain Leather 15.6\" Laptop Briefcase",
+      "name_bn": "অফিসিয়াল লেদার ল্যাপটপ ব্রিফকেস",
+      "category_en": "Leather Goods",
+      "category_bn": "লেদার ও এক্সেসরিজ",
+      "brand": "Bengal Craft",
+      "description_en": "Spacious padded laptop compartment up to 15.6 inches, YKK brass zippers, detachable leather shoulder strap, and water-resistant lining.",
+      "description_bn": "১৫.৬ ইঞ্চি ল্যাপটপ কম্পার্টমেন্ট, ওয়াইকেকে জিপার ও ১০০% আসল চামড়ার ব্যাগ।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "BAG-BRN-15",
+          "regular_price_taka": 6800,
+          "selling_price_taka": 5250,
+          "color": "Chestnut Brown"
+        },
+        {
+          "sku": "BAG-BLK-15",
+          "regular_price_taka": 6800,
+          "selling_price_taka": 5250,
+          "color": "Espresso Black"
+        }
+      ]
+    },
+    {
+      "slug": "philips-problend-750w-mixer-grinder",
+      "name_en": "Philips ProBlend 750W Heavy-Duty Mixer Grinder (3 Jars)",
+      "name_bn": "ফিলিপস ৭৫০ ওয়াট মিক্সার গ্রাইন্ডার",
+      "category_en": "Home & Kitchen",
+      "category_bn": "হোম ও কিচেন",
+      "brand": "Philips",
+      "description_en": "Turbo 750W copper motor built for tough Bangladeshi spice grinding, 3 stainless steel leak-proof jars, and 2-Year Philips Official Warranty.",
+      "description_bn": "৭৫০ ওয়াট কপার মোটর ও ৩টি স্টেইনলেস স্টিল জার সহ অফিসিয়াল ওয়ারেন্টি।",
+      "featured": true,
+      "image_count": 1,
+      "variants": [
+        {
+          "sku": "PH-MG-750",
+          "regular_price_taka": 7900,
+          "selling_price_taka": 6490,
+          "color": "Black & Steel"
+        }
+      ]
+    }
+  ]
+}

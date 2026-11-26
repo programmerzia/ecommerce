@@ -176,7 +176,7 @@ Platform ─┬─ Geo ───────────┐
 |---|---|---|---|
 | **Geo** | divisions, districts, upazilas, delivery zones | `DeliveryZoneResolver::forUpazila()` | built |
 | **Identity** | customers, staff, OTP, roles, permissions, addresses | `auth:customer`, `auth:staff` guards | built (addresses: FND-04) |
-| **Catalog** | brands, categories, products, variants, attributes, images | `ProductCatalog::variantsForSale(ids)` returns price, name and snapshot data (CAT-08) | tables and admin built (CAT-01 to CAT-04); public reads and contract to build |
+| **Catalog** | brands, categories, products, variants, attributes, images | `ProductCatalog::variantsForSale(ids)` returns price, name and snapshot data (CAT-08) | tables and admin built (CAT-01 to CAT-04); contract built (CAT-08: `VariantSnapshot`, prices through `PriceResolver`); public reads to build |
 | **Inventory** | locations, stock counters, reservations, movement ledger | `StockLedger::reserve / release / commit / restock / adjust` | to build |
 | **Promotions** | coupons, redemptions, flash sales, free-delivery rule | `DiscountCalculator::apply(quoteDraft)` | to build |
 | **Cart** | carts, cart items, wishlist | `CartReader::forRequest()` | to build |

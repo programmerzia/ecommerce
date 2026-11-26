@@ -2,6 +2,8 @@
 
 namespace App\Modules\Catalog;
 
+use App\Modules\Catalog\Contracts\ProductCatalog;
+use App\Modules\Catalog\Support\EloquentProductCatalog;
 use App\Platform\Modules\ModuleServiceProvider;
 
 class CatalogServiceProvider extends ModuleServiceProvider
@@ -9,5 +11,6 @@ class CatalogServiceProvider extends ModuleServiceProvider
     public function register(): void
     {
         // Bind this module's Contracts to their implementations here.
+        $this->app->bind(ProductCatalog::class, EloquentProductCatalog::class);
     }
 }

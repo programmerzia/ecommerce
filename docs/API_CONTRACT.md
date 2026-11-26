@@ -446,6 +446,104 @@ Response (`data`, admin only: it contains `purchase_cost`):
 
 `path` is the `path` returned by `POST /admin/uploads` with `purpose=product`; any other string, an upload of another purpose, or a path another image already uses is `VALIDATION_FAILED`. Saving calls `Media::attach`, so the upload is not pruned. `variant_id` must be a live variant of the same product. An image id of another product is `404`. Every call returns the whole gallery in display order (`data` is the `images` array above); the first image is the primary one (`is_primary`), so set the primary by reordering. Writes are audited (`product_image.created`, `.updated`, `.deleted`, `.reordered`).
 
+### 5.12 Public products
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/products` | none | The storefront list: filters, sort, pagination, `facets`. |
+| GET | `/products/{slug}` | none | One product with variants, attribute matrix, gallery, breadcrumb. |
+
+Visible means `status = active`, not deleted, and at least one active variant. Anything else is `404 NOT_FOUND` on the detail and absent from the list. Neither endpoint ever returns `purchase_cost`. Neither is cached in the API (Next.js and the CDN cache the pages).
+
+**List query string** (all optional; an unknown `sort` is `VALIDATION_FAILED`):
+
+| Param | Meaning |
+|---|---|
+| `category` | Category slug; includes every descendant category and products listed there as an additional category. An unknown or inactive slug gives an empty list. |
+| `brand` | Brand slug; several with commas (`brand=sony,bose`). |
+| `min_price`, `max_price` | Integer poisha. A product matches when its selling-price range (`min_price`..`max_price` of its active variants) overlaps the requested range. |
+| `on_sale` | `1`: at least one active variant has `selling_price < regular_price`. |
+| `featured` | `1`: only `is_featured` products. |
+| `rating` | Minimum average rating, 0 to 5. |
+| `attr[code]` | Attribute filter by `value_en`, e.g. `attr[color]=red` or `attr[color]=red,blue` (OR inside one attribute, AND across attributes). Matches products with an active variant holding that value. |
+| `in_stock` | Accepted. Inventory does not exist yet (INV-01), so every product with an active variant counts as in stock. |
+| `q` | Accepted and ignored until CAT-07 (search). |
+| `sort` | `popular` (default: featured first, then units sold), `newest` (first published), `price_asc`, `price_desc` (both by the lowest active-variant price), `rating`, `best_selling`. Ties break by id, newest first. |
+| `page`, `per_page` | As in §1. |
+
+Card (`data[]`). The price is that of the cheapest active variant (ties: the default one), the same figure `min_price`/`price_*` use; `max_price` is the dearest, so a card shows "from" when it is larger than `selling_price`. `variant_id` is the variant the price belongs to (add-to-cart from a card). `flash_sale` is `null` until the flash-sale module exists. `rating.average` is the one non-money decimal in the API.
+
+```json
+{
+  "id": 1, "slug": "sony-wh-1000xm5", "name_en": "Sony WH-1000XM5", "name_bn": "সনি ডব্লিউএইচ-১০০০এক্সএম৫",
+  "brand": { "slug": "sony", "name_en": "Sony", "name_bn": "সনি" },
+  "category": { "slug": "audio", "name_en": "Audio", "name_bn": "অডিও" },
+  "image": "https://api.example.com/storage/media/product/2026/11/01jd....jpg",
+  "thumbnail_url": "https://api.example.com/storage/media/product/2026/11/01jd..._thumb.jpg",
+  "variant_id": 7,
+  "regular_price": { "amount": 4200000, "currency": "BDT" },
+  "selling_price": { "amount": 3699000, "currency": "BDT" },
+  "max_price": { "amount": 3999000, "currency": "BDT" },
+  "discount_percent": 11, "in_stock": true, "is_featured": true,
+  "rating": { "average": 4.7, "count": 128 },
+  "flash_sale": null
+}
+```
+
+`image` and `thumbnail_url` are `null` for a product without images; `brand` is `null` without a brand.
+
+The response carries `meta` (§1) and a top-level `facets` object, computed over the products matching the filters, except that each facet ignores the filter it offers (so the brand facet still lists the other brands after `brand=sony`):
+
+```json
+"facets": {
+  "brands": [{ "id": 1, "slug": "sony", "name_en": "Sony", "name_bn": "সনি", "count": 12 }],
+  "price": { "min": { "amount": 99000, "currency": "BDT" }, "max": { "amount": 4500000, "currency": "BDT" } },
+  "attributes": [{
+    "code": "color", "name_en": "Color", "name_bn": "রং", "display_type": "swatch",
+    "values": [{ "id": 1, "value_en": "Black", "value_bn": "কালো", "swatch_hex": "#000000", "count": 9 }]
+  }],
+  "categories": [{ "id": 2, "slug": "phones", "name_en": "Phones", "name_bn": "ফোন", "count": 8 }]
+}
+```
+
+`categories` are the active children of the requested `category` (top-level categories when none), each counting the matching products in its whole subtree; children with no match are left out. `price.min`/`max` are `null` when nothing matches. Counting an attribute value counts products, not variants.
+
+**Detail** (`GET /products/{slug}`):
+
+```json
+{
+  "id": 1, "slug": "galaxy-s24", "name_en": "Galaxy S24", "name_bn": "গ্যালাক্সি এস২৪",
+  "short_description_en": null, "short_description_bn": null, "description_en": "...", "description_bn": null,
+  "is_featured": false, "cod_allowed": true, "weight_grams": 230,
+  "min_price": { "amount": 17299900, "currency": "BDT" }, "max_price": { "amount": 19499900, "currency": "BDT" },
+  "rating": { "average": 0, "count": 0 }, "published_at": "2026-11-27T10:00:00+00:00",
+  "meta_title": null, "meta_description": null,
+  "brand": { "id": 1, "slug": "samsung", "name_en": "Samsung", "name_bn": "স্যামসাং" },
+  "category": { "id": 2, "slug": "android", "name_en": "Android", "name_bn": "অ্যান্ড্রয়েড" },
+  "breadcrumb": [{ "id": 1, "slug": "phones", "name_en": "Phones", "name_bn": "ফোন" }, { "id": 2, "slug": "android", "name_en": "Android", "name_bn": "অ্যান্ড্রয়েড" }],
+  "attributes": [{
+    "id": 1, "code": "color", "name_en": "Color", "name_bn": "রং", "display_type": "swatch",
+    "values": [{ "id": 1, "value_en": "Black", "value_bn": "কালো", "swatch_hex": "#000000" }]
+  }],
+  "variants": [{
+    "id": 1, "sku": "S24-BLK-256",
+    "regular_price": { "amount": 18500000, "currency": "BDT" }, "selling_price": { "amount": 17299900, "currency": "BDT" },
+    "discount_percent": 6, "is_default": true, "is_active": true,
+    "attribute_value_ids": [1, 3],
+    "availability": { "in_stock": true, "quantity": null }
+  }],
+  "images": [{ "id": 1, "variant_id": null, "path": "product/2026/11/01jd....jpg", "url": "https://...", "thumbnail_url": "https://...",
+    "alt_en": "Front", "alt_bn": null, "sort_order": 0, "is_primary": true }]
+}
+```
+
+- `attributes` lists each option with only the values some variant uses, in the configured order; a variant's `attribute_value_ids` pick one value per attribute. The client disables combinations that no variant offers.
+- `variants` contains every live variant. An inactive one has `is_active: false` and `availability.in_stock: false`: show it greyed out or hide it, do not sell it.
+- `availability.quantity` is `null` (unknown) until INV-01 supplies stock; `in_stock` is `true` for every active variant until then.
+- `images` is the whole gallery; an image with a `variant_id` belongs to that variant (switch the gallery when the variant changes), the first image is primary.
+- `breadcrumb` is root first and ends with the primary category. `meta_title` / `meta_description` are `null` when unset: fall back to the name and short description.
+- `rating` comes from the stored `rating_avg` / `rating_count` (written by Engagement later), so it is `0` / `0` today.
+
 ---
 
 ## 6. Endpoints to build
@@ -470,30 +568,11 @@ Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/g
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/brands` | none | |
-| GET | `/products` | none | Filters: `q`, `category` (slug, includes descendants), `brand`, `min_price`, `max_price`, `in_stock`, `on_sale`, `rating`, `attr[color]=red`. `sort`: `popular`, `newest`, `price_asc`, `price_desc`, `rating`, `best_selling`. Returns `meta` plus `facets`. |
-| GET | `/products/{slug}` | none | Product with variants, attributes, images, availability per variant, rating summary. |
 | GET | `/products/search/suggest?q=` | none | Up to 8 products and 4 categories for the search box. |
 | GET | `/home` | none | Banners and configured sections in one call, cached. Replaces `/products/featured`, `/best-selling`, `/new-arrivals`, which exist as `sort`/filter values on `/products`. |
 | CRUD | `/admin/products`, `/admin/attributes`, product images | `catalog.view` / `catalog.manage` | **Built**: see §5.10 and §5.11. Variants are written through the product's POST/PATCH, so there is no separate `/admin/products/{id}/variants` endpoint. |
 
-Product card shape (lists):
-
-```json
-{
-  "id": 101, "slug": "sony-wh-1000xm5", "name_en": "...", "name_bn": "...",
-  "brand": { "slug": "sony", "name_en": "Sony", "name_bn": "সনি" },
-  "category": { "slug": "audio", "name_en": "...", "name_bn": "..." },
-  "image": "https://.../xm5.webp",
-  "regular_price": { "amount": 4199000, "currency": "BDT" },
-  "selling_price": { "amount": 3699000, "currency": "BDT" },
-  "discount_percent": 12,
-  "in_stock": true,
-  "rating": { "average": 4.7, "count": 128 },
-  "flash_sale": { "ends_at": "2026-12-01T18:00:00+00:00", "claimed_percent": 64 }
-}
-```
-
-`flash_sale` is null when none is active. `rating.average` is the one non-money decimal in the API.
+The public `GET /products` and `GET /products/{slug}` are **built**: see §5.12. `q` (search) and `/products/search/suggest` arrive with CAT-07.
 
 ### 6.3 Cart and wishlist
 
