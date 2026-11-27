@@ -62,40 +62,42 @@ export class ApiError extends Error {
 
 type TokenAudience = "customer" | "staff";
 
-const TOKEN_KEYS: Record<TokenAudience, string> = {
-  customer: "bd_ecom_token",
-  staff: "bd_ecom_staff_token",
-};
+/**
+ * Where the server talks to the API: `API_URL` (server-only, e.g. an internal address) or else the public base.
+ * Server Components, the proxy and the session handlers use it; the browser never does.
+ */
+export const API_SERVER_BASE_URL = (process.env.API_URL?.trim() || API_BASE_URL).replace(/\/$/, "");
 
 /**
- * Token storage. localStorage keeps the mockup-to-API migration simple;
- * moving the token into an httpOnly cookie behind Next route handlers is
- * task FE-09 (see docs/FRONTEND_INTEGRATION.md §6) and only this object changes.
+ * The browser calls the API through the same-origin proxy (app/api/proxy), which attaches the Bearer token from an
+ * httpOnly cookie: page JavaScript never holds a token (FE-09, docs/FRONTEND_INTEGRATION.md §6).
+ * Must match PROXY_PREFIX / SESSION_PREFIX in lib/session/core.ts.
  */
-export const tokenStore = {
-  get(audience: TokenAudience): string | null {
-    if (typeof window === "undefined") return null;
-    try {
-      return window.localStorage.getItem(TOKEN_KEYS[audience]);
-    } catch {
-      return null;
-    }
-  },
-  set(audience: TokenAudience, token: string): void {
-    try {
-      window.localStorage.setItem(TOKEN_KEYS[audience], token);
-    } catch {
-      // storage unavailable (private mode): the session lasts until reload
-    }
-  },
-  clear(audience: TokenAudience): void {
-    try {
-      window.localStorage.removeItem(TOKEN_KEYS[audience]);
-    } catch {
-      // ignore
-    }
-  },
+const BROWSER_PROXY_BASE = "/api/proxy";
+const BROWSER_SESSION_BASE = "/api/session";
+
+/** Readable marker cookies set next to the httpOnly token cookies. They say a session exists; they are not credentials. */
+const SESSION_MARKERS: Record<TokenAudience, string> = {
+  customer: "bd_customer_session",
+  staff: "bd_staff_session",
 };
+
+/** Where tokens were kept before FE-09. Deleted on load: the old token is dropped and the user signs in again. */
+const LEGACY_TOKEN_KEYS = ["bd_ecom_token", "bd_ecom_staff_token"];
+
+if (typeof window !== "undefined") {
+  try {
+    for (const key of LEGACY_TOKEN_KEYS) window.localStorage.removeItem(key);
+  } catch {
+    // storage unavailable: nothing to migrate
+  }
+}
+
+/** Whether a sign-in cookie exists for the audience (browser only; false on the server). The proxy clears it on a 401. */
+export function hasSession(audience: TokenAudience): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie.split(";").some((part) => part.trim() === `${SESSION_MARKERS[audience]}=1`);
+}
 
 function currentLanguage(): Language {
   if (typeof window === "undefined") return "en";
@@ -107,7 +109,10 @@ function currentLanguage(): Language {
 }
 
 export interface RequestOptions {
-  /** Which token to send. Omit for public endpoints. */
+  /**
+   * The endpoint needs a signed-in user. In the browser the proxy attaches the session by path (`/admin/*` staff,
+   * everything else customer), so this is documentation there; on the server use `serverApi` (lib/api/server.ts).
+   */
   auth?: TokenAudience;
   query?: Record<string, string | number | boolean | null | undefined>;
   body?: unknown;
@@ -130,16 +135,24 @@ export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
 
-async function send(
-  method: string,
-  path: string,
-  options: RequestOptions,
-): Promise<{ data: unknown; meta?: PaginationMeta; payload: Record<string, unknown> }> {
-  const url = new URL(API_BASE_URL + path);
-  for (const [key, value] of Object.entries(options.query ?? {})) {
-    if (value !== null && value !== undefined && value !== "") url.searchParams.set(key, String(value));
+function buildUrl(base: string, path: string, query: RequestOptions["query"]): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== null && value !== undefined && value !== "") params.set(key, String(value));
   }
+  const search = params.toString();
+  return base + path + (search ? `?${search}` : "");
+}
 
+/** Browser: the same-origin proxy. Server: the API itself (public calls, or `serverApi` with the cookie's token). */
+const requestBase = () => (typeof window === "undefined" ? API_SERVER_BASE_URL : BROWSER_PROXY_BASE);
+
+async function sendTo(
+  url: string,
+  method: string,
+  options: RequestOptions,
+  bearer?: string | null,
+): Promise<{ data: unknown; meta?: PaginationMeta; payload: Record<string, unknown> }> {
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Accept-Language": currentLanguage(),
@@ -147,11 +160,7 @@ async function send(
   if (options.body !== undefined && !options.formData) headers["Content-Type"] = "application/json";
   if (options.guestToken) headers["X-Guest-Token"] = options.guestToken;
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
-
-  if (options.auth) {
-    const token = tokenStore.get(options.auth);
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
+  if (bearer) headers.Authorization = `Bearer ${bearer}`;
 
   let response: Response;
   try {
@@ -160,7 +169,10 @@ async function send(
       headers,
       body: options.formData ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: options.signal,
+      // Same-origin calls carry the session cookies; nothing is sent to other origins.
+      ...(typeof window !== "undefined" ? { credentials: "same-origin" as const } : {}),
       ...(options.next ? { next: options.next } : {}),
+      ...(bearer ? { cache: "no-store" as const } : {}),
     });
   } catch {
     throw new ApiError("NETWORK_ERROR", "Could not reach the server. Check your connection and try again.", 0);
@@ -170,8 +182,7 @@ async function send(
   const payload = await response.json().catch(() => null);
 
   if (!response.ok || !payload?.success) {
-    if (response.status === 401 && options.auth) tokenStore.clear(options.auth);
-
+    // A 401 for a signed-in call: the proxy has already cleared the stale cookies.
     throw new ApiError(
       payload?.code ?? "SERVER_ERROR",
       payload?.message ?? "Something went wrong. Please try again.",
@@ -182,6 +193,22 @@ async function send(
   }
 
   return { data: payload.data, meta: payload.meta, payload };
+}
+
+const send = (method: string, path: string, options: RequestOptions) => sendTo(buildUrl(requestBase(), path, options.query), method, options);
+
+/**
+ * Server-side call with an explicit Bearer token, straight to the API. Only for `serverApi` (lib/api/server.ts),
+ * which reads the token from the httpOnly cookie. Never call this from browser code.
+ */
+export function sendWithBearer(method: string, path: string, options: RequestOptions, bearer: string | null) {
+  if (typeof window !== "undefined") throw new Error("sendWithBearer is server-only");
+  return sendTo(buildUrl(API_SERVER_BASE_URL, path, options.query), method, options, bearer);
+}
+
+/** Sign-in and sign-out: the Next route handlers under /api/session that set and clear the httpOnly cookies. */
+export async function sessionPost<T>(path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+  return (await sendTo(BROWSER_SESSION_BASE + path, "POST", { ...options, body })).data as T;
 }
 
 export const api = {

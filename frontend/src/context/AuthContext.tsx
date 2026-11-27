@@ -7,7 +7,7 @@ import { ApiCustomer, ApiError, customerAuth, toCustomer } from "@/lib/api";
 interface AuthContextType {
   user: Customer | null;
   isLoggedIn: boolean;
-  /** True while the stored token is being exchanged for the profile on first load. */
+  /** True while the session cookie is being exchanged for the profile on first load. */
   isLoading: boolean;
   /** Called after a successful OTP verification. */
   completeLogin: (customer: ApiCustomer) => void;
@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
 
-  // Load the profile from the stored token. The client clears the token on 401, so a dead session just ends up signed out.
+  // Restore the session from the httpOnly cookie (FE-09). The proxy clears a dead cookie on 401, so it just ends up signed out.
   useEffect(() => {
     if (!customerAuth.hasSession()) {
       setIsLoading(false);
@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await customerAuth.logout();
     } catch {
-      // the local token is cleared either way
+      // the session handler clears the cookie either way
     }
   }, []);
 

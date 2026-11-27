@@ -1,7 +1,7 @@
 /** Customer sign-in (phone + OTP) and staff sign-in. Endpoints: docs/API_CONTRACT.md §5.1. */
 
 import type { Customer } from "@/types";
-import { api, tokenStore } from "./client";
+import { api, hasSession, sessionPost } from "./client";
 
 export interface ApiCustomer {
   /** Opaque public id (ULID). There is no numeric customer id on the wire. */
@@ -31,10 +31,9 @@ export const toCustomer = (c: ApiCustomer): Customer => ({
   email: c.email ?? undefined,
 });
 
+/** What the session handlers return: the API's login answer without the token (it is in an httpOnly cookie). */
 interface LoginResult {
-  token: string;
-  token_type: "Bearer";
-  expires_at: string;
+  expires_at: string | null;
 }
 
 export const customerAuth = {
@@ -43,11 +42,11 @@ export const customerAuth = {
 
   /** Step 2. Creates the account on first use. Throws ApiError OTP_INVALID for a wrong or expired code. */
   async verifyOtp(phone: string, code: string, name?: string): Promise<{ customer: ApiCustomer; isNew: boolean }> {
-    const result = await api.post<LoginResult & { customer: ApiCustomer; is_new_customer: boolean }>(
-      "/auth/verify-otp",
-      { phone, code, name, device_name: "web" },
-    );
-    tokenStore.set("customer", result.token);
+    const result = await sessionPost<LoginResult & { customer: ApiCustomer; is_new_customer: boolean }>("/customer/verify-otp", {
+      phone,
+      code,
+      name,
+    });
     return { customer: result.customer, isNew: result.is_new_customer };
   },
 
@@ -56,39 +55,27 @@ export const customerAuth = {
   updateProfile: (changes: Partial<Pick<ApiCustomer, "name" | "email" | "locale">>) =>
     api.put<ApiCustomer>("/auth/profile", changes, { auth: "customer" }),
 
-  async logout(): Promise<void> {
-    try {
-      await api.post("/auth/logout", undefined, { auth: "customer" });
-    } finally {
-      tokenStore.clear("customer");
-    }
+  /** Revokes the token upstream and clears the cookie (the handler clears it even when the API is unreachable). */
+  logout: async (): Promise<void> => {
+    await sessionPost("/customer/logout");
   },
 
-  hasSession: () => tokenStore.get("customer") !== null,
+  hasSession: () => hasSession("customer"),
 };
 
 export const staffAuth = {
   async login(email: string, password: string): Promise<ApiStaff> {
-    const result = await api.post<LoginResult & { staff: ApiStaff }>("/admin/auth/login", {
-      email,
-      password,
-      device_name: "admin-web",
-    });
-    tokenStore.set("staff", result.token);
+    const result = await sessionPost<LoginResult & { staff: ApiStaff }>("/staff/login", { email, password });
     return result.staff;
   },
 
   me: () => api.get<ApiStaff>("/admin/auth/me", { auth: "staff" }),
 
-  async logout(): Promise<void> {
-    try {
-      await api.post("/admin/auth/logout", undefined, { auth: "staff" });
-    } finally {
-      tokenStore.clear("staff");
-    }
+  logout: async (): Promise<void> => {
+    await sessionPost("/staff/logout");
   },
 
-  hasSession: () => tokenStore.get("staff") !== null,
+  hasSession: () => hasSession("staff"),
 };
 
 /** `can(staff, "orders.manage")` for conditional rendering in the admin. Pure; components use `useStaff().can(permission)`. */

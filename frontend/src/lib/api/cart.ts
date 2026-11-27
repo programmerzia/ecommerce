@@ -6,7 +6,7 @@
  */
 
 import type { Language } from "@/types";
-import { api, tokenStore } from "./client";
+import { api, hasSession } from "./client";
 import { formatMoney, type Money } from "./money";
 import type { ApiProductCard } from "./catalog";
 
@@ -191,7 +191,7 @@ export function removedNoticeText(notice: ApiCartNotice, language: Language): st
 
 /** Customer Bearer token when signed in, else the guest token (sent in addition: the API ignores it for customers except on merge). */
 function owner(createGuest: boolean) {
-  const token = tokenStore.get("customer") ? undefined : createGuest ? guestToken.getOrCreate() : guestToken.get() ?? undefined;
+  const token = hasSession("customer") ? undefined : createGuest ? guestToken.getOrCreate() : guestToken.get() ?? undefined;
   return { auth: "customer" as const, guestToken: token };
 }
 

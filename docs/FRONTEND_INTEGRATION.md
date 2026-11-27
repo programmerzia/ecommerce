@@ -10,7 +10,8 @@ The storefront and the admin in `frontend/` are finished as an interactive mocku
 
 | File | Contents |
 |---|---|
-| `client.ts` | `api.get/post/put/patch/delete/paginated`, `ApiError`, `tokenStore`, `newIdempotencyKey()`, `API_ENABLED` |
+| `client.ts` | `api.get/post/put/patch/delete/paginated`, `ApiError`, `hasSession()`, `newIdempotencyKey()`; in the browser every call goes through the same-origin proxy (§6) |
+| `server.ts` | `serverApi`: signed-in calls from Server Components, with the token read from the cookie (§6). Import from `@/lib/api/server`, not `@/lib/api` |
 | `money.ts` | `Money` type, `formatMoney()`, `takaToPoisha()`, `poishaToTaka()` |
 | `auth.ts` | `customerAuth` (OTP sign-in, profile, logout), `staffAuth`, `can()` |
 | `locations.ts` | `locations.divisions/districts/upazilas/calculateDelivery` |
@@ -99,7 +100,7 @@ Recommended approach: keep the existing component props, and convert in the API 
 | Search suggestions, cart, checkout, account, admin | Client, through contexts or hooks | Personal and interactive |
 | Stock and price on the product page | Server render, then a client refresh on mount | A cached page must not show stale stock at the moment of purchase |
 
-Server Components have no access to `localStorage`, so server-side calls are public endpoints only until FE-09 moves the token into a cookie.
+Public pages call `api` with `next: { revalidate }` and read no cookies, so they stay cached. A signed-in Server Component uses `serverApi` from `@/lib/api/server`, which reads the session cookie and therefore makes that page dynamic (§6).
 
 ---
 
@@ -130,9 +131,45 @@ Render `language === "bn" ? item.name_bn : item.name_en`. The pseudo-districts "
 
 ## 6. Token storage (FE-09)
 
-`tokenStore` keeps the token in `localStorage`. That is acceptable while integrating and unsuitable for production, because any injected script can read it.
+Built. No Bearer token is readable by page JavaScript: it lives in an httpOnly cookie that only Next route handlers read. The design differs from the first sketch in three ways: a readable marker cookie per audience, path-based token selection in the proxy, and the token-issuing endpoints being refused by the proxy.
 
-Target design: Next route handlers under `frontend/src/app/api/session/` call the Laravel auth endpoints server-side and set the token in an `httpOnly`, `Secure`, `SameSite=Lax` cookie. Browser calls go to a Next proxy route that reads the cookie and adds the `Authorization` header. Only `tokenStore` and `API_BASE_URL` change; every caller of `api.*` stays the same. This also lets Server Components make authenticated calls.
+**Route handlers** (`frontend/src/app/api/`):
+
+| Route | Does |
+|---|---|
+| `POST /api/session/customer/verify-otp` | Body `{ phone, code, name? }`. Calls `POST /auth/verify-otp` (adds `device_name: "web"`), sets the customer cookies, returns the API envelope without `token` / `token_type` (`{ customer, is_new_customer, expires_at }`). A failure (422 `OTP_INVALID`, 429 with `Retry-After`) is returned unchanged. |
+| `POST /api/session/customer/logout` | Revokes the token (`POST /auth/logout`) and clears the customer cookies, even when the API is unreachable. |
+| `POST /api/session/staff/login` | Body `{ email, password }`. Calls `POST /admin/auth/login` (`device_name: "admin-web"`), sets the staff cookies, returns `{ staff, expires_at }`. |
+| `POST /api/session/staff/logout` | Revokes (`POST /admin/auth/logout`) and clears the staff cookies. |
+| `GET/POST/PUT/PATCH/DELETE /api/proxy/<api path>` | Forwards to `<API base>/<api path>` with the query string. Attaches the staff token for `admin/*` paths and the customer token for every other path, never the other one. Streams the request body (JSON and multipart uploads) and the response body. |
+
+`send-otp`, the profile and every other call go through the proxy. The proxy refuses (404) `auth/verify-otp`, `admin/auth/login` and both logouts: the first two would hand the token to page JavaScript, the logouts must clear the cookie.
+
+**Cookies.** All `Path=/`, `SameSite=Lax`, `Secure` in production (`SESSION_COOKIE_SECURE=false` turns that off for a production build served over plain http on a LAN host; never in a real deployment), and they expire at the token's `expires_at`.
+
+| Cookie | httpOnly | Value |
+|---|---|---|
+| `bd_customer_token` | yes | customer Bearer token |
+| `bd_customer_session` | no | `1`: a customer session exists |
+| `bd_staff_token` | yes | staff Bearer token |
+| `bd_staff_session` | no | `1`: a staff session exists |
+
+The marker cookies are not credentials. `hasSession(audience)` reads them so the client can decide without a round trip whether to restore the profile on load (`AuthContext`, `StaffContext` call `customerAuth.profile()` / `staffAuth.me()` through the proxy) and whether to send the guest cart token. The guest cart token (`X-Guest-Token`) stays in `localStorage`: it is not an account credential.
+
+**Proxy rules** (`frontend/src/lib/session/core.ts`, unit tested in `tests/session-proxy.test.mjs`):
+
+- Target: only the configured API base (`API_URL`, else `NEXT_PUBLIC_API_URL`). Empty, `.` and `..` segments, encoded `/` or `\`, `:` and `@` in a segment are refused (404), and the built URL must stay under the base origin and path.
+- Request headers forwarded: `Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Idempotency-Key`, `X-Guest-Token`, `X-Request-Id`. The browser's `Cookie` and `Authorization` are never forwarded.
+- Response: status and body unchanged (401, 409, 422 envelopes included); headers `Content-Type`, `Content-Disposition`, `Cache-Control`, `Retry-After`, `X-Request-Id`, `X-RateLimit-*`, `ETag`, `Last-Modified`, `Location`. `Set-Cookie` from the API is dropped. An answer made with a token gets `Cache-Control: private, no-store`.
+- A 401 from the API clears the cookies of that path's audience, so a stale session ends up signed out on the next call.
+
+**CSRF.** The cookies authenticate writes, so every non-GET/HEAD/OPTIONS request to the proxy and the session handlers must be same-origin: `Sec-Fetch-Site: same-origin` when the browser sends it, else an `Origin` whose host equals the request's `Host` (or `X-Forwarded-Host`). A request with neither header is refused too. The refusal is `403 CROSS_SITE_REQUEST`. With `SameSite=Lax` a cross-site form POST or `fetch` does not carry the cookie in the first place; the header check is the second layer (it also covers same-site, cross-origin pages such as another subdomain). The API's GET endpoints change nothing, so GET is not checked.
+
+**Server Components.** `serverApi` (`@/lib/api/server`) reads the token cookie of the path's audience with `cookies()` and calls the API directly with `cache: "no-store"`. Only signed-in pages may use it: reading cookies makes a page dynamic, so the `revalidate = 60` storefront pages keep using `api` and stay cached. A Server Component cannot set cookies, so a 401 there throws `ApiError`; the next browser call through the proxy clears the stale cookie.
+
+**Migration.** The old `localStorage` keys `bd_ecom_token` and `bd_ecom_staff_token` are deleted when the app loads; anyone signed in before FE-09 signs in again.
+
+**Configuration.** `API_URL` (server only, optional) points the proxy and Server Components at an internal API address; without it they use `NEXT_PUBLIC_API_URL`. The browser no longer calls the API origin, so the API's CORS settings are not involved for the web app. Photos are still loaded from the API's media origin.
 
 ---
 

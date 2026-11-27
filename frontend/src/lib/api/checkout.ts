@@ -7,7 +7,7 @@
  */
 
 import type { Language } from "@/types";
-import { api, ApiError, newIdempotencyKey, tokenStore } from "./client";
+import { api, ApiError, newIdempotencyKey, hasSession } from "./client";
 import { guestToken } from "./cart";
 import type { Money } from "./money";
 import { couponDetails, couponErrorText, isCouponErrorCode, type CouponErrorInput } from "./coupons";
@@ -105,7 +105,7 @@ export interface PlacedOrder {
 
 /** Same owner rule as the cart: the customer's Bearer token, else the guest token the cart created. */
 function owner() {
-  return { auth: "customer" as const, guestToken: tokenStore.get("customer") ? undefined : guestToken.get() ?? undefined };
+  return { auth: "customer" as const, guestToken: hasSession("customer") ? undefined : guestToken.get() ?? undefined };
 }
 
 export const checkoutApi = {

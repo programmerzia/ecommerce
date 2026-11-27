@@ -5,7 +5,7 @@ import { ApiError, ApiStaff, can as staffCan, staffAuth } from "@/lib/api";
 
 interface StaffContextType {
   staff: ApiStaff | null;
-  /** True while a stored staff token is being checked with the API. */
+  /** True while the staff session cookie is being checked with the API. */
   isLoading: boolean;
   /** Whether the signed-in staff member holds the permission, e.g. can("orders.manage"). False when signed out. */
   can: (permission: string) => boolean;
@@ -15,7 +15,7 @@ interface StaffContextType {
 
 const StaffContext = createContext<StaffContextType | undefined>(undefined);
 
-/** Staff session for the admin area. Separate from the customer session: own token, own endpoints (/admin/auth/*). */
+/** Staff session for the admin area. Separate from the customer session: own httpOnly cookie, own endpoints (/admin/auth/*). */
 export function StaffProvider({ children }: { children: React.ReactNode }) {
   const [staff, setStaff] = useState<ApiStaff | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -30,7 +30,7 @@ export function StaffProvider({ children }: { children: React.ReactNode }) {
       .me()
       .then((me) => !cancelled && setStaff(me))
       .catch((e) => {
-        // 401: the client already dropped the token. Other failures leave the token alone and show the login page.
+        // 401: the proxy already cleared the cookie. Other failures leave it alone and show the login page.
         if (!cancelled && e instanceof ApiError && e.status === 401) setStaff(null);
       })
       .finally(() => !cancelled && setIsLoading(false));
@@ -48,7 +48,7 @@ export function StaffProvider({ children }: { children: React.ReactNode }) {
     try {
       await staffAuth.logout();
     } catch {
-      // the local token is cleared either way
+      // the session handler clears the cookie either way
     }
   }, []);
 
