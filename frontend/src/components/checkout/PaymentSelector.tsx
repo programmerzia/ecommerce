@@ -3,19 +3,20 @@
 import React from "react";
 import { Banknote, CreditCard, ShieldCheck } from "lucide-react";
 import { PaymentMethod } from "@/types";
+import { reasonText, type PaymentMethodInfo } from "@/lib/api";
 import { useLocale } from "@/context/LocaleContext";
 
 interface PaymentSelectorProps {
   selectedMethod: PaymentMethod;
   onChange: (method: PaymentMethod) => void;
-  /** False when the delivery quote says cash on delivery is not offered for the chosen area. */
-  codAvailable?: boolean;
+  /** The server's list (GET /payment/methods) with `available` and `reason`; null while it loads. */
+  methods: PaymentMethodInfo[] | null;
 }
 
 export function PaymentSelector({
   selectedMethod,
   onChange,
-  codAvailable = true,
+  methods,
 }: PaymentSelectorProps) {
   const { language } = useLocale();
 
@@ -78,14 +79,15 @@ export function PaymentSelector({
       <div className="space-y-3">
         {METHODS.map((method) => {
           const isSelected = selectedMethod === method.id;
-          const isDisabled = method.id === "cod" && !codAvailable;
+          const info = methods?.find((m) => m.code === method.id);
+          const isDisabled = !info || !info.available;
 
           return (
             <div
               key={method.id}
               onClick={() => !isDisabled && onChange(method.id)}
               aria-disabled={isDisabled}
-              className={`${isDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"} p-4 rounded-xl border-2 transition flex items-start justify-between gap-3 ${
+              className={`${isDisabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"} p-4 rounded-xl border-2 transition flex items-start justify-between gap-3 ${
                 isSelected
                   ? "border-emerald-600 dark:border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30 shadow-subtle ring-2 ring-emerald-500/10"
                   : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-850"
@@ -99,7 +101,7 @@ export function PaymentSelector({
                     checked={isSelected}
                     disabled={isDisabled}
                     onChange={() => onChange(method.id)}
-                    className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-700 cursor-pointer"
+                    className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-700 cursor-pointer disabled:cursor-not-allowed"
                   />
                 </div>
 
@@ -108,7 +110,7 @@ export function PaymentSelector({
                     <span className="text-sm font-bold text-slate-900 dark:text-white">
                       {language === "bn" ? method.titleBn : method.titleEn}
                     </span>
-                    {method.badge && (
+                    {method.badge && !isDisabled && (
                       <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${method.badgeColor}`}>
                         {method.badge}
                       </span>
@@ -117,6 +119,11 @@ export function PaymentSelector({
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                     {language === "bn" ? method.descBn : method.descEn}
                   </p>
+                  {info && !info.available && (
+                    <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1" data-testid={`method-reason-${method.id}`}>
+                      {reasonText(info.reason, language)}
+                    </p>
+                  )}
                 </div>
               </div>
 

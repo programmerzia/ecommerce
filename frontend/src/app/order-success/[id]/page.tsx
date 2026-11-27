@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use } from "react";
+import React, { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Package, Printer, ArrowRight, Home, PhoneCall } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
@@ -9,6 +9,8 @@ import { useOrders } from "@/context/OrderContext";
 import { useLocale } from "@/context/LocaleContext";
 import { formatPrice } from "@/lib/formatters";
 import { InvoiceView } from "@/components/tracking/InvoiceView";
+import { OrderReceiptView } from "@/components/checkout/OrderReceiptView";
+import { receiptStore, type OrderReceipt } from "@/lib/api";
 
 export default function OrderSuccessPage({
   params,
@@ -19,7 +21,15 @@ export default function OrderSuccessPage({
   const { getOrderById } = useOrders();
   const { language } = useLocale();
 
+  // A just-placed order comes from the API: the checkout leaves its receipt in this tab's session storage.
+  // The orders endpoints land in the next task; until then only mock orders have a full invoice.
+  const [receipt, setReceipt] = useState<OrderReceipt | null | undefined>(undefined);
+  useEffect(() => setReceipt(receiptStore.get(resolvedParams.id)), [resolvedParams.id]);
+
   const order = getOrderById(resolvedParams.id);
+
+  if (receipt) return <OrderReceiptView receipt={receipt} />;
+  if (receipt === undefined && !order) return <div className="min-h-screen bg-slate-50 dark:bg-slate-950" aria-busy="true" />;
 
   if (!order) {
     return (

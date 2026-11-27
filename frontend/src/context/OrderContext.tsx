@@ -1,25 +1,10 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { Order, OrderStatus, PaymentMethod, PaymentStatus, Address, OrderItem } from "@/types";
-
-interface PlaceOrderInput {
-  customerName: string;
-  customerPhone: string;
-  customerEmail?: string;
-  address: Address;
-  items: OrderItem[];
-  subtotal: number;
-  deliveryCharge: number;
-  discount: number;
-  couponCode?: string;
-  grandTotal: number;
-  paymentMethod: PaymentMethod;
-}
+import { Order, OrderStatus, PaymentStatus } from "@/types";
 
 interface OrderContextType {
   orders: Order[];
-  placeOrder: (input: PlaceOrderInput) => Order;
   updateOrderStatus: (
     orderId: string,
     newStatus: OrderStatus,
@@ -197,47 +182,6 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const placeOrder = (input: PlaceOrderInput): Order => {
-    const isOnline = input.paymentMethod !== "cod";
-    const initialStatus: OrderStatus = isOnline ? "Confirmed" : "Pending Confirmation";
-    const initialPaymentStatus: PaymentStatus = isOnline ? "completed" : "pending";
-    const nowIso = new Date().toISOString();
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const orderNumber = `ORD-${Date.now().toString().slice(-4)}${randomSuffix}`;
-
-    const newOrder: Order = {
-      id: `ord-${Date.now()}`,
-      orderNumber,
-      customerName: input.customerName,
-      customerPhone: input.customerPhone,
-      customerEmail: input.customerEmail,
-      address: input.address,
-      items: input.items,
-      subtotal: input.subtotal,
-      deliveryCharge: input.deliveryCharge,
-      discount: input.discount,
-      couponCode: input.couponCode,
-      grandTotal: input.grandTotal,
-      paymentMethod: input.paymentMethod,
-      paymentStatus: initialPaymentStatus,
-      orderStatus: initialStatus,
-      createdAt: nowIso,
-      timeline: [
-        {
-          status: initialStatus,
-          timestamp: nowIso,
-          note: isOnline
-            ? `Online payment via ${input.paymentMethod.toUpperCase()} confirmed.`
-            : "Cash on Delivery order recorded. Pending phone verification.",
-        },
-      ],
-    };
-
-    const updated = [newOrder, ...orders];
-    saveOrders(updated);
-    return newOrder;
-  };
-
   const updateOrderStatus = (
     orderId: string,
     newStatus: OrderStatus,
@@ -293,7 +237,6 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     <OrderContext.Provider
       value={{
         orders,
-        placeOrder,
         updateOrderStatus,
         getOrderById,
         getOrderByNumber,

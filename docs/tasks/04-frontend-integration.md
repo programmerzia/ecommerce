@@ -12,7 +12,7 @@ Every task ends the same way: with `NEXT_PUBLIC_API_URL` set, the screens in the
 | [x] | FE-04 | Catalog | L | Home, listing, search and product pages render from the API in Server Components; filters and sort are query parameters; `mock-products.ts` and `lib/catalog.ts` removed | CAT-05, CAT-06, CAT-07 | |
 | [x] | FE-05 | Cart | M | `CartContext` holds the server cart; guest token created once; quantity and price notices shown; merge after sign-in; `cart-calculations.ts` removed | CRT-02, CRT-03 | |
 | [x] | FE-06 | Wishlist | S | Server wishlist when signed in; local list for guests synced on sign-in | CRT-05 | |
-| [ ] | FE-07 | Checkout | L | Summary from `/checkout/calculate`; place-order with one idempotency key per attempt; handles `CHECKOUT_TOTAL_CHANGED` by showing the new total and asking again; handles `OUT_OF_STOCK` per line | CHK-02, CHK-04 | |
+| [x] | FE-07 | Checkout | L | Summary from `/checkout/calculate`; place-order with one idempotency key per attempt; handles `CHECKOUT_TOTAL_CHANGED` by showing the new total and asking again; handles `OUT_OF_STOCK` per line | CHK-02, CHK-04 | |
 | [ ] | FE-08 | Online payment | M | Redirect to the gateway; return page polls payment status; retry on failure; `BkashSimulatorModal` removed | PAY-03, PAY-07 | |
 | [ ] | FE-09 | Token in an httpOnly cookie | M | Route handlers and proxy as described in FRONTEND_INTEGRATION §6; no token in `localStorage`; Server Components can make signed-in calls | built | |
 | [ ] | FE-10 | Orders and tracking | M | Account orders, order detail, order success and track-order pages from the API; stepper driven by `display_status` and `timeline`; `OrderContext` mock removed | ORD-04 | |

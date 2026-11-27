@@ -1,127 +1,245 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
-  Truck,
-  CheckCircle2,
   Lock,
   ArrowRight,
   ChevronRight,
   ShoppingBag,
-  ArrowLeft,
+  AlertCircle,
+  Truck,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { AddressCascader } from "@/components/checkout/AddressCascader";
 import { PaymentSelector } from "@/components/checkout/PaymentSelector";
-import { BkashSimulatorModal } from "@/components/checkout/BkashSimulatorModal";
+import { etaLabel } from "@/components/checkout/address-logic";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
-import { useOrders } from "@/context/OrderContext";
 import { useLocale } from "@/context/LocaleContext";
-import { DeliveryQuote, cartItemImage, isBuyable, itemName, itemVariantLabel, poishaToTaka } from "@/lib/api";
-import { Address, PaymentMethod, OrderItem } from "@/types";
-import { formatPrice } from "@/lib/formatters";
+import {
+  checkoutApi,
+  classifyCheckoutError,
+  createAttemptKeys,
+  failureText,
+  formatMoney,
+  cartItemImage,
+  itemName,
+  itemVariantLabel,
+  receiptStore,
+  validationByField,
+  type CheckoutFailure,
+  type CheckoutQuote,
+  type PaymentMethodInfo,
+  type PlaceOrderBody,
+} from "@/lib/api";
+import { Address, PaymentMethod } from "@/types";
+
+const inputClass =
+  "w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-medium text-slate-900 dark:text-white";
+
+function FieldError({ message }: { message?: string }) {
+  return message ? (
+    <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1" role="alert">
+      {message}
+    </p>
+  ) : null;
+}
+
+function Banner({ children, tone = "error", testId }: { children: React.ReactNode; tone?: "error" | "warn"; testId?: string }) {
+  const palette =
+    tone === "warn"
+      ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-200"
+      : "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-300";
+  return (
+    <div className={`${palette} border p-3 rounded-xl text-xs flex items-start gap-2`} role="alert" data-testid={testId}>
+      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+      <div className="space-y-1.5 min-w-0">{children}</div>
+    </div>
+  );
+}
 
 export default function CheckoutPage() {
-  const { items: cartLines, subtotal: subtotalMoney, discountTotal, total, coupon, deliveryFee, setDeliveryFee, clearCart, isLoading: cartLoading } = useCart();
-  // Boundary until FE-07 (checkout and orders are still mock): lines come from the SERVER cart, sold-out lines are left out,
-  // and the API's poisha become the taka the mock order and summary use. The server already did all the pricing.
-  const items = cartLines.filter(isBuyable);
-  const subtotal = poishaToTaka(subtotalMoney.amount);
-  const discount = poishaToTaka(discountTotal.amount);
-  const grandTotal = poishaToTaka(total.amount) + deliveryFee; // delivery quote is added here only because there is no /checkout/calculate yet
-  const { user } = useAuth();
-  const { placeOrder } = useOrders();
+  const { items: cartLines, cart, isLoading: cartLoading, refresh: refreshCart } = useCart();
+  const { user, isLoading: authLoading } = useAuth();
   const { language, t } = useLocale();
+  const bn = language === "bn";
   const router = useRouter();
 
-  // Contact form state
-  const [customerName, setCustomerName] = useState(user?.name || "Ziaur Rahman");
-  const [customerPhone, setCustomerPhone] = useState(user?.phone || "01712345678");
-  const [customerEmail, setCustomerEmail] = useState(user?.email || "ziaur.rahman@example.com");
+  // Contact: signed-in customers start from their account, guests from nothing. No placeholder data is posted.
+  const [customerName, setCustomerName] = useState(user?.name ?? "");
+  const [customerPhone, setCustomerPhone] = useState(user?.phone ?? "");
+  const [customerEmail, setCustomerEmail] = useState(user?.email ?? "");
+  useEffect(() => {
+    if (!user) return;
+    setCustomerName((v) => v || user.name || "");
+    setCustomerPhone((v) => v || user.phone || "");
+    setCustomerEmail((v) => v || user.email || "");
+  }, [user]);
 
-  // Address state
   const [address, setAddress] = useState<Address>({
-    fullName: user?.name || "Ziaur Rahman",
-    phone: user?.phone || "01712345678",
-    division: "Dhaka",
-    district: "Dhaka (City)",
-    upazila: "Dhanmondi",
-    streetAddress: "House 42, Road 7/A, Dhanmondi R/A",
+    fullName: "",
+    phone: "",
+    division: "",
+    district: "",
+    upazila: "",
+    streetAddress: "",
     deliveryZone: "inside_dhaka",
   });
+  const upazilaId = address.upazilaId ?? null;
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+  const [methods, setMethods] = useState<PaymentMethodInfo[] | null>(null);
+  const [quote, setQuote] = useState<CheckoutQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteFailure, setQuoteFailure] = useState<CheckoutFailure | null>(null);
+  /** Set after CHECKOUT_TOTAL_CHANGED: the total the shopper last saw, until they confirm the new one. */
+    const [pending, setPending] = useState<{ from: CheckoutQuote["grand_total"] } | null>(null);
+  /** Bumped to force the quote and the method list to be read again (after a stock or COD error, or a retry). */
+  const [reload, setReload] = useState(0);
 
-  // The delivery quote comes from the API. The cart (still mock) holds the fee in taka, so convert at this boundary only.
-  const [deliveryQuote, setDeliveryQuote] = useState<DeliveryQuote | null>(null);
-  const codAvailable = deliveryQuote?.cod_available ?? true;
+  // The cart itself is read-only here. Lines that cannot be bought are not in the quote.
+  const hasLines = cartLines.some((l) => l.in_stock && l.quantity > 0);
+
+  // Payment methods for the area. An unavailable method stays visible with its reason.
   useEffect(() => {
-    if (deliveryQuote) setDeliveryFee(poishaToTaka(deliveryQuote.delivery_charge.amount));
-  }, [deliveryQuote]);
+    if (upazilaId === null || !hasLines) return;
+    const controller = new AbortController();
+    checkoutApi
+      .paymentMethods(upazilaId, controller.signal)
+      .then((res) => {
+        setMethods(res.methods);
+        // Move off a method the server will not take.
+        setPaymentMethod((current) => {
+          const chosen = res.methods.find((m) => m.code === current);
+          if (chosen?.available) return current;
+          return res.methods.find((m) => m.available)?.code ?? current;
+        });
+      })
+      .catch((e) => {
+        if (controller.signal.aborted) return;
+        setMethods(null);
+        setQuoteFailure(classifyCheckoutError(e));
+      });
+    return () => controller.abort();
+  }, [upazilaId, hasLines, cart, reload]);
+
+  // The quote: the server prices everything, again whenever the area, the method or the cart changes.
   useEffect(() => {
-    if (!codAvailable && paymentMethod === "cod") setPaymentMethod("bkash");
-  }, [codAvailable, paymentMethod]);
-  const [isBkashModalOpen, setIsBkashModalOpen] = useState(false);
+    if (upazilaId === null || !hasLines) return;
+    const controller = new AbortController();
+    setQuoteLoading(true);
+    checkoutApi
+      .calculate(upazilaId, paymentMethod, controller.signal)
+      .then((q) => {
+        setQuote(q);
+        setQuoteFailure(null);
+        setPending(null);
+      })
+      .catch((e) => {
+        if (controller.signal.aborted) return;
+        const failure = classifyCheckoutError(e);
+        setQuote(null);
+        setQuoteFailure(failure);
+        if (failure.kind === "cart_empty") void refreshCart();
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setQuoteLoading(false);
+      });
+    return () => controller.abort();
+  }, [upazilaId, paymentMethod, hasLines, cart, reload]);
+
+  // A different area or method makes the last attempt's error (and a pending total confirmation) stale.
+  useEffect(() => {
+    setFailure(null);
+    setPending(null);
+  }, [upazilaId, paymentMethod]);
+
+  // One key per checkout attempt (see createAttemptKeys): the same request retried keeps its key.
+  const keys = useRef(createAttemptKeys()).current;
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [placed, setPlaced] = useState(false);
+  const [failure, setFailure] = useState<CheckoutFailure | null>(null);
 
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  const fieldErrors = failure?.kind === "validation" ? validationByField(failure.fields) : {};
+  const quoteIsCurrent = quote !== null && quote.payment_method === paymentMethod && quote.delivery.upazila_id === upazilaId;
+  const canSubmit = quoteIsCurrent && !quoteLoading && !isSubmitting && !!address.streetAddress.trim();
+
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (items.length === 0 || !deliveryQuote) return;
+    if (!quote || !quoteIsCurrent || upazilaId === null || isSubmitting) return;
 
-    if (paymentMethod === "bkash") {
-      setIsBkashModalOpen(true);
-      return;
-    }
+    const body: PlaceOrderBody = {
+      customer: { name: customerName.trim(), phone: customerPhone.trim(), email: customerEmail.trim() || null },
+      address: {
+        upazila_id: upazilaId,
+        address_line: address.streetAddress.trim(),
+        landmark: null,
+        recipient_name: customerName.trim(),
+        phone: customerPhone.trim(),
+      },
+      payment_method: paymentMethod,
+      expected_total: quote.grand_total,
+      note: null,
+      channel: "web",
+    };
 
-    executeOrderCreation();
-  };
-
-  const executeOrderCreation = () => {
     setIsSubmitting(true);
-
-    const orderItems: OrderItem[] = items.map((i) => ({
-      productId: String(i.product_id),
-      variantId: String(i.variant_id),
-      sku: i.sku,
-      nameEn: i.name_en,
-      nameBn: i.name_bn,
-      variantLabel: itemVariantLabel(i, "en") || "Standard",
-      unitPrice: poishaToTaka(i.unit_price.amount),
-      quantity: i.quantity,
-      totalPrice: poishaToTaka(i.line_total.amount),
-      image: cartItemImage(i),
-    }));
-
-    const created = placeOrder({
-      customerName,
-      customerPhone,
-      customerEmail,
-      address,
-      items: orderItems,
-      subtotal,
-      deliveryCharge: deliveryFee,
-      discount,
-      couponCode: coupon?.valid ? coupon.code : undefined,
-      grandTotal,
-      paymentMethod,
-    });
-
-    void clearCart();
-    setIsSubmitting(false);
-    router.push(`/order-success/${created.id}`);
+    setFailure(null);
+    try {
+      const result = await checkoutApi.placeOrder(body, keys.keyFor(body));
+      keys.reset();
+      receiptStore.save({
+        id: result.order.id,
+        order_number: result.order.order_number,
+        grand_total: result.order.grand_total,
+        payment_method: result.payment.method,
+        payment_status: result.payment.status,
+        display_status: result.order.display_status,
+        placed_at: result.order.placed_at,
+        customer_phone: body.customer.phone,
+        customer_name: body.customer.name,
+        address_line: body.address.address_line,
+        area: [address.upazila, address.district].filter(Boolean).join(", "),
+      });
+      setPlaced(true); // keeps the page from flashing "no items" while the emptied cart is read back
+      void refreshCart();
+      if (result.payment.redirect_url) {
+        window.location.href = result.payment.redirect_url;
+        return;
+      }
+      router.push(`/order-success/${result.order.id}`);
+    } catch (err) {
+      const f = classifyCheckoutError(err);
+      setFailure(f);
+      setIsSubmitting(false);
+      if (f.kind === "total_changed") {
+        // Show the new total and wait for the shopper: their next click sends it as expected_total (and a new key).
+        setPending({ from: body.expected_total });
+        setQuote(f.quote);
+      } else if (f.kind === "out_of_stock" || f.kind === "cart_empty") {
+        void refreshCart(); // the cart clamps quantities to stock; the quote follows the new cart
+      } else if (f.kind === "cod_not_available" || f.kind === "payment_method_unavailable") {
+        setReload((n) => n + 1);
+      }
+    }
   };
 
-  const handleBkashSuccess = (trxId: string) => {
-    setIsBkashModalOpen(false);
-    executeOrderCreation();
-  };
+  // Names for the out-of-stock list come from the cart lines the shopper knows.
+  const nameOfVariant = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const l of cartLines) map.set(l.variant_id, itemName(l, language));
+    return map;
+  }, [cartLines, language]);
 
-  if (items.length === 0 && cartLoading) {
+  if (placed) {
+    return <div className="min-h-screen bg-slate-50 dark:bg-slate-950" aria-busy="true" />;
+  }
+
+  if (!hasLines && (cartLoading || authLoading)) {
     return (
       <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
         <Navbar />
@@ -133,7 +251,7 @@ export default function CheckoutPage() {
     );
   }
 
-  if (items.length === 0) {
+  if (!hasLines) {
     return (
       <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
         <Navbar />
@@ -187,7 +305,7 @@ export default function CheckoutPage() {
           </div>
         </div>
 
-        <form onSubmit={handlePlaceOrder}>
+        <form onSubmit={handlePlaceOrder} noValidate={false}>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Left Steps: Contact, Address, Payment */}
             <div className="lg:col-span-7 space-y-6">
@@ -211,8 +329,10 @@ export default function CheckoutPage() {
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="e.g. Tanvir Hossain"
-                      className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-medium text-slate-900 dark:text-white"
+                      autoComplete="name"
+                      className={inputClass}
                     />
+                    <FieldError message={fieldErrors.name} />
                   </div>
 
                   <div>
@@ -229,9 +349,11 @@ export default function CheckoutPage() {
                         value={customerPhone}
                         onChange={(e) => setCustomerPhone(e.target.value)}
                         placeholder="01XXXXXXXXX"
+                        autoComplete="tel"
                         className="w-full text-xs pl-11 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none font-mono font-semibold text-slate-900 dark:text-white"
                       />
                     </div>
+                    <FieldError message={fieldErrors.phone} />
                   </div>
                 </div>
 
@@ -244,8 +366,9 @@ export default function CheckoutPage() {
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none text-slate-900 dark:text-white"
+                    className={inputClass}
                   />
+                  <FieldError message={fieldErrors.email} />
                 </div>
               </div>
 
@@ -254,7 +377,7 @@ export default function CheckoutPage() {
                 <AddressCascader
                   address={address}
                   onChange={setAddress}
-                  onDeliveryQuote={setDeliveryQuote}
+                  addressError={fieldErrors.address}
                 />
               </div>
 
@@ -262,7 +385,7 @@ export default function CheckoutPage() {
               <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle transition-colors">
                 <PaymentSelector
                   selectedMethod={paymentMethod}
-                  codAvailable={codAvailable}
+                  methods={methods}
                   onChange={setPaymentMethod}
                 />
               </div>
@@ -272,73 +395,164 @@ export default function CheckoutPage() {
             <div className="lg:col-span-5 space-y-6">
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle p-6 space-y-5 sticky top-28 transition-colors">
                 <h3 className="font-extrabold text-slate-900 dark:text-white text-base pb-3 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
-                  <span>{language === "bn" ? "অর্ডারের বিবরণ" : "Order Summary"}</span>
-                  <span className="text-xs font-mono text-slate-400 dark:text-slate-500 font-normal">
-                    {items.length} items
-                  </span>
+                  <span>{bn ? "অর্ডারের বিবরণ" : "Order Summary"}</span>
+                  {quote && (
+                    <span className="text-xs font-mono text-slate-400 dark:text-slate-500 font-normal">
+                      {quote.item_count} {bn ? "টি পণ্য" : quote.item_count === 1 ? "item" : "items"}
+                    </span>
+                  )}
                 </h3>
 
-                {/* Items Mini List */}
-                <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pr-1">
-                  {items.map((item) => (
-                    <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={cartItemImage(item)}
-                          alt={item.name_en}
-                          className="w-10 h-10 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-50 dark:bg-slate-800"
-                        />
-                        <div className="truncate">
-                          <p className="font-semibold text-slate-900 dark:text-white truncate">
-                            {itemName(item, language)}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{itemVariantLabel(item, language) || "Standard"} × {item.quantity}</p>
+                {!quote ? (
+                  quoteFailure ? null : <div className="h-40 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" aria-busy="true" />
+                ) : (
+                  <div className={quoteLoading ? "opacity-60 transition-opacity" : "transition-opacity"} data-testid="checkout-summary">
+                    {/* Lines exactly as the server quoted them */}
+                    <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pr-1">
+                      {quote.lines.map((line) => (
+                        <div key={line.variant_id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                              src={cartItemImage(line)}
+                              alt={line.name_en}
+                              className="w-10 h-10 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-50 dark:bg-slate-800"
+                            />
+                            <div className="truncate">
+                              <p className="font-semibold text-slate-900 dark:text-white truncate">{itemName(line, language)}</p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {itemVariantLabel(line, language) || (bn ? "স্ট্যান্ডার্ড" : "Standard")} × {line.quantity}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="font-bold text-slate-900 dark:text-white font-mono shrink-0">{formatMoney(line.line_total, language)}</span>
                         </div>
-                      </div>
-                      <span className="font-bold text-slate-900 dark:text-white font-mono shrink-0">
-                        {formatPrice(poishaToTaka(item.line_total.amount), language)}
-                      </span>
+                      ))}
                     </div>
-                  ))}
-                </div>
 
-                {/* Pricing Summary */}
-                <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-4">
-                  <div className="flex justify-between">
-                    <span>{t("subtotal")}</span>
-                    <span className="font-bold text-slate-900 dark:text-white font-mono">{formatPrice(subtotal, language)}</span>
-                  </div>
-                  {discount > 0 && (
-                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
-                      <span>{t("discount")} {coupon && `(${coupon.code})`}</span>
-                      <span className="font-bold font-mono">-{formatPrice(discount, language)}</span>
+                    <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-4 mt-2">
+                      <div className="flex justify-between">
+                        <span>{t("subtotal")}</span>
+                        <span className="font-bold text-slate-900 dark:text-white font-mono">{formatMoney(quote.subtotal, language)}</span>
+                      </div>
+                      {quote.discount_total.amount > 0 && (
+                        <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                          <span>
+                            {t("discount")} {quote.coupon?.valid && `(${quote.coupon.code})`}
+                          </span>
+                          <span className="font-bold font-mono">-{formatMoney(quote.discount_total, language)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span>{t("deliveryCharge")}</span>
+                        <span className="font-bold text-slate-900 dark:text-white font-mono" data-testid="delivery-charge">
+                          {quote.delivery_charge.amount === 0 ? (bn ? "ফ্রি" : "FREE") : formatMoney(quote.delivery_charge, language)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                        <Truck className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {bn ? quote.delivery.zone.name_bn : quote.delivery.zone.name_en} · {etaLabel(quote.delivery.eta_days, language)}
+                        </span>
+                      </p>
+                      {quote.free_delivery.applied ? (
+                        <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          {quote.free_delivery.reason === "coupon"
+                            ? bn ? "কুপনে ডেলিভারি ফ্রি" : "Free delivery with your coupon"
+                            : bn ? `${formatMoney(quote.free_delivery.threshold, language)} বা বেশি অর্ডারে ডেলিভারি ফ্রি` : `Free delivery on orders of ${formatMoney(quote.free_delivery.threshold, language)} or more`}
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {bn ? `${formatMoney(quote.free_delivery.threshold, language)} বা বেশি অর্ডারে ডেলিভারি ফ্রি` : `Free delivery on orders of ${formatMoney(quote.free_delivery.threshold, language)} or more`}
+                        </p>
+                      )}
+                      {quote.tax_total.amount > 0 && (
+                        <div className="flex justify-between">
+                          <span>{bn ? "ভ্যাট" : "VAT"}</span>
+                          <span className="font-bold text-slate-900 dark:text-white font-mono">{formatMoney(quote.tax_total, language)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-base font-black text-slate-950 dark:text-white border-t border-slate-200 dark:border-slate-800 pt-3">
+                        <span>{t("total")}</span>
+                        <span className="font-mono text-emerald-600 dark:text-emerald-400 text-xl" data-testid="grand-total">
+                          {formatMoney(quote.grand_total, language)}
+                        </span>
+                      </div>
                     </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span>{t("deliveryCharge")}</span>
-                    <span className="font-bold text-slate-900 dark:text-white font-mono">
-                      {deliveryFee === 0 ? "FREE" : formatPrice(deliveryFee, language)}
-                    </span>
                   </div>
-                  <div className="flex justify-between text-base font-black text-slate-950 dark:text-white border-t border-slate-200 dark:border-slate-800 pt-3">
-                    <span>{t("total")}</span>
-                    <span className="font-mono text-emerald-600 dark:text-emerald-400 text-xl">
-                      {formatPrice(grandTotal, language)}
-                    </span>
-                  </div>
-                </div>
+                )}
+
+                {/* States of the quote and of the last place-order attempt */}
+                {quoteFailure && (
+                  <Banner testId="quote-failure">
+                    <p>{failureText(quoteFailure, language)}</p>
+                    {(quoteFailure.kind === "network" || quoteFailure.kind === "other") && (
+                      <button type="button" onClick={() => setReload((n) => n + 1)} className="font-bold underline">
+                        {bn ? "আবার চেষ্টা করুন" : "Try again"}
+                      </button>
+                    )}
+                  </Banner>
+                )}
+
+                {failure?.kind === "total_changed" && pending && (
+                  <Banner tone="warn" testId="total-changed">
+                    <p className="font-bold">
+                      {bn
+                        ? `মোট মূল্য ${formatMoney(pending.from, language)} থেকে ${formatMoney(failure.quote.grand_total, language)} হয়েছে।`
+                        : `The total changed from ${formatMoney(pending.from, language)} to ${formatMoney(failure.quote.grand_total, language)}.`}
+                    </p>
+                    <p>{bn ? "নতুন মূল্য দেখে নিশ্চিত করুন বা কার্টে ফিরে যান।" : "Review the new total above, then confirm to place the order at this price."}</p>
+                  </Banner>
+                )}
+
+                {failure?.kind === "out_of_stock" && (
+                  <Banner testId="out-of-stock">
+                    <p className="font-bold">{failureText(failure, language)}</p>
+                    <ul className="list-disc pl-4 space-y-0.5">
+                      {failure.lines.map((l) => (
+                        <li key={l.variant_id}>
+                          {nameOfVariant.get(l.variant_id) ?? `#${l.variant_id}`}:{" "}
+                          {l.available === 0
+                            ? bn ? "স্টক শেষ" : "sold out"
+                            : bn ? `মাত্র ${l.available}টি আছে (আপনি চেয়েছেন ${l.requested}টি)` : `only ${l.available} left (you asked for ${l.requested})`}
+                        </li>
+                      ))}
+                    </ul>
+                    <Link href="/cart" className="font-bold underline inline-block">
+                      {bn ? "কার্টে গিয়ে ঠিক করুন" : "Go back to your cart"}
+                    </Link>
+                  </Banner>
+                )}
+
+                {failure && ["cod_not_available", "cart_empty", "location_not_serviceable", "payment_method_unavailable", "network", "rate_limited", "validation", "other"].includes(failure.kind) && (
+                  <Banner testId={`failure-${failure.kind}`}>
+                    <p>{failureText(failure, language)}</p>
+                    {failure.kind === "other" && failure.requestId && (
+                      <p className="font-mono text-[10px] opacity-80">{bn ? "রেফারেন্স" : "Reference"}: {failure.requestId}</p>
+                    )}
+                    {failure.kind === "cart_empty" && (
+                      <Link href="/products" className="font-bold underline inline-block">
+                        {bn ? "শপিং করুন" : "Browse products"}
+                      </Link>
+                    )}
+                  </Banner>
+                )}
 
                 {/* Confirm Order Button */}
                 <button
                   type="submit"
-                  disabled={isSubmitting || !deliveryQuote}
+                  disabled={!canSubmit}
+                  data-testid="place-order"
                   className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-4 rounded-xl text-base transition shadow-md hover:shadow-emerald-600/20 active:scale-95 disabled:opacity-50"
                 >
                   <ShieldCheck className="w-5 h-5" />
                   <span>
-                    {paymentMethod === "bkash"
-                      ? language === "bn" ? "বিকাশ দিয়ে পেমেন্ট করুন" : "Pay via bKash"
-                      : language === "bn" ? "অর্ডার নিশ্চিত করুন" : "Confirm Order"}
+                    {isSubmitting
+                      ? bn ? "অর্ডার হচ্ছে..." : "Placing order..."
+                      : failure?.kind === "total_changed"
+                        ? bn ? "নতুন মূল্যে নিশ্চিত করুন" : "Confirm at the new total"
+                        : failure?.kind === "network"
+                          ? bn ? "আবার চেষ্টা করুন" : "Try again"
+                          : bn ? "অর্ডার নিশ্চিত করুন" : "Confirm Order"}
                   </span>
                 </button>
 
@@ -350,14 +564,6 @@ export default function CheckoutPage() {
           </div>
         </form>
       </main>
-
-      {/* bKash Payment Gateway Simulator Modal */}
-      <BkashSimulatorModal
-        isOpen={isBkashModalOpen}
-        amount={grandTotal}
-        onSuccess={handleBkashSuccess}
-        onClose={() => setIsBkashModalOpen(false)}
-      />
 
       <Footer />
     </div>

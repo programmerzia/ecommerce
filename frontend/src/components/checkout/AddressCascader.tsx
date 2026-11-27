@@ -1,23 +1,24 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { MapPin, CheckCircle2, AlertCircle } from "lucide-react";
-import { ApiError, ApiLocation, DeliveryQuote, formatMoney, locations } from "@/lib/api";
+import { MapPin, AlertCircle } from "lucide-react";
+import { ApiLocation, locations } from "@/lib/api";
 import { Address } from "@/types";
 import { useLocale } from "@/context/LocaleContext";
-import { etaLabel, locationName, pickDefaultId } from "./address-logic";
+import { locationName, pickDefaultId } from "./address-logic";
 
 interface AddressCascaderProps {
   address: Address;
   onChange: (updated: Address) => void;
-  /** The server's answer for the selected upazila, or null while loading / when we do not deliver there. */
-  onDeliveryQuote: (quote: DeliveryQuote | null) => void;
+  /** Server validation message for the street address, shown under the field. */
+  addressError?: string;
+  /** Fee, ETA and COD for the chosen upazila come from the checkout quote, which the page shows. */
 }
 
 export function AddressCascader({
   address,
   onChange,
-  onDeliveryQuote,
+  addressError,
 }: AddressCascaderProps) {
   const { language } = useLocale();
 
@@ -27,8 +28,6 @@ export function AddressCascader({
   const [divisionId, setDivisionId] = useState<number | null>(null);
   const [districtId, setDistrictId] = useState<number | null>(null);
   const [upazilaId, setUpazilaId] = useState<number | null>(null);
-  const [quote, setQuote] = useState<DeliveryQuote | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
   // Division -> district -> upazila lists. Each level preselects a default so the form is always complete.
@@ -79,30 +78,6 @@ export function AddressCascader({
     };
   }, [districtId]);
 
-  // Fee, ETA, COD availability and zone are the server's answer for the chosen upazila.
-  useEffect(() => {
-    setQuote(null);
-    setUnavailable(false);
-    onDeliveryQuote(null);
-    if (upazilaId === null) return;
-    let cancelled = false;
-    locations
-      .calculateDelivery(upazilaId)
-      .then((result) => {
-        if (cancelled) return;
-        setQuote(result);
-        onDeliveryQuote(result);
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        if (e instanceof ApiError && e.code === "LOCATION_NOT_SERVICEABLE") setUnavailable(true);
-        else setLoadFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [upazilaId]);
-
   // Keep the Address (ids, names, zone) in step with the selection.
   useEffect(() => {
     const division = divisions.find((d) => d.id === divisionId);
@@ -117,9 +92,8 @@ export function AddressCascader({
       division: division.name_en,
       district: district.name_en,
       upazila: upazila.name_en,
-      deliveryZone: quote?.zone.code ?? address.deliveryZone,
     });
-  }, [divisions, districts, upazilas, divisionId, districtId, upazilaId, quote]);
+  }, [divisions, districts, upazilas, divisionId, districtId, upazilaId]);
 
   // Clearing the lower levels immediately stops the form offering districts of the previous division.
   const handleDivisionChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -219,39 +193,19 @@ export function AddressCascader({
           placeholder={language === "bn" ? "যেমন: বাড়ি ১২, রোড ৪, ব্লক সি, ধানমন্ডি" : "e.g. House 42, Road 7/A, Dhanmondi R/A"}
           className="w-full text-xs p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600 dark:focus:border-emerald-400 outline-none text-slate-900 dark:text-white"
         />
+        {addressError && <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1" role="alert">{addressError}</p>}
       </div>
 
-      {/* Zone Status Notice: everything shown here comes from /delivery/calculate */}
-      {unavailable ? (
+      {loadFailed && (
         <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-300 p-2.5 rounded-xl text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>
             {language === "bn"
-              ? "দুঃখিত, এই এলাকায় এখনো ডেলিভারি দেওয়া হয় না।"
-              : "Sorry, we do not deliver to this area yet."}
+              ? "এলাকার তালিকা লোড করা যায়নি। পৃষ্ঠাটি রিফ্রেশ করুন।"
+              : "Could not load the area list. Refresh the page and try again."}
           </span>
         </div>
-      ) : loadFailed ? (
-        <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-300 p-2.5 rounded-xl text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>
-            {language === "bn"
-              ? "ডেলিভারি তথ্য লোড করা যায়নি। পৃষ্ঠাটি রিফ্রেশ করুন।"
-              : "Could not load delivery details. Refresh the page and try again."}
-          </span>
-        </div>
-      ) : quote ? (
-        <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-300 p-2.5 rounded-xl text-xs flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>
-              {language === "bn" ? quote.zone.name_bn : quote.zone.name_en} ({etaLabel(quote.eta_days, language)})
-              {!quote.cod_available && (language === "bn" ? " · ক্যাশ অন ডেলিভারি নেই" : " · Cash on delivery not available")}
-            </span>
-          </div>
-          <span className="font-bold font-mono">{formatMoney(quote.delivery_charge, language)}</span>
-        </div>
-      ) : null}
+      )}
     </div>
   );
 }
