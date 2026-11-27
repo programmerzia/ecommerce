@@ -3,13 +3,24 @@
 namespace App\Modules\Payments;
 
 use App\Modules\Payments\Contracts\OrderPayments;
+use App\Modules\Payments\Listeners\SettleCodOnShipmentOutcome;
 use App\Modules\Payments\Support\PaymentService;
+use App\Modules\Shipping\Events\ShipmentDelivered;
+use App\Modules\Shipping\Events\ShipmentReturned;
 use App\Platform\Modules\ModuleServiceProvider;
+use Illuminate\Support\Facades\Event;
 
 class PaymentsServiceProvider extends ModuleServiceProvider
 {
     public function register(): void
     {
         $this->app->bind(OrderPayments::class, PaymentService::class);
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        Event::listen([ShipmentDelivered::class, ShipmentReturned::class], SettleCodOnShipmentOutcome::class);   // PAY-09
     }
 }

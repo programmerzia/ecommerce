@@ -5,6 +5,7 @@ namespace App\Modules\Orders\Queries;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Contracts\OrderPayments;
 use App\Modules\Payments\Contracts\PaymentStatus;
+use App\Modules\Shipping\Contracts\OrderShipments;
 use App\Platform\Http\ApiException;
 use App\Platform\Support\BdPhone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -13,12 +14,13 @@ use Illuminate\Support\Collection;
 
 /**
  * Every read of orders for the API, with the relations the resources need loaded up front (strict models: no
- * lazy loading) and each order's payment (from Payments' contract) set as the `payment` relation.
+ * lazy loading), each order's payment (from Payments' contract) set as the `payment` relation and its
+ * shipments (from Shipping's contract, a list of ShipmentView) as the `shipments` relation.
  * Customer reads always start from the owner or the guest proof, so another customer's order is simply "not found".
  */
 class OrderQueries
 {
-    public function __construct(private OrderPayments $payments) {}
+    public function __construct(private OrderPayments $payments, private OrderShipments $shipments) {}
 
     /** @throws ApiException NOT_FOUND when the order does not exist or is not this customer's */
     public function ownedBy(int $customerId, string $publicId): Order
@@ -44,7 +46,7 @@ class OrderQueries
             throw new ApiException('NOT_FOUND', __('No order matches those details.'), 404);
         }
 
-        return $this->withPayments(collect([$order]))->first();
+        return $this->withShipments($this->withPayments(collect([$order])))->first();
     }
 
     /** @return LengthAwarePaginator<int, Order> */
@@ -57,6 +59,7 @@ class OrderQueries
             ->paginate($perPage, $this->summaryColumns());
 
         $this->withPayments($page->getCollection());
+        $this->withShipments($page->getCollection());
 
         return $page;
     }
@@ -119,7 +122,7 @@ class OrderQueries
             throw new ApiException('NOT_FOUND', __('Order not found.'), 404);
         }
 
-        return $this->withPayments(collect([$order]))->first();
+        return $this->withShipments($this->withPayments(collect([$order])))->first();
     }
 
     /** @return list<string> */
@@ -137,6 +140,20 @@ class OrderQueries
         $payments = $this->payments->forOrders($orders->pluck('id')->all());
         foreach ($orders as $order) {
             $order->setRelation('payment', $payments[$order->id] ?? null);
+        }
+
+        return $orders;
+    }
+
+    /**
+     * @param  Collection<int, Order>  $orders
+     * @return Collection<int, Order>
+     */
+    private function withShipments(Collection $orders): Collection
+    {
+        $shipments = $this->shipments->forOrders($orders->pluck('id')->all());
+        foreach ($orders as $order) {
+            $order->setRelation('shipments', $shipments[$order->id] ?? []);
         }
 
         return $orders;

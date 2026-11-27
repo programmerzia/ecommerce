@@ -10,6 +10,7 @@ use App\Modules\Orders\Contracts\OrderStatus;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Contracts\OrderPayments;
 use App\Modules\Payments\Contracts\PaymentStatus;
+use App\Modules\Shipping\Contracts\OrderShipments;
 use App\Platform\Http\ApiException;
 use Illuminate\Support\Facades\DB;
 
@@ -19,7 +20,9 @@ use Illuminate\Support\Facades\DB;
  *
  *   BEGIN
  *     lock the order row                       (a second cancel waits, then sees `cancelled` and does nothing)
+ *     OrderShipments: lock the shipment rows; a parcel picked up (or later) -> ORDER_NOT_CANCELLABLE
  *     OrderLifecycle: -> cancelled             (history, audit, OrderCancelled after commit)
+ *     OrderShipments: cancel every shipment not yet picked up
  *     StockLedger: expire (sweep) / release    (every active reservation of the order, once)
  *     OrderPayments: pending|initiated -> cancelled
  *   COMMIT
@@ -37,6 +40,7 @@ class CancelOrder implements OrderCancellation
         private OrderLifecycle $lifecycle,
         private StockLedger $stock,
         private OrderPayments $payments,
+        private OrderShipments $shipments,
     ) {}
 
     public static function isCancellable(OrderStatus $status): bool
@@ -71,8 +75,15 @@ class CancelOrder implements OrderCancellation
             if (! self::isCancellable($order->status)) {
                 throw new ApiException('ORDER_NOT_CANCELLABLE', __('This order can no longer be cancelled.'), 409, ['status' => $order->status->value]);
             }
+            // The shipment rows stay locked to the end, so a pickup cannot land between this check and the cancellation.
+            if ($this->shipments->isDispatched($order->id, lock: true)) {
+                throw new ApiException('ORDER_NOT_CANCELLABLE', __('This order has been handed to the courier and can no longer be cancelled.'), 409, [
+                    'status' => $order->status->value, 'reason' => 'dispatched',
+                ]);
+            }
 
             $this->lifecycle->transition($order->public_id, OrderStatus::Cancelled, $actor, $reason, $order->status);
+            $this->shipments->cancelBeforePickup($order->id, $actor, $reason);   // after the order, so the timeline goes straight to Cancelled
 
             if ($paymentWindowExpired) {
                 $this->stock->expire('order', $order->public_id);

@@ -2,8 +2,10 @@
 
 namespace App\Modules\Identity;
 
+use App\Modules\Identity\Contracts\CustomerLocales;
 use App\Modules\Identity\Contracts\StaffDirectory;
 use App\Modules\Identity\Models\Staff;
+use App\Modules\Identity\Support\EloquentCustomerLocales;
 use App\Modules\Identity\Support\EloquentStaffDirectory;
 use App\Modules\Identity\Support\Permissions;
 use App\Platform\Modules\ModuleServiceProvider;
@@ -14,6 +16,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
     public function register(): void
     {
         $this->app->bind(StaffDirectory::class, EloquentStaffDirectory::class);
+        $this->app->bind(CustomerLocales::class, EloquentCustomerLocales::class);
     }
 
     public function boot(): void

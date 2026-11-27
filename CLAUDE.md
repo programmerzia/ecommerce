@@ -54,7 +54,7 @@ ecommerce/
 └── backend/                       Laravel 13 API
     ├── CLAUDE.md                  backend rules in brief
     ├── app/Platform/              shared kernel: Money, envelope, idempotency, audit, SMS
-    ├── app/Modules/               Geo, Identity, Settings, Media, Catalog, Inventory, Cart, Promotions (coupon seam only), Checkout, Orders (no endpoints yet) and Payments (COD only) are built; one folder per module
+    ├── app/Modules/               Geo, Identity, Settings, Media, Catalog, Inventory, Cart, Promotions (coupon seam only), Checkout, Orders, Payments (COD only) and Shipping (manual courier only) are built; one folder per module
     ├── stubs/module-crud/         templates behind `make:module-crud`
     └── tests/
 ```

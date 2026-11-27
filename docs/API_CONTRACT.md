@@ -160,9 +160,19 @@ Product and variant invariants (selling above regular, duplicate SKU, duplicate 
 | `OUT_OF_STOCK` | 409 | Place-order: a line could not be reserved (someone bought the stock between the quote and the order). `errors.lines` as above. Nothing was written: no order, no reservation, no payment, the cart is unchanged. |
 | `COUPON_*` | 422 | Place-order with a stored coupon that no longer applies (the code and message come from Promotions). Calculate does not fail: it reports `coupon.valid = false`. |
 | `INVALID_STATUS_TRANSITION` | 409 | An order or payment status change that its transition map does not allow, or the record changed concurrently. `errors`: `{ "from": "cancelled", "to": "confirmed" }`. Returned by the admin order transitions (`/confirm`, `/process`) and by the order and payment lifecycles. |
-| `ORDER_NOT_CANCELLABLE` | 409 | **New.** Cancel on an order that is already `completed`. `errors.status`. Cancelling an already cancelled order is not an error: it succeeds and changes nothing. |
+| `ORDER_NOT_CANCELLABLE` | 409 | **New.** Cancel on an order that is already `completed` (`errors.status`), or whose parcel has been handed to the courier (a shipment `picked_up` or later: `errors: { "status": "processing", "reason": "dispatched" }`). Cancelling an already cancelled order is not an error: it succeeds and changes nothing. |
 | `NOT_FOUND` | 404 | Order endpoints: an order that does not exist or is not the caller's (customer endpoints never say which), or, for `POST /orders/track` and `POST /orders/cancel`, an order number and phone that do not match (one generic message, never saying which half was wrong). |
 | `RATE_LIMITED` | 429 | `POST /orders/track` and `POST /orders/cancel`: more than 10 per minute per IP. |
+
+**Shipping (implemented: SHP-01, SHP-11, SHP-07, PAY-09)**
+
+| Code | Status | When |
+|---|---|---|
+| `ORDER_NOT_SHIPPABLE` | 409 | **New.** `POST /admin/orders/{id}/shipments` on an order that is not `confirmed` or `processing`. `errors.status`. |
+| `SHIPMENT_ALREADY_EXISTS` | 409 | **New.** The order already has a live (not `cancelled`) shipment. `errors.shipment_id`. Cancel it first to book another. |
+| `INVALID_STATUS_TRANSITION` | 409 | A shipment move its transition map does not allow (APP_FLOW §7.3), e.g. `pending -> delivered` or `picked_up -> cancelled`. `errors: { from, to }`. Asking for the status the shipment already has is not an error: `200`, nothing changes. |
+| `VALIDATION_FAILED` | 422 | Booking: also `errors.cod_amount` when it is above what is due on the order, `errors.consignment_id` when that consignment id is already recorded for the same courier name, `errors.courier` for a courier without a driver or not enabled. |
+| `NOT_FOUND` | 404 | Unknown order or shipment id. |
 
 **Reserved for the modules to come**
 
@@ -834,7 +844,7 @@ An order is addressed by its `id`, a ULID (`public_id`), never a number. Money i
 | POST ⟳ | `/orders/{id}/cancel` | customer | `{ reason }` (3 to 500) | Cancel before dispatch. `Idempotency-Key` required. Returns the full order (now `cancelled`). |
 | POST ⟳ | `/orders/cancel` | none | `{ order_number, phone, reason }` | The guest version of cancel, same proof and the same generic `404` as tracking; same 10 per minute per IP limit; `Idempotency-Key` required. |
 
-Cancellation (one server-side Action for the customer, the guest and the admin): in one transaction it moves the order to `cancelled` (history row with the actor and the reason, `cancelled_at`, `cancel_reason`, audit row), gives the stock back (every active reservation of the order, exactly once), moves a `pending` or `initiated` payment to `cancelled`, and emits `OrderCancelled` after commit. Cancelling an already cancelled order returns `200` with the order and changes nothing, so a retry is always safe. Allowed from `pending_payment`, `pending_confirmation`, `confirmed` and `processing` (before dispatch; the courier hand-over check arrives with Shipping); a `completed` order is `409 ORDER_NOT_CANCELLABLE`. A `paid` payment is left as it is: the refund flow (PAY-05) listens to `OrderCancelled`.
+Cancellation (one server-side Action for the customer, the guest and the admin): in one transaction it moves the order to `cancelled` (history row with the actor and the reason, `cancelled_at`, `cancel_reason`, audit row), gives the stock back (every active reservation of the order, exactly once), moves a `pending` or `initiated` payment to `cancelled`, and emits `OrderCancelled` after commit. Cancelling an already cancelled order returns `200` with the order and changes nothing, so a retry is always safe. Allowed from `pending_payment`, `pending_confirmation`, `confirmed` and `processing` while no parcel has been handed to the courier: once a shipment is `picked_up` (or later) the cancel is `409 ORDER_NOT_CANCELLABLE` with `errors.reason = "dispatched"`, and so is a `completed` order. A shipment not yet picked up (`pending`, `pickup_requested`) is cancelled in the same transaction, after the order (so the timeline goes straight to `Cancelled`). The shipment rows are locked for the check, so a pickup cannot slip in between. `can_cancel` reflects both rules. A `paid` payment is left as it is: the refund flow (PAY-05) listens to `OrderCancelled`.
 
 `OrderSummary` (list row), `GET /orders` `data[]`:
 
@@ -885,7 +895,7 @@ Cancellation (one server-side Action for the customer, the guest and the admin):
 }
 ```
 
-(The ids above are illustrative.) After cancelling, `status` is `cancelled`, `display_status` `Cancelled`, `payment.status` `cancelled`, `cancel_reason` the reason, `can_cancel` false, and `timeline` gains `{ "display_status": "Cancelled", ..., "note": "<reason>" }`. `shipments` is always `[]` until Shipping is built (stage 4). The cancel response `message` is "Order cancelled".
+(The ids above are illustrative.) After cancelling, `status` is `cancelled`, `display_status` `Cancelled`, `payment.status` `cancelled`, `cancel_reason` the reason, `can_cancel` false, and `timeline` gains `{ "display_status": "Cancelled", ..., "note": "<reason>" }`. `shipments` lists the order's parcels, oldest first (`[]` until one is booked; shape in §5.19). The cancel response `message` is "Order cancelled".
 
 Cancel request and the generic guest failure:
 
@@ -910,7 +920,7 @@ Errors: `VALIDATION_FAILED`, `UNAUTHENTICATED` (401), `NOT_FOUND`, `ORDER_NOT_CA
 | POST | `/admin/orders/{id}/cancel` | `orders.cancel` | `{ reason }`. Same cancellation as the customer's; idempotent. No `Idempotency-Key` needed (a repeat is a no-op). |
 | POST | `/admin/orders/{id}/notes` | `orders.manage` | `{ body }` (1 to 2000). `201`, returns the order. Internal: never in a customer response. |
 
-A move the order machine does not allow (confirming a cancelled order, processing a `pending_confirmation` one, confirming an unpaid online order in `pending_payment`) is `409 INVALID_STATUS_TRANSITION` with `errors: { from, to }`. Every transition writes a history row with the staff id and an `order.status_changed` audit row; notes write `order.note_added`. There is no `/ready` endpoint: "Ready to Ship" is not an order status, it is derived from a shipment (APP_FLOW §7.5), so it arrives with Shipping.
+A move the order machine does not allow (confirming a cancelled order, processing a `pending_confirmation` one, confirming an unpaid online order in `pending_payment`) is `409 INVALID_STATUS_TRANSITION` with `errors: { from, to }`. Every transition writes a history row with the staff id and an `order.status_changed` audit row; notes write `order.note_added`. There is no `/ready` endpoint: "Ready to Ship" is not an order status, it is derived from a shipment (APP_FLOW §7.5): booking a shipment (§5.19) shows it.
 
 Roles (Permissions.php, unchanged): `orders.view` for admin, order-manager, accounts-manager, customer-support, delivery-manager; `orders.manage` and `orders.cancel` for admin and order-manager (and super-admin).
 
@@ -946,6 +956,103 @@ Roles (Permissions.php, unchanged): `orders.view` for admin, order-manager, acco
 **Behind the scenes.** After a customer verifies an OTP (every sign-in), orders with the same phone and no customer are linked to the account (ORD-09), so a guest's earlier orders appear in `GET /orders`. And every minute `inventory:expire-reservations` (INV-04) expires reservations past their `expires_at` and cancels their unpaid (`pending_payment`) order with the reason "Payment was not completed in time." (actor `system`); COD reservations have no expiry, so none exist yet in production.
 
 **Place-order retries.** `POST /checkout/place-order` stores a hash of the `Idempotency-Key` (scoped to the caller like the middleware's own record) on the order. If something fails after the order committed and the client retries with the same key, the first order is returned with `201` instead of a second one being placed (it does not matter that the response was a `5xx`, nor that the cart was refilled meanwhile).
+
+### 5.18 Admin: notification templates and delivery log
+
+Notifications (NTF-01, NTF-03). SMS only for now, sent through `SmsGateway` (the `log` driver by default). Permissions: `notifications.view` (reads), `notifications.manage` (edit). Roles `admin` and `super-admin` hold both.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/admin/notification-templates` | `notifications.view` | All templates, ordered by event. |
+| PATCH | `/admin/notification-templates/{id}` | `notifications.manage` | Any of `body_en`, `body_bn` (1-320 chars), `is_active`. A placeholder not allowed for the event is `422`. Audited as `notification_template.updated`. |
+| GET | `/admin/notification-logs` | `notifications.view` | Newest first. Filters: `status` (`queued`, `sent`, `failed`), `event`, `channel`, `recipient` (phone prefix), `per_page`. Paginated envelope. |
+
+Events (`event`): `order.placed`, `order.confirmed`, `order.cancelled` and `shipment.dispatched`, `shipment.out_for_delivery`, `shipment.delivered`, `shipment.returned` (all live; shipment events dedupe per shipment and event). Placeholders: orders `{store} {store_phone} {name} {order_number} {total}`; shipments add `{courier} {tracking_number} {tracking_url}`. `{total}` renders as `Tk1,450` (the taka sign is not a GSM character).
+
+```json
+GET /api/v1/admin/notification-templates
+{ "success": true, "message": "OK", "data": [
+  { "id": 2, "event": "order.confirmed", "channel": "sms",
+    "body_en": "{store}: Your order {order_number} is confirmed and we are preparing it. Thank you!",
+    "body_bn": "{store}: আপনার অর্ডার {order_number} নিশ্চিত হয়েছে, আমরা প্রস্তুত করছি। ধন্যবাদ!",
+    "is_active": true, "placeholders": ["store", "store_phone", "name", "order_number", "total"],
+    "updated_at": "2026-11-28T09:00:00.000000Z" }
+] }
+
+GET /api/v1/admin/notification-logs?status=failed
+{ "success": true, "message": "OK", "data": [
+  { "id": 41, "channel": "sms", "event": "order.placed", "recipient": "8801711223344", "locale": "bn",
+    "body": "Shobuj Shop: আপনার অর্ডার ORD-… পেয়েছি (মোট Tk1,450)। শীঘ্রই নিশ্চিত করব। ধন্যবাদ!",
+    "status": "failed", "provider_message_id": null, "cost": null, "error": "provider down",
+    "sent_at": null, "created_at": "2026-11-28T09:01:12.000000Z" }
+], "meta": { "current_page": 1, "per_page": 20, "total": 1, "last_page": 1 } }
+```
+
+### 5.19 Admin: shipments (manual courier booking)
+
+Launch path (SHP-11): staff book the parcel in the courier's own panel, record it here, then move it by hand. The `manual` courier driver calls nothing; API couriers (SHP-04 onward) will use the same tables, machine and events. A shipment is addressed by its `id`, a ULID. One live shipment per order at launch (the schema allows more).
+
+| Method | Path | Permission | Body | Notes |
+|---|---|---|---|---|
+| POST ⟳ | `/admin/orders/{id}/shipments` | `shipments.manage` | `{ courier?, courier_name, consignment_id, tracking_url?, cod_amount?, weight_grams?, note? }` | `201`. `Idempotency-Key` required. `courier` defaults to `manual` (the only one today). `courier_name` (2 to 100) is the real courier, e.g. "Steadfast"; `consignment_id` (1 to 100) unique per courier name; `tracking_url` http(s), max 500; `cod_amount` `{ amount, currency: "BDT" }`, defaults to what is still due (the payment amount while the payment is unpaid, 0 once paid), never more; `weight_grams` 1 to 100000; `note` internal, max 500. Order must be `confirmed` or `processing`; a `confirmed` order moves to `processing` in the same transaction. |
+| GET | `/admin/shipments/{id}` | `shipments.view` | | The shipment with its order. |
+| POST | `/admin/shipments/{id}/pickup-requested` | `shipments.manage` | `{ note? }` | `pending -> pickup_requested`. |
+| POST | `/admin/shipments/{id}/picked-up` | `shipments.manage` | `{ note? }` | Handed to the courier. **Stock is deducted** (the order's reservation is committed). `ShipmentDispatched`. |
+| POST | `/admin/shipments/{id}/in-transit` | `shipments.manage` | `{ note? }` | |
+| POST | `/admin/shipments/{id}/out-for-delivery` | `shipments.manage` | `{ note? }` | Also the reattempt after `delivery_failed`. `ShipmentOutForDelivery`. |
+| POST | `/admin/shipments/{id}/delivered` | `shipments.manage` | `{ note? }` | `ShipmentDelivered`: a pending COD payment becomes `paid`; the order becomes `completed` when every live shipment is delivered or returned. |
+| POST | `/admin/shipments/{id}/delivery-failed` | `shipments.manage` | `{ note? }` | |
+| POST | `/admin/shipments/{id}/returned` | `shipments.manage` | `{ note? }` | Returned to merchant. **Every item is restocked** (`return` movements, once). `ShipmentReturned`: a pending COD payment becomes `cancelled`; the order becomes `completed` when every live shipment is settled. |
+| POST | `/admin/shipments/{id}/cancel` | `shipments.manage` | `{ note? }` | Before pickup only (`pending`, `pickup_requested`). The order and its stock reservation are untouched (book another, or cancel the order). |
+
+Every move answers `200` with the shipment (`message` "Shipment updated"). Repeating a move the shipment has already made answers `200` with `message` "Shipment already in that status" and changes nothing (no second stock movement, history row, audit row or event), so the transition endpoints need no `Idempotency-Key`. A move the map does not allow is `409 INVALID_STATUS_TRANSITION`. The allowed moves (APP_FLOW §7.3): `pending -> pickup_requested | picked_up | cancelled`; `pickup_requested -> picked_up | cancelled`; `picked_up -> in_transit | out_for_delivery | delivered | delivery_failed | returned_to_merchant`; `in_transit -> out_for_delivery | delivered | delivery_failed | returned_to_merchant`; `out_for_delivery -> delivered | delivery_failed`; `delivery_failed -> out_for_delivery | returned_to_merchant`. Each move writes a tracking event (with the note), a `shipment` row in the order's history (with the staff actor and no note, because the customer timeline is built from it) and a `shipment.status_changed` audit row; booking writes `shipment.created`. The COD and completion effects run in queued listeners after commit (immediately in tests), so for a moment after `delivered` the order may still read `processing` / `pending`.
+
+Roles (Permissions.php, unchanged): `shipments.view` for admin, order-manager, delivery-manager; `shipments.manage` for admin and delivery-manager (and super-admin).
+
+Book:
+
+```json
+POST /admin/orders/01M8E3X3ZZNT519MEPJFQYCES1/shipments   Idempotency-Key: 3b7e...
+{ "courier_name": "Steadfast", "consignment_id": "SF-48213977", "tracking_url": "https://steadfast.com.bd/t/SF-48213977",
+  "weight_grams": 800, "note": "Fragile" }
+
+201
+{ "success": true, "message": "Shipment created", "data": {
+  "id": "01M8E3X43ZEASBQH5DSFWQ6AWF",
+  "order": { "id": "01M8E3X3ZZNT519MEPJFQYCES1", "order_number": "ORD-V2CCYPRG", "status": "processing" },
+  "courier": "manual", "courier_name": "Steadfast", "consignment_id": "SF-48213977",
+  "tracking_url": "https://steadfast.com.bd/t/SF-48213977", "status": "pending",
+  "cod_amount": {"amount": 106000, "currency": "BDT"}, "weight_grams": 800, "note": "Fragile",
+  "items": [{ "order_item_id": 1, "quantity": 1 }],
+  "events": [{ "status": "pending", "message": "Fragile", "courier_status_raw": null, "occurred_at": "2026-11-27T09:03:11+00:00" }],
+  "booked_at": "2026-11-27T09:03:11+00:00", "picked_up_at": null, "delivered_at": null, "returned_at": null, "cancelled_at": null
+} }
+```
+
+`POST /admin/shipments/01M8E3X43ZEASBQH5DSFWQ6AWF/picked-up` `{ "note": "Rider took it" }` answers the same shape with `"status": "picked_up"`, `"picked_up_at": "2026-11-27T09:03:12+00:00"` and a second event `{ "status": "picked_up", "message": "Rider took it", ... }`. An illegal move:
+
+```json
+POST /admin/shipments/01M8E3X43ZEASBQH5DSFWQ6AWF/cancel
+409 { "success": false, "message": "A shipment cannot move from picked_up to cancelled.", "code": "INVALID_STATUS_TRANSITION",
+      "errors": { "from": "picked_up", "to": "cancelled" } }
+```
+
+**On the order.** `GET /orders/{id}`, `POST /orders/track` (customer, guest) carry `shipments[]` without staff data: no `note`, no event `message`, no courier code, no items, no actors:
+
+```json
+"shipments": [{
+  "id": "01M8E3X43ZEASBQH5DSFWQ6AWF", "courier_name": "Steadfast", "consignment_id": "SF-48213977",
+  "tracking_url": "https://steadfast.com.bd/t/SF-48213977", "status": "picked_up",
+  "cod_amount": {"amount": 106000, "currency": "BDT"},
+  "events": [{ "status": "pending", "occurred_at": "2026-11-27T09:03:11+00:00" }, { "status": "picked_up", "occurred_at": "2026-11-27T09:03:12+00:00" }],
+  "booked_at": "2026-11-27T09:03:11+00:00", "picked_up_at": "2026-11-27T09:03:12+00:00",
+  "delivered_at": null, "returned_at": null, "cancelled_at": null
+}]
+```
+
+`GET /admin/orders/{id}` `shipments[]` adds `courier` (`manual`), `weight_grams`, `note`, `items` and the events' `message` and `courier_status_raw`. `display_status` and `timeline` follow the shipment (APP_FLOW §7.5): `Ready to Ship` once booked, `Shipped` at `picked_up` / `in_transit` / `delivery_failed`, `Out for Delivery`, `Delivered`, and `Returned` for a parcel returned to the merchant; a cancelled shipment falls back to the order status (`Processing`). The `Ready to Ship` timeline entry's note is "Booked with Steadfast, consignment SF-48213977".
+
+**Events** (after commit; public properties): `ShipmentStatusChanged` (every change, booking included), `ShipmentDispatched` (`picked_up`), `ShipmentOutForDelivery`, `ShipmentDelivered`, `ShipmentReturned`. Each carries `orderId`, `orderPublicId`, `orderNumber`, `shipmentId`, `shipmentPublicId`, `courierCode`, `courier` (display name), `trackingNumber` (the consignment id), `trackingUrl`, `fromStatus` (null at booking), `status`, `codAmount` (poisha), `actorType`, `actorId`.
 
 ## 6. Endpoints to build
 
@@ -990,7 +1097,7 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 |---|---|---|---|
 | GET | `/orders/{id}/invoice` | customer | PDF (ORD-08). |
 
-`shipments[]` (courier, consignment id, tracking URL, status) and the `Ready to Ship` step arrive with Shipping (stage 4). The 12 `display_status` labels are `Pending Payment`, `Pending Confirmation`, `Confirmed`, `Processing`, `Ready to Ship`, `Shipped`, `Out for Delivery`, `Delivered`, `Cancelled`, `Return Requested`, `Returned`, `Refunded`.
+`shipments[]` and the `Ready to Ship` step are **built** (§5.19). The 12 `display_status` labels are `Pending Payment`, `Pending Confirmation`, `Confirmed`, `Processing`, `Ready to Ship`, `Shipped`, `Out for Delivery`, `Delivered`, `Cancelled`, `Return Requested`, `Returned`, `Refunded`.
 
 ### 6.6 Payments
 
@@ -1005,11 +1112,13 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 
 ### 6.7 Shipping
 
+**Built** for the manual courier: booking, show and the status moves including cancel (§5.19). Still to build:
+
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/admin/couriers` | `shipments.view` | Enabled couriers with rates. |
-| POST ⟳ | `/admin/orders/{id}/shipments` | `shipments.manage` | Book a parcel: `{ courier, weight_grams, note }`. Returns consignment id and tracking URL. |
-| POST | `/admin/shipments/{id}/cancel` | `shipments.manage` | |
+| GET | `/admin/shipments` | `shipments.view` | A list across orders with status and courier filters (not built: staff reach shipments from the order). |
+| POST ⟳ | `/admin/orders/{id}/shipments` with an API courier | `shipments.manage` | SHP-05: the same endpoint, `courier` = an API courier; books on the `couriers` queue and returns the consignment id and tracking URL from the courier. |
 | GET | `/admin/shipments/{id}/label` | `shipments.view` | PDF label. |
 | POST | `/shipping/webhooks/{courier}` | courier signature | Inbox, then queue. |
 | GET POST | `/admin/cod-settlements` | `cod-settlements.view` / `.manage` | Create from a courier statement (CSV upload) and reconcile per shipment. |

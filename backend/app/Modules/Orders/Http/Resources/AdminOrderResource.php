@@ -38,7 +38,7 @@ class AdminOrderResource extends JsonResource
             'delivery_zone_code' => $this->delivery_zone_code,
             'customer_note' => $this->customer_note,
             'payment' => OrderPresenter::payment($this->resource),
-            'shipments' => [],
+            'shipments' => OrderPresenter::adminShipments($this->resource),
             'timeline' => OrderPresenter::timeline($this->resource),
             'history' => $history->map(fn ($h) => [
                 'machine' => $h->machine,

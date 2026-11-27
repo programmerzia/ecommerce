@@ -7,11 +7,18 @@ use App\Modules\Orders\Actions\CancelOrder;
 use App\Modules\Orders\Actions\CreateOrder;
 use App\Modules\Orders\Actions\TransitionOrder;
 use App\Modules\Orders\Contracts\OrderCancellation;
+use App\Modules\Orders\Contracts\OrderFulfilment;
 use App\Modules\Orders\Contracts\OrderHistory;
 use App\Modules\Orders\Contracts\OrderLifecycle;
+use App\Modules\Orders\Contracts\OrderNotificationReader;
 use App\Modules\Orders\Contracts\OrderWriter;
 use App\Modules\Orders\Listeners\AttachGuestOrders;
+use App\Modules\Orders\Listeners\CompleteOrderWhenShipmentsSettle;
+use App\Modules\Orders\Support\EloquentOrderNotificationReader;
 use App\Modules\Orders\Support\HistoryRecorder;
+use App\Modules\Orders\Support\OrderFulfilmentReader;
+use App\Modules\Shipping\Events\ShipmentDelivered;
+use App\Modules\Shipping\Events\ShipmentReturned;
 use App\Platform\Modules\ModuleServiceProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -26,6 +33,8 @@ class OrdersServiceProvider extends ModuleServiceProvider
         $this->app->bind(OrderLifecycle::class, TransitionOrder::class);
         $this->app->bind(OrderCancellation::class, CancelOrder::class);
         $this->app->bind(OrderHistory::class, HistoryRecorder::class);
+        $this->app->bind(OrderFulfilment::class, OrderFulfilmentReader::class);
+        $this->app->bind(OrderNotificationReader::class, EloquentOrderNotificationReader::class);
     }
 
     public function boot(): void
@@ -36,5 +45,6 @@ class OrdersServiceProvider extends ModuleServiceProvider
         RateLimiter::for('order-lookup', fn (Request $request) => Limit::perMinute((int) config('orders.lookup_limit_per_minute'))->by('ip:'.$request->ip()));
 
         Event::listen(CustomerVerified::class, AttachGuestOrders::class);
+        Event::listen([ShipmentDelivered::class, ShipmentReturned::class], CompleteOrderWhenShipmentsSettle::class);   // SHP-07
     }
 }

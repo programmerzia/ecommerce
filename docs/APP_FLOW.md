@@ -254,9 +254,20 @@ stateDiagram-v2
     delivery_failed --> out_for_delivery: reattempt
     delivery_failed --> returned_to_merchant
     pending --> cancelled: booking cancelled before pickup
+    pickup_requested --> cancelled
+    pending --> picked_up: courier collects without a pickup request
+    picked_up --> out_for_delivery: skip
+    picked_up --> delivered: skip
+    picked_up --> delivery_failed: skip
+    picked_up --> returned_to_merchant: skip
+    in_transit --> delivered: skip
+    in_transit --> delivery_failed: skip
+    in_transit --> returned_to_merchant: skip
 ```
 
-Stock is deducted at `picked_up`. `returned_to_merchant` restocks the parcel's items and cancels the COD payment.
+Stock is deducted at `picked_up`. `returned_to_merchant` restocks the parcel's items and cancels the COD payment. Delivered or returned completes the order once every live shipment of it is one or the other (SHP-07).
+
+The "skip" edges (SHP-11) exist because couriers do not report every scan and staff recording a manual shipment record only what they learn. A parcel never skips the pickup itself, so stock is always deducted at `picked_up`, and it never moves backwards except the reattempt. The map is `Shipping\Support\ShipmentTransitions`. Creating a shipment requires the order to be `confirmed` or `processing` and moves a `confirmed` order to `processing` (a booked parcel means it has been picked and packed). Once a shipment is `picked_up` the order can no longer be cancelled; cancelling an order cancels its shipments not yet picked up.
 
 ### 7.4 Return
 
@@ -285,6 +296,7 @@ The storefront keeps its 12 labels. The API computes `display_status` from the f
 | 2 | a return is `received` | Returned |
 | 3 | a return is `requested`, `approved` or `pickup_arranged` | Return Requested |
 | 4 | order `cancelled` | Cancelled |
+| 4a | latest shipment `returned_to_merchant` (refused or undeliverable parcel back with us; **added** with SHP-11) | Returned |
 | 5 | latest shipment `delivered` | Delivered |
 | 6 | latest shipment `out_for_delivery` | Out for Delivery |
 | 7 | latest shipment `picked_up`, `in_transit` or `delivery_failed` | Shipped |

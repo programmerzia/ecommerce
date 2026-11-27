@@ -31,7 +31,7 @@ class OrderResource extends JsonResource
             'delivery_zone_code' => $this->delivery_zone_code,
             'note' => $this->customer_note,
             'payment' => OrderPresenter::payment($this->resource),
-            'shipments' => [],
+            'shipments' => OrderPresenter::shipments($this->resource),
             'timeline' => OrderPresenter::timeline($this->resource),
             'placed_at' => $this->placed_at->toIso8601String(),
             'confirmed_at' => $this->confirmed_at?->toIso8601String(),

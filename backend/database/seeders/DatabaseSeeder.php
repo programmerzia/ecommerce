@@ -6,6 +6,8 @@ use App\Modules\Catalog\Database\Seeders\HouseVendorSeeder;
 use App\Modules\Geo\Database\Seeders\GeoSeeder;
 use App\Modules\Identity\Database\Seeders\RolesAndPermissionsSeeder;
 use App\Modules\Inventory\Database\Seeders\InventoryLocationSeeder;
+use App\Modules\Notifications\Database\Seeders\NotificationTemplatesSeeder;
+use App\Modules\Shipping\Database\Seeders\CouriersSeeder;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -22,6 +24,8 @@ class DatabaseSeeder extends Seeder
             RolesAndPermissionsSeeder::class,
             HouseVendorSeeder::class,
             InventoryLocationSeeder::class,
+            CouriersSeeder::class,
+            NotificationTemplatesSeeder::class,
         ]);
     }
 }

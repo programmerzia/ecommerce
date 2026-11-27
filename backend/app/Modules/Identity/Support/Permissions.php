@@ -38,6 +38,7 @@ final class Permissions
         'media.upload',
         'reports.view',
         'settings.view', 'settings.update',
+        'notifications.view', 'notifications.manage',
     ];
 
     /**
@@ -54,6 +55,7 @@ final class Permissions
             'payments.view', 'shipments.view', 'shipments.manage', 'cod-settlements.view',
             'coupons.view', 'coupons.manage', 'returns.view', 'returns.manage', 'reviews.moderate',
             'support.view', 'support.reply', 'cms.manage', 'reports.view', 'media.upload',
+            'notifications.view', 'notifications.manage',
         ],
         'product-manager' => ['catalog.view', 'catalog.manage', 'inventory.view', 'reviews.moderate', 'media.upload'],
         'inventory-manager' => ['catalog.view', 'inventory.view', 'inventory.adjust'],

@@ -170,19 +170,23 @@ Owned by the Payments module. Migration `2026_11_27_170000_create_payments_table
 
 Financial rows are never deleted (restrict FKs). `sum(refunds.completed) <= payments.amount` is enforced with a locked read of the payment row (PAY-05).
 
-## 11. Shipping (planned)
+## 11. Shipping (built: SHP-01, SHP-11)
+
+Owned by the Shipping module. Migration `2026_11_28_100000_create_shipping_tables.php`. All nine tables exist; `couriers`, `shipments`, `shipment_items` and `shipment_tracking_events` are written today (the `manual` courier); the others are the agreed shape for SHP-02 onward. Shipment status changes only through `Shipping\Actions\TransitionShipment` (compare-and-set, ADR-012); its history also goes to the order's `order_status_history` with `machine = shipment` (through `Orders\Contracts\OrderHistory`).
 
 | Table | Purpose | Key columns and rules |
 |---|---|---|
-| `couriers` | Providers | `code` unique (`steadfast`, `pathao`, `redx`), `name`, `is_enabled`, `cod_fee_bps`, `config` JSON (non-secret; credentials come from env). |
-| `courier_areas` | Our upazila to the courier's area ids | `courier_id`, `upazila_id`, `courier_city_id`, `courier_zone_id`, `courier_area_id`. Unique `(courier_id, upazila_id)`. |
-| `delivery_rate_rules` | Weight tiers on top of the zone fee | `delivery_zone_id`, `min_weight_grams`, `max_weight_grams`, `fee`. |
-| `shipments` | A parcel | `public_id`, `vendor_order_id` FK, `courier_id` FK, `consignment_id` unique per courier, `tracking_url`, `status` (ADR-012), `cod_amount`, `delivery_fee`, `cod_fee`, `weight_grams`, `booked_at`, `delivered_at`, `returned_at`. |
-| `shipment_items` | | `shipment_id`, `order_item_id`, `quantity`. |
-| `shipment_tracking_events` | Append-only | `shipment_id`, `status`, `courier_status_raw`, `message`, `occurred_at`. |
-| `courier_webhook_events` | Inbox | Same shape as the payment inbox. |
-| `cod_settlements` | A remittance from a courier | `courier_id`, `reference`, `period_start`, `period_end`, `expected_amount`, `collected_amount`, `courier_charges`, `adjustments`, `net_amount`, `status` (`draft`, `reconciled`, `disputed`, `settled`), `settled_at`. |
-| `cod_settlement_items` | One per shipment in the remittance | `cod_settlement_id`, `shipment_id` unique, `expected`, `collected`, `delivery_fee`, `cod_fee`, `difference`. |
+| `couriers` | **Built.** Providers | `code` unique (`manual` seeded by `CouriersSeeder`; later `steadfast`, `pathao`, `redx`), `name`, `is_enabled`, `cod_fee_bps`, `config` JSON (non-secret; credentials come from env). A courier is usable when it is enabled and has a driver in `config/shipping.php`. |
+| `courier_areas` | **Built** (unused until SHP-02). Our upazila to the courier's area ids | `courier_id`, `upazila_id` (unsigned int, FK to `upazilas`), `courier_city_id`, `courier_zone_id`, `courier_area_id`. Unique `(courier_id, upazila_id)`. |
+| `delivery_rate_rules` | **Built** (unused until SHP-03). Weight tiers on top of the zone fee | `delivery_zone_id`, `min_weight_grams`, `max_weight_grams`, `fee`. |
+| `shipments` | **Built.** A parcel | `public_id`, `order_id` FK (**added**: the order's parcels are read by order), `vendor_order_id` FK, `courier_id` FK, `courier_name` (**added**: the display name; for `manual` the real courier staff booked with), `consignment_id` (unique per courier and courier name: **`(courier_id, courier_name, consignment_id)`**, because every manual booking shares the `manual` courier row), `tracking_url`, `status` VARCHAR(30) (ADR-012, enum `Shipping\Contracts\ShipmentStatus`), `cod_amount`, `delivery_fee`, `cod_fee` (DECIMAL(12,2), CHECK `>= 0`; fees 0 until SHP-08), `weight_grams` nullable, `note` (**added**, internal), `booked_at`, `picked_up_at` (**added**), `delivered_at`, `returned_at`, `cancelled_at` (**added**), timestamps. Indexes `order_id`, `vendor_order_id`, `(status, updated_at)` for the status sync. One live (not cancelled) shipment per order is enforced by the booking action, not the schema. |
+| `shipment_items` | **Built** | `shipment_id`, `order_item_id` FK, `variant_id` (**added**: the order item's variant, snapshotted so a return restocks without reading Orders), `quantity` (CHECK > 0). Unique `(shipment_id, order_item_id)`. |
+| `shipment_tracking_events` | **Built.** Append-only | `shipment_id`, `status`, `courier_status_raw` (null for manual), `message` (internal: the staff note or courier text; never shown to the customer), `occurred_at`, `created_at`. Index `(shipment_id, id)`. |
+| `courier_webhook_events` | **Built** (unused until SHP-06). Inbox | Same shape as the payment inbox: `courier`, `event_key`, `payload`, `signature_valid`, `received_at`, `processed_at`, `result`. Unique `(courier, event_key)`. |
+| `cod_settlements` | **Built** (unused until SHP-08). A remittance from a courier | `courier_id`, `reference` (unique per courier), `period_start`, `period_end`, `expected_amount`, `collected_amount`, `courier_charges`, `adjustments`, `net_amount`, `status` (`draft`, `reconciled`, `disputed`, `settled`), `settled_at`. |
+| `cod_settlement_items` | **Built** (unused until SHP-08). One per shipment in the remittance | `cod_settlement_id`, `shipment_id` unique, `expected`, `collected`, `delivery_fee`, `cod_fee`, `difference`. |
+
+Stock (ADR-013): at `picked_up` the order's reservation is committed (`StockLedger::commit('order', <order public id>)`, `sale` movements); at `returned_to_merchant` every shipment item is restocked (`StockLedger::restock`, `return` movements referenced `shipment` / shipment public id). Both run inside the transition's transaction, after its compare-and-set, so each happens exactly once.
 
 ## 12. Returns (planned)
 
@@ -202,9 +206,9 @@ Receiving a return restocks sellable units through `StockLedger::restock` and re
 | `review_images` | Engagement | `review_id`, `path`. |
 | `support_tickets` | Engagement | `public_id`, `ticket_number`, `customer_id` nullable, `phone`, `order_id` nullable, `subject`, `category`, `status` (`open`, `pending_customer`, `resolved`, `closed`), `assigned_to` staff FK. |
 | `support_messages` | Engagement | `ticket_id`, `author_type/id`, `body`, `attachments` JSON. |
-| `notification_templates` | Notifications | `event`, `channel` (`sms`, `email`, `push`, `in_app`), `body_en`, `body_bn`, `is_active`. Unique `(event, channel)`. |
+| `notification_templates` | Notifications | **Built** (NTF-01). `event`, `channel` (`sms` now; `email`, `push`, `in_app` later), `body_en`, `body_bn` with `{placeholders}`, `is_active`. Unique `(event, channel)`. Seven default SMS templates seeded (`NotificationTemplatesSeeder`, never overwrites an edit). |
 | `notifications` | Notifications | In-app inbox: `customer_id`, `type`, `title_*`, `body_*`, `data` JSON, `read_at`. |
-| `notification_logs` | Notifications | `channel`, `recipient`, `event`, `status` (`queued`, `sent`, `failed`), `provider_message_id`, `error`, `cost`. |
+| `notification_logs` | Notifications | **Built** (NTF-01). `channel`, `recipient` (phone), `customer_id` nullable, `locale`, `event`, rendered `body`, `status` (`queued`, `sent`, `failed`), `provider_message_id`, `cost` DECIMAL(10,4) nullable (provider cost per message, never used in order maths), `error`, `sent_at`, `dedupe_key` nullable **unique** (`<event>:<scope>:<channel>`, e.g. `order.placed:order:42:sms`: a replayed event cannot insert a second row). |
 | `device_tokens` | Notifications | `customer_id`, `platform`, `token` unique, `last_seen_at` (Firebase push). |
 | `banners` | Cms | `placement`, `image_desktop_path`, `image_mobile_path`, `link_url`, titles, `sort_order`, `starts_at`, `ends_at`, `is_active`. |
 | `home_sections` | Cms | `type` (`featured`, `flash_sale`, `category_grid`, `brand_strip`, ...), `title_*`, `config` JSON, `sort_order`, `is_active`. |

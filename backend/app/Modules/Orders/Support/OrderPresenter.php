@@ -7,6 +7,8 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderAddress;
 use App\Modules\Orders\Models\OrderItem;
 use App\Modules\Payments\Contracts\StartedPayment;
+use App\Modules\Shipping\Contracts\ShipmentEventView;
+use App\Modules\Shipping\Contracts\ShipmentView;
 use App\Platform\Media\Media;
 
 /**
@@ -119,8 +121,72 @@ final class OrderPresenter
         ];
     }
 
+    /**
+     * The shipments as the customer sees them: courier, consignment, tracking link, status and the status steps.
+     * No staff note, no event messages, no actors.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function shipments(Order $order): array
+    {
+        return array_map(fn (ShipmentView $s) => [
+            'id' => $s->publicId,
+            'courier_name' => $s->courierName,
+            'consignment_id' => $s->consignmentId,
+            'tracking_url' => $s->trackingUrl,
+            'status' => $s->status->value,
+            'cod_amount' => $s->codAmount,
+            'events' => array_map(fn (ShipmentEventView $e) => ['status' => $e->status->value, 'occurred_at' => $e->occurredAt->toIso8601String()], $s->events),
+            'booked_at' => $s->bookedAt->toIso8601String(),
+            'picked_up_at' => $s->pickedUpAt?->toIso8601String(),
+            'delivered_at' => $s->deliveredAt?->toIso8601String(),
+            'returned_at' => $s->returnedAt?->toIso8601String(),
+            'cancelled_at' => $s->cancelledAt?->toIso8601String(),
+        ], self::shipmentViews($order));
+    }
+
+    /**
+     * The shipments for staff: the customer fields plus the courier code, weight, internal note, items and the
+     * events' messages.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function adminShipments(Order $order): array
+    {
+        $views = self::shipmentViews($order);
+
+        return array_map(fn (array $row, ShipmentView $s) => [
+            ...$row,
+            'courier' => $s->courierCode,
+            'weight_grams' => $s->weightGrams,
+            'note' => $s->note,
+            'items' => $s->items,
+            'events' => array_map(fn (ShipmentEventView $e) => [
+                'status' => $e->status->value, 'message' => $e->message, 'courier_status_raw' => $e->courierStatusRaw,
+                'occurred_at' => $e->occurredAt->toIso8601String(),
+            ], $s->events),
+        ], self::shipments($order), $views);
+    }
+
+    /** Before dispatch only: the order status allows it and no parcel has been handed to the courier. */
     public static function canCancel(Order $order): bool
     {
-        return CancelOrder::isCancellable($order->status);
+        if (! CancelOrder::isCancellable($order->status)) {
+            return false;
+        }
+
+        foreach (self::shipmentViews($order) as $s) {
+            if ($s->status->isDispatched()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @return list<ShipmentView> */
+    private static function shipmentViews(Order $order): array
+    {
+        return $order->relationLoaded('shipments') ? $order->getRelation('shipments') : [];
     }
 }

@@ -5,7 +5,7 @@ namespace App\Modules\Orders\Contracts;
 use App\Platform\Http\ApiException;
 
 /**
- * PUBLIC CONTRACT: cancels an order before dispatch (ORD-05) and, for the reservation sweep, an unpaid one (INV-04).
+ * PUBLIC CONTRACT: cancels an order before dispatch (ORD-05, guarded by Shipping since SHP-11) and, for the reservation sweep, an unpaid one (INV-04).
  *
  * One transaction: lock the order row, move it to `cancelled` through OrderLifecycle (history, audit,
  * `OrderCancelled` after commit), give the stock back through Inventory, and cancel the payment through Payments
@@ -20,7 +20,10 @@ interface OrderCancellation
     /**
      * @return bool true when this call cancelled the order, false when it was already cancelled
      *
-     * @throws ApiException NOT_FOUND (404); ORDER_NOT_CANCELLABLE (409) the order is completed
+     * A shipment not yet picked up is cancelled with the order (through Shipping's OrderShipments); once a parcel
+     * has been handed to the courier the order can no longer be cancelled.
+     *
+     * @throws ApiException NOT_FOUND (404); ORDER_NOT_CANCELLABLE (409) the order is completed, or a shipment has been picked up (`errors.reason = dispatched`)
      */
     public function cancel(string $orderPublicId, Actor $actor, string $reason): bool;
 

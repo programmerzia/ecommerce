@@ -45,6 +45,8 @@ final class OrderDisplayStatus
             in_array('received', $returnStatuses, true) => self::RETURNED,
             array_intersect(['requested', 'approved', 'pickup_arranged'], $returnStatuses) !== [] => self::RETURN_REQUESTED,
             $orderStatus === 'cancelled' => self::CANCELLED,
+            // Not in the SRS list: a parcel the customer refused or the courier could not deliver, back with us.
+            $latestShipmentStatus === 'returned_to_merchant' => self::RETURNED,
             $latestShipmentStatus === 'delivered' => self::DELIVERED,
             $latestShipmentStatus === 'out_for_delivery' => self::OUT_FOR_DELIVERY,
             in_array($latestShipmentStatus, ['picked_up', 'in_transit', 'delivery_failed'], true) => self::SHIPPED,
@@ -53,7 +55,7 @@ final class OrderDisplayStatus
             $orderStatus === 'confirmed' => self::CONFIRMED,
             $orderStatus === 'pending_confirmation' => self::PENDING_CONFIRMATION,
             $orderStatus === 'pending_payment' => self::PENDING_PAYMENT,
-            // completed with no shipment record (shipments are not built yet): the order is done.
+            // completed with no shipment record (an order completed before Shipping existed): the order is done.
             $orderStatus === 'completed' => self::DELIVERED,
             default => throw new \InvalidArgumentException("Unknown order status [{$orderStatus}]."),
         };
