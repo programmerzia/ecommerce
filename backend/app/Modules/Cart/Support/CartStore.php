@@ -7,12 +7,14 @@ use App\Modules\Cart\Models\Cart;
 /** Finds and lazily creates carts. Creation is insert-or-ignore on the unique owner key, so two first writes cannot make two carts. */
 class CartStore
 {
-    public function find(CartOwner $owner): ?Cart
+    /** @param  bool  $lock  SELECT ... FOR UPDATE (only meaningful inside a transaction) */
+    public function find(CartOwner $owner, bool $lock = false): ?Cart
     {
         return Cart::query()->select(Cart::COLUMNS)
             ->when($owner->customerId !== null,
                 fn ($q) => $q->where('customer_id', $owner->customerId),
                 fn ($q) => $q->where('guest_token_hash', $owner->guestHash))
+            ->when($lock, fn ($q) => $q->lockForUpdate())
             ->first();
     }
 

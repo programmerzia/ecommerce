@@ -51,7 +51,14 @@ backend/
 │   ├── Modules/
 │   │   ├── Geo/                  BUILT  divisions, districts, upazilas, delivery zones
 │   │   ├── Identity/             BUILT  customers (OTP), staff, roles, permissions
-│   │   └── Catalog/              STARTED  brands (the generated CRUD reference), categories, products, variants, attributes, images (admin)
+│   │   ├── Catalog/              BUILT  brands (the generated CRUD reference), categories, products, variants, attributes, images, public reads, search
+│   │   ├── Settings/, Media/     BUILT  admin settings, uploads
+│   │   ├── Inventory/            BUILT  stock counters, reservations, ledger, admin stock
+│   │   ├── Cart/                 BUILT  carts, wishlist
+│   │   ├── Promotions/           SEAM   DiscountCalculator contract, null implementation
+│   │   ├── Checkout/             BUILT  quote, payment methods, place-order (no tables)
+│   │   ├── Orders/               BUILT  orders, items, addresses, vendor orders, history, lifecycle (no endpoints yet)
+│   │   └── Payments/             BUILT  payments and the gateway contract; COD driver only
 │   └── Providers/AppServiceProvider.php
 ├── bootstrap/app.php             Middleware, exception rendering, API prefix
 ├── bootstrap/providers.php       One line per module
@@ -174,15 +181,15 @@ Platform ─┬─ Geo ───────────┐
 
 | Module | Owns | Public contract other modules use | Status |
 |---|---|---|---|
-| **Geo** | divisions, districts, upazilas, delivery zones | `DeliveryZoneResolver::forUpazila()` | built |
+| **Geo** | divisions, districts, upazilas, delivery zones | `DeliveryZoneResolver::forUpazila()` (the zone model); `areaForUpazila()` returns a `DeliveryArea` DTO: the upazila, district and division with names in both languages plus the zone code, fee, ETA and COD flag (Checkout prices delivery and freezes the address from it) | built |
 | **Identity** | customers, staff, OTP, roles, permissions, addresses | `auth:customer`, `auth:staff` guards | built (addresses: FND-04) |
 | **Catalog** | brands, categories, products, variants, attributes, images | `ProductCatalog::variantsForSale(ids)` returns price, name and snapshot data (CAT-08); `ProductCatalog::liveVariantIds(after, limit)` pages variant ids; `ProductCatalog::publicCards(productIds)` returns the storefront card JSON of the visible products (wishlist); event `VariantCreated` (synchronous, inside the product transaction) | built (CAT-01 to CAT-09): tables, admin, contract, public reads, search |
 | **Inventory** | locations, stock counters, reservations, movement ledger | `StockLedger`: writes `reserve / release / commit / restock / adjust`, reads `available(ids)`, `inStockVariantIds()` (a subquery for SQL filters), `variantsHoldingStock(ids)` (locks), `ensureCounters(ids)`; listens to Catalog's `VariantCreated` | built (INV-01 to INV-03, INV-05 admin); expiry and alerts to build (INV-04, INV-06) |
-| **Promotions** | coupons, redemptions, flash sales, free-delivery rule | `DiscountCalculator::apply(DiscountDraft): DiscountResult`; today bound to `NullDiscountCalculator` (no code accepted, zero discount), PRM-02 swaps the binding | contract only; coupons to build |
-| **Cart** | carts, cart items, wishlist | `CartReader::forRequest(Request)` and `forCustomer(int)` return a `PricedCart` (lines with `VariantSnapshot`, quantity, line total, subtotal, discount, total) | built (CRT-01 to CRT-06) |
-| **Checkout** | nothing persistent: it orchestrates | `CheckoutQuote` (calculate), `PlaceOrder` | to build |
-| **Orders** | orders, items, address snapshots, status history, notes, vendor orders | `OrderLifecycle::transition()`, events `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` | to build |
-| **Payments** | payments, attempts, callback inbox, refunds | `PaymentGateway` drivers, events `PaymentConfirmed`, `PaymentFailed`, `RefundCompleted` | to build |
+| **Promotions** | coupons, redemptions, flash sales, free-delivery rule | `DiscountCalculator::apply(DiscountDraft): DiscountResult` (`valid`, `discount`, `errorCode`, `message`, `freeDelivery` for a free-delivery coupon); today bound to `NullDiscountCalculator` (no code accepted, zero discount), PRM-02 swaps the binding. Checkout calls it itself at calculate and place-order; PRM-03 adds the redemption (usage-count lock) inside place-order | contract only; coupons to build |
+| **Cart** | carts, cart items, wishlist | `CartReader::forRequest(Request)` and `forCustomer(int)` return a `PricedCart` (lines with `VariantSnapshot`, quantity, line total, subtotal, discount, total); `forCheckout(Request)` does the same after locking the cart row (`FOR UPDATE`, so two place-orders on one cart serialise); `clearForRequest(Request)` empties the cart (lines and coupon) inside the caller's transaction | built (CRT-01 to CRT-06) |
+| **Checkout** | nothing persistent: it orchestrates Cart, Promotions, Geo, Inventory, Orders and Payments | none (nobody depends on it). Inside: `Support\QuoteCalculator` (the one pure quote: lines, subtotal, discount spread per line, delivery with the free-delivery threshold, VAT per line, grand total, COD availability), `Actions\BuildQuote` (gathers its inputs), `Actions\PlaceOrder` (APP_FLOW §8 in one `DB::transaction(..., 3)`) | built (CHK-01 to CHK-04) |
+| **Orders** | orders, items, address snapshots, status history, notes, vendor orders | `OrderWriter::create(NewOrder): PlacedOrder` (place-order writes the order through it); `OrderLifecycle::transition(publicId, to, actor, note, expectedFrom)` and `statusOf(publicId)`; `OrderHistory::record()` (other machines' history rows); `Actor`, `OrderStatus`; events `OrderPlaced`, `OrderConfirmed`, `OrderCancelled` (all after commit). Inside: `OrderDisplayStatus`, `OrderTimeline` | built (ORD-01 to ORD-03); endpoints, cancellation and risk check to build (ORD-04 onward) |
+| **Payments** | payments, attempts, callback inbox, refunds | `OrderPayments`: `methods()`, `method(code)`, `start(PaymentIntent)` (inside place-order), `transition(publicId, to, actor)`, `forOrders(ids)`; `PaymentGateway` driver contract (`initiate`, `handleReturn`, `handleCallback`, `query`, `refund`) with the COD driver; `PaymentStatus`. Payment history rows go to the order's `order_status_history` through `Orders\Contracts\OrderHistory`. Events `PaymentConfirmed`, `PaymentFailed`, `RefundCompleted` to come | built (PAY-01: tables, contract, COD driver, state machine); online providers to build |
 | **Shipping** | couriers, area mappings, shipments, tracking events, COD settlements | `CourierGateway` drivers, events `ShipmentDispatched`, `ShipmentDelivered`, `ShipmentReturned` | to build |
 | **Returns** | return requests and items | events `ReturnApproved`, `ReturnReceived` | to build |
 | **Notifications** | templates, in-app notifications, delivery log | listens to everyone; nobody depends on it | to build |
@@ -192,6 +199,8 @@ Platform ─┬─ Geo ───────────┐
 | **Marketplace** | vendors, vendor users, commission rules, settlements | `VendorDirectory::house()` | house vendor seeded with Catalog |
 
 **Catalog and Inventory.** The two depend on each other only through `Contracts` and `Events`, in a fixed split. Inventory reacts to Catalog (it listens to `Catalog\Events\VariantCreated` to create the counter row in the same transaction, pages variant ids through `ProductCatalog` for `inventory:backfill-counters`, and the admin stock list filters on `ProductCatalog::liveVariantIdsQuery(q)`, a subquery of live variant ids matching SKU or product name, then fetches names and thumbnails with `variantsForSale`). Catalog asks Inventory (through `Inventory\Contracts\StockLedger`): availability for the storefront (`Catalog\Queries\StockAvailability` is the only class that does, so the product list keeps a fixed query count: the `in_stock` filter and the card flag are one `EXISTS` subquery built on `inStockVariantIds()`, the detail page adds one `available()` query), and whether a variant it is about to remove, or a product it is about to delete, still holds stock (`variantsHoldingStock`, refused with `VARIANT_HAS_STOCK`). Neither module names the other's tables in PHP; the database foreign keys from `inventories` to `product_variants` are the only schema link.
+
+**Place-order across modules.** Checkout depends on the contracts of Cart, Promotions, Geo, Inventory, Orders and Payments; Payments depends on Orders' contracts (`OrderHistory`, `Actor`); nothing depends on Checkout. Lock order inside place-order: the cart row, then the stock counters in ascending variant id, then inserts only.
 
 **Using `StockLedger` from a caller's transaction.** Each write opens its own transaction, which inside the caller's becomes a savepoint: an `OUT_OF_STOCK` undoes only the ledger's part and the caller decides what else to roll back. The ledger retries deadlocks only when it owns the outermost transaction; place-order must wrap its unit in `DB::transaction($fn, 3)` so a deadlock retries the whole unit. Lock order is ascending variant id everywhere, which the concurrency tests show to be deadlock-free for opposite-order multi-line orders.
 
@@ -266,7 +275,7 @@ No load test has been run yet (task OPS-06), so nothing here is a measured numbe
 | Unit | Pest | Pure logic: Money, discount maths, state transition tables, delivery fee rules, commission maths |
 | Feature | Pest + `RefreshDatabase` | One file per endpoint group: success, validation failure, permission, business failure |
 | Architecture | `ArchitectureTest` | The rules in §3 |
-| Concurrency | Pest (MySQL), separate PHP processes started together (`tests/Support/stock-worker.php`, `Process::pool`) on committed fixtures | Last-stock race (built: `tests/Feature/Inventory/StockConcurrencyTest.php`), duplicate callbacks, duplicate place-order |
+| Concurrency | Pest (MySQL), separate PHP processes started together (`tests/Support/stock-worker.php`, `Process::pool`) on committed fixtures | Last-stock race (built: `tests/Feature/Inventory/StockConcurrencyTest.php`); place-order races through the whole HTTP stack (built: `tests/Feature/Checkout/PlaceOrderConcurrencyTest.php` with `tests/Support/checkout-worker.php`: two buyers for the last unit, 10 buyers for 3 units, the same request twice with one key, a double tap with two keys); duplicate callbacks (PAY-04) |
 | Contract | OpenAPI (FND-08) | The frontend and Flutter clients are generated from, or checked against, the spec |
 
 `composer test` runs the whole suite on the `ecommerce_test` MySQL database (about three seconds today), so tests exercise the same engine as production. CI runs it on every pull request (task FND-01). The SRS §13.3 end-to-end scenarios are the acceptance list for the checkout, payment and shipping milestones.

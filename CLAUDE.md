@@ -2,7 +2,7 @@
 
 An e-commerce platform for Bangladesh that launches as a single-vendor store and is built to become a multi-vendor marketplace. This file is the entry point for anyone (person or AI agent) working in the repository.
 
-**State of the project (2026-11-26):** the Next.js storefront and admin are complete as an interactive mockup on mock data. The Laravel backend foundation is built and tested. The business modules (catalog, cart, checkout, orders, payments, shipping and the rest) are designed in `docs/` and listed as tasks in `docs/tasks/`; they are not built yet.
+**State of the project (2026-11-26):** the Next.js storefront and admin are complete as an interactive mockup on mock data. The Laravel backend foundation is built and tested. Catalog, inventory, cart, checkout (quote and place-order, COD), the order core (tables, lifecycle, display status) and COD payments are built; the order endpoints, online payments, shipping and the rest are designed in `docs/` and listed as tasks in `docs/tasks/`.
 
 ---
 
@@ -54,7 +54,7 @@ ecommerce/
 └── backend/                       Laravel 13 API
     ├── CLAUDE.md                  backend rules in brief
     ├── app/Platform/              shared kernel: Money, envelope, idempotency, audit, SMS
-    ├── app/Modules/               Geo, Identity, Settings, Media, Catalog, Inventory, Cart and Promotions (coupon seam only) are built; one folder per module
+    ├── app/Modules/               Geo, Identity, Settings, Media, Catalog, Inventory, Cart, Promotions (coupon seam only), Checkout, Orders (no endpoints yet) and Payments (COD only) are built; one folder per module
     ├── stubs/module-crud/         templates behind `make:module-crud`
     └── tests/
 ```

@@ -148,15 +148,25 @@ Product and variant invariants (selling above regular, duplicate SKU, duplicate 
 | `UNAUTHENTICATED` | 401 | A cart request carried a Bearer token that is not a valid customer token (it is not treated as a guest). |
 | `RATE_LIMITED` | 429 | More than 60 cart writes per minute per customer or guest token. |
 
+**Checkout, Orders and Payments (implemented: CHK-01 to CHK-04, ORD-01 to ORD-03, PAY-01)**
+
+| Code | Status | When |
+|---|---|---|
+| `CART_EMPTY` | 422 | Calculate, payment methods or place-order with nothing buyable in the cart (no cart, no token, or every line sold out). |
+| `LOCATION_NOT_SERVICEABLE` | 422 | The `upazila_id` is unknown or inactive, or its zone is inactive (same code as Geo). |
+| `COD_NOT_AVAILABLE` | 422 | Place-order with `cod` when the quote refuses it. `errors.reasons`: list of `zone_not_supported`, `product_not_eligible`, `order_value_above_limit` (grand total above the `cod_limit` setting); `errors.cod_limit`: Money. |
+| `PAYMENT_METHOD_UNAVAILABLE` | 422 | **New.** Place-order with a method that is switched off in `config/payments.php` or has no provider driver. Today every online method (`bkash`, `nagad`, `card`): launch is COD only. `errors.payment_method`. |
+| `CHECKOUT_TOTAL_CHANGED` | 409 | The server's grand total differs from `expected_total` (a price, the stock-clamped quantity, a delivery fee or a setting changed). `errors.expected_total` echoes what was sent and `errors.quote` is the full new quote (the same shape as `POST /checkout/calculate` `data`). Show it and ask the customer to confirm; resend with the new total and a **new** `Idempotency-Key`. Nothing was written. (The error envelope has no `data`, so the quote travels in `errors`; this replaces "`data` carries the new quote".) |
+| `OUT_OF_STOCK` | 409 | Place-order: a line could not be reserved (someone bought the stock between the quote and the order). `errors.lines` as above. Nothing was written: no order, no reservation, no payment, the cart is unchanged. |
+| `COUPON_*` | 422 | Place-order with a stored coupon that no longer applies (the code and message come from Promotions). Calculate does not fail: it reports `coupon.valid = false`. |
+| `INVALID_STATUS_TRANSITION` | 409 | An order or payment status change that its transition map does not allow, or the record changed concurrently. `errors`: `{ "from": "cancelled", "to": "confirmed" }`. Returned by the admin and customer order endpoints once they exist (ORD-05, ORD-06). |
+
 **Reserved for the modules to come**
 
 | Code | Status | Module |
 |---|---|---|
 | `COUPON_EXPIRED`, `COUPON_MIN_SPEND`, `COUPON_USAGE_LIMIT` | 422 | Promotions |
-| `CART_EMPTY` | 422 | Checkout |
-| `CHECKOUT_TOTAL_CHANGED` | 409 | Checkout. The quote differs from `expected_total`; `data` carries the new quote. |
-| `COD_NOT_AVAILABLE` | 422 | Checkout: zone, order value or product rule |
-| `ORDER_NOT_CANCELLABLE`, `INVALID_STATUS_TRANSITION` | 409 | Orders |
+| `ORDER_NOT_CANCELLABLE` | 409 | Orders |
 | `PAYMENT_INIT_FAILED`, `PAYMENT_NOT_VERIFIED`, `PAYMENT_ALREADY_COMPLETED` | 422 / 409 | Payments |
 | `REFUND_EXCEEDS_PAYMENT` | 422 | Payments |
 | `COURIER_BOOKING_FAILED` | 422 | Shipping |
@@ -680,6 +690,134 @@ Customer only (`auth:customer`, `401` otherwise). Every endpoint answers `data: 
 | POST | `/wishlist/items` | `product_id` | Idempotent (one row per customer and product). `409 PRODUCT_UNAVAILABLE` if the product is not on sale; `422 WISHLIST_FULL` at 200. |
 | DELETE | `/wishlist/items/{product_id}` | | Idempotent; only touches the caller's own entry. |
 
+### 5.16 Checkout and payment methods
+
+Open to guests (`X-Guest-Token`) and customers (`Authorization: Bearer`), resolved exactly like the cart (§5.14): the lines and the coupon always come from the caller's own cart, never from the body (ADR-014). An invalid Bearer token is `401`. Money is integer poisha.
+
+| Method | Path | Body / query | Notes |
+|---|---|---|---|
+| POST | `/checkout/calculate` | `{ upazila_id, payment_method }` | The authoritative quote. Reads, never writes (except dropping cart lines that became unsellable, as every cart read does). `payment_method` is one of `cod`, `bkash`, `nagad`, `card` (validation only: the quote is the same for all today). |
+| GET | `/payment/methods?upazila_id=` | | Every method with `available` and `reason`. |
+| POST ⟳ | `/checkout/place-order` | see below | `Idempotency-Key` required. 20 per minute per customer / guest token / IP. `201` with the order and payment. |
+
+How the quote is computed (`Checkout\Support\QuoteCalculator`, one pure class):
+
+- Lines are the cart's buyable lines (`quantity > 0`, already clamped to available stock and the per-line limit). `line_total = unit_price x quantity`; `subtotal = sum(line_total)`.
+- `discount_total` comes from Promotions (`DiscountCalculator`, null today: always 0), at most the subtotal, spread over the lines in proportion (`lines[].discount_amount`, largest remainder so the shares add up exactly).
+- `delivery_charge` is the zone fee of the upazila (Geo), or 0 when `subtotal >= free_delivery_threshold` (setting, ৳2,000 by default; compared with the subtotal **before** discount, as the setting describes) or the coupon gives free delivery. `free_delivery.reason` is `threshold` or `coupon`.
+- `tax_total = sum(lines[].tax_amount)`, each `(line_total - discount_amount) x vat_rate_bp` (setting, 0 by default), rounded half up; VAT is added on top and not charged on delivery. It stays 0 until the owner decides VAT treatment (CONTEXT §6 #4).
+- `grand_total = subtotal - discount_total + delivery_charge + tax_total`.
+- COD is refused, in this order, when the zone has no COD (`zone_not_supported`), a product does not allow it (`product_not_eligible`, the Catalog `cod_allowed` flag), or `grand_total > cod_limit` (setting, ৳15,000; `order_value_above_limit`).
+
+`POST /checkout/calculate` `{ "upazila_id": 10001, "payment_method": "cod" }`, response `200` (`data`):
+
+```json
+{
+  "payment_method": "cod",
+  "lines": [{
+    "variant_id": 1, "product_id": 1, "product_slug": "stocked", "sku": "STOCKED-0",
+    "name_en": "Stocked stocked", "name_bn": "স্টক stocked", "variant_label_en": "V0", "variant_label_bn": "ভি0",
+    "image": null, "thumbnail_url": null, "quantity": 1,
+    "unit_price": {"amount": 100000, "currency": "BDT"}, "line_total": {"amount": 100000, "currency": "BDT"},
+    "discount_amount": {"amount": 0, "currency": "BDT"}, "tax_amount": {"amount": 0, "currency": "BDT"}
+  }],
+  "item_count": 1,
+  "subtotal": {"amount": 100000, "currency": "BDT"},
+  "discount_total": {"amount": 0, "currency": "BDT"},
+  "delivery_charge": {"amount": 6000, "currency": "BDT"},
+  "tax_total": {"amount": 0, "currency": "BDT"},
+  "grand_total": {"amount": 106000, "currency": "BDT"},
+  "free_delivery": { "applied": false, "reason": null, "threshold": {"amount": 200000, "currency": "BDT"} },
+  "delivery": {
+    "upazila_id": 10001,
+    "zone": { "code": "inside_dhaka", "name_en": "Inside Dhaka", "name_bn": "ঢাকার ভিতরে" },
+    "base_fee": {"amount": 6000, "currency": "BDT"},
+    "eta_days": { "min": 1, "max": 2 }
+  },
+  "coupon": null,
+  "cod": { "available": true, "reasons": [], "limit": {"amount": 1500000, "currency": "BDT"} }
+}
+```
+
+`coupon`, when the cart has one: `{ "code": "EID10", "valid": true, "error_code": null, "message": null }`. Errors: `CART_EMPTY`, `LOCATION_NOT_SERVICEABLE`, `VALIDATION_FAILED`.
+
+`GET /payment/methods?upazila_id=10001`, response `200` (`data`). `reason` is null when available, `method_disabled` when the method is switched off or has no provider driver (every online method today), else the first COD reason above. Same errors as calculate.
+
+```json
+{
+  "methods": [
+    { "code": "cod", "name_en": "Cash on Delivery", "name_bn": "ক্যাশ অন ডেলিভারি", "online": false, "available": true, "reason": null },
+    { "code": "bkash", "name_en": "bKash", "name_bn": "বিকাশ", "online": true, "available": false, "reason": "method_disabled" },
+    { "code": "nagad", "name_en": "Nagad", "name_bn": "নগদ", "online": true, "available": false, "reason": "method_disabled" },
+    { "code": "card", "name_en": "Card", "name_bn": "কার্ড", "online": true, "available": false, "reason": "method_disabled" }
+  ],
+  "grand_total": {"amount": 106000, "currency": "BDT"},
+  "cod_limit": {"amount": 1500000, "currency": "BDT"}
+}
+```
+
+`POST /checkout/place-order` with `Idempotency-Key: <uuid>`:
+
+```json
+{
+  "customer": { "name": "Tanvir Ahmed", "phone": "01822334455", "email": null },
+  "address": { "upazila_id": 10001, "address_line": "Road 7, House 12", "landmark": "Near the mosque",
+               "recipient_name": "Tanvir Ahmed", "phone": "01822334455" },
+  "payment_method": "cod",
+  "expected_total": { "amount": 106000, "currency": "BDT" },
+  "note": "Call before coming",
+  "channel": "web",
+  "create_account": false
+}
+```
+
+| Field | Rule |
+|---|---|
+| `customer.name` | required, max 150. A signed-in customer may omit it: the account name is used. |
+| `customer.phone` | required, a Bangladeshi mobile number (stored as `8801XXXXXXXXX`). A signed-in customer may omit it: the account phone is used. |
+| `customer.email` | optional email. |
+| `address.upazila_id` | required; division and district are taken from it (Geo) and frozen with their names in both languages. |
+| `address.address_line` | required, 5 to 500. `address.landmark` optional, max 255. |
+| `address.recipient_name`, `address.phone` | optional; default to the customer's name and phone. |
+| `payment_method` | `cod` today; the others validate but are refused with `PAYMENT_METHOD_UNAVAILABLE`. |
+| `expected_total` | the `grand_total` the customer saw, integer poisha, currency `BDT`. |
+| `note` | optional, max 500. `channel` optional: `web` (default), `android`, `ios`. `create_account` accepted and ignored (CHK-05). |
+
+What happens, in one database transaction (APP_FLOW §8): lock and reprice the cart, coupon, delivery area and fee, COD check, compare with `expected_total`, reserve every line (ascending variant id; COD reservations do not expire), write the order (items, address, vendor order, history), write the payment (COD: `pending`, no gateway), empty the cart (lines and coupon). After commit: `OrderPlaced` and the copy of each item's image. COD orders start `pending_confirmation`. A retry with the same key replays the first response (`Idempotent-Replayed: true`) and creates nothing; two requests on the same cart at once with different keys place one order (the second gets `CART_EMPTY`).
+
+Response `201`:
+
+```json
+{
+  "success": true,
+  "message": "Order placed",
+  "data": {
+    "order": {
+      "id": "01M8DZZMPH3HHZVW854ZKFTR0G", "order_number": "ORD-KPXAE2NN",
+      "status": "pending_confirmation", "display_status": "Pending Confirmation",
+      "grand_total": {"amount": 106000, "currency": "BDT"}, "placed_at": "2026-11-27T07:54:40+00:00"
+    },
+    "payment": {
+      "id": "01M8DZZMPH3HHZVW854ZKFTR0H", "method": "cod", "status": "pending",
+      "amount": {"amount": 106000, "currency": "BDT"}, "redirect_url": null
+    }
+  }
+}
+```
+
+Errors: `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REQUIRED` (400), `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `CART_EMPTY`, `LOCATION_NOT_SERVICEABLE`, `PAYMENT_METHOD_UNAVAILABLE`, `COD_NOT_AVAILABLE`, `COUPON_*`, `CHECKOUT_TOTAL_CHANGED` (409), `OUT_OF_STOCK` (409), `RATE_LIMITED`. Example of the total-changed body (abridged; `errors.quote` is the full quote):
+
+```json
+{ "success": false, "message": "The total has changed. Please review your order.", "code": "CHECKOUT_TOTAL_CHANGED",
+  "errors": { "expected_total": {"amount": 100000, "currency": "BDT"},
+              "quote": { "grand_total": {"amount": 106000, "currency": "BDT"}, "lines": ["..."], "cod": {"available": true, "reasons": [], "limit": {"amount": 1500000, "currency": "BDT"}} } } }
+```
+
+```json
+{ "success": false, "message": "Cash on delivery is not available for this order.", "code": "COD_NOT_AVAILABLE",
+  "errors": { "reasons": ["order_value_above_limit"], "cod_limit": {"amount": 100000, "currency": "BDT"} } }
+```
+
 ## 6. Endpoints to build
 
 Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/guest" = works with a customer token or an `X-Guest-Token`.
@@ -713,37 +851,7 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 
 ### 6.4 Checkout
 
-| Method | Path | Auth | Notes |
-|---|---|---|---|
-| GET | `/payment/methods?upazila_id=` | customer/guest | Methods available for this cart and address, with the reason when COD is unavailable. |
-| POST | `/checkout/calculate` | customer/guest | `{ upazila_id, payment_method }` gives the authoritative quote: lines, subtotal, discount, delivery charge, tax, grand total, ETA. |
-| POST ⟳ | `/checkout/place-order` | customer/guest | See below. |
-
-`POST /checkout/place-order`
-
-```json
-{
-  "customer": { "name": "Tanvir Ahmed", "phone": "01822334455", "email": null },
-  "address": { "upazila_id": 312, "address_line": "Joleshwari Tala, Holding 12", "landmark": null },
-  "payment_method": "cod",
-  "expected_total": { "amount": 570000, "currency": "BDT" },
-  "note": null,
-  "create_account": false
-}
-```
-
-The server takes the lines and the coupon from the cart. Response `201`:
-
-```json
-{
-  "order": { "id": "01M8...", "order_number": "ORD-7K3M9Q2X", "display_status": "Pending Confirmation", "grand_total": {"amount": 570000, "currency": "BDT"} },
-  "payment": { "id": "01M9...", "status": "pending", "redirect_url": null }
-}
-```
-
-For online methods `redirect_url` is the gateway page and the order starts at `pending_payment`. Errors: `CART_EMPTY`, `OUT_OF_STOCK`, `COUPON_*`, `COD_NOT_AVAILABLE`, `LOCATION_NOT_SERVICEABLE`, `CHECKOUT_TOTAL_CHANGED`.
-
-SRS `/checkout/validate` and `/checkout/delivery-options` are folded into `/checkout/calculate`.
+**Built**: see §5.16. Still to build here: CHK-05 (`create_account: true` sends an OTP after the order; the field is accepted and ignored today).
 
 ### 6.5 Orders
 
@@ -761,6 +869,8 @@ SRS `/checkout/validate` and `/checkout/delivery-options` are folded into `/chec
 | POST | `/admin/orders/{id}/notes` | `orders.manage` | |
 
 Order shape adds to the storefront's current `Order` type: `id` (ULID), `display_status` (one of the 12 labels), `status`, `payment_status`, `shipments[]` (courier, consignment id, tracking URL, status), `timeline[]` (`display_status`, `occurred_at`, `note`).
+
+Ready for these endpoints (ORD-01 to ORD-03, built): the tables (DATABASE §9); `Orders\Support\OrderDisplayStatus::for(orderStatus, latestShipmentStatus, returnStatuses, fullyRefunded)` gives `display_status`; `Orders\Support\OrderTimeline::build(history rows)` gives `timeline[]` (one entry per change of label, from `order_status_history`); `Orders\Contracts\OrderLifecycle::transition(publicId, to, actor, note, expectedFrom)` is the only way to change `status`; `Payments\Contracts\OrderPayments::forOrders(ids)` gives each order's payment (`payment_status`). The 12 labels are `Pending Payment`, `Pending Confirmation`, `Confirmed`, `Processing`, `Ready to Ship`, `Shipped`, `Out for Delivery`, `Delivered`, `Cancelled`, `Return Requested`, `Returned`, `Refunded`.
 
 ### 6.6 Payments
 

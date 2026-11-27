@@ -18,4 +18,12 @@ interface DeliveryZoneResolver
      * @throws ApiException LOCATION_NOT_SERVICEABLE when the upazila or its zone is inactive or unknown.
      */
     public function forUpazila(int $upazilaId): DeliveryZone;
+
+    /**
+     * The same resolution as forUpazila(), returned as plain data together with the upazila's district
+     * and division (ids and names), for pricing delivery and freezing an address snapshot.
+     *
+     * @throws ApiException LOCATION_NOT_SERVICEABLE when the upazila or its zone is inactive or unknown.
+     */
+    public function areaForUpazila(int $upazilaId): DeliveryArea;
 }

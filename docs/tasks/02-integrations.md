@@ -8,7 +8,7 @@ Before starting any provider task, read that provider's current API documentatio
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | PAY-01 | Tables, `PaymentGateway` contract, COD driver | M | Tables per DATABASE §10; contract with `initiate`, `handleReturn`, `handleCallback`, `query`, `refund`; COD driver creates a `pending` payment; payment state machine with history | ORD-01 | |
+| [x] | PAY-01 | Tables, `PaymentGateway` contract, COD driver | M | Tables per DATABASE §10; contract with `initiate`, `handleReturn`, `handleCallback`, `query`, `refund`; COD driver creates a `pending` payment; payment state machine with history | ORD-01 | |
 | [ ] | PAY-02 | Fake gateway driver | S | A driver for local and test use with a page that lets the developer choose success, failure, cancel, late success, duplicate callback. Disabled in production by configuration and by a test | PAY-01 | |
 | [ ] | PAY-03 | First real provider driver | L | Sandbox flow end to end: initiate, redirect, return, server notification, `query` verification of id, amount and currency. Blocked on the owner's provider choice | PAY-01 | |
 | [ ] | PAY-04 | Callback inbox and processing job | M | Raw payload stored with unique `(provider, event_key)`, 200 returned, job on the `payments` queue locks the payment and verifies; duplicate callbacks change nothing (test sends the same callback 5 times in parallel on MySQL) | PAY-01 | |

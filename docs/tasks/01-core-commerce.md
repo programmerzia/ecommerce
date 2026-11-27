@@ -43,19 +43,19 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | CHK-01 | Quote builder | L | One class builds the quote from cart, upazila and payment method: lines, subtotal, discount, delivery charge, tax, grand total, ETA. Pure and unit-tested with a table of cases including the storefront's existing `cart-order-logic` cases | CRT-02 | |
-| [ ] | CHK-02 | `POST /checkout/calculate` and `GET /payment/methods` | M | Returns the quote; lists methods with a reason when COD is unavailable (zone, order value above the COD limit setting, product flag) | CHK-01, FND-11 | |
-| [ ] | CHK-03 | Tax lines | S | `tax_total` and per-item `tax_amount` computed from a setting; zero until the owner decides VAT treatment | CHK-01 | |
-| [ ] | CHK-04 | `POST /checkout/place-order` | L | Exactly the sequence in APP_FLOW §8, one transaction, `idempotent` middleware, `CHECKOUT_TOTAL_CHANGED` on mismatch, `OrderPlaced` after commit. Tests: guest COD, signed-in COD, out of stock rolls back everything, replay returns the same order, two parallel buyers for the last unit (MySQL) | CHK-01, INV-02, ORD-01 | |
+| [x] | CHK-01 | Quote builder | L | One class builds the quote from cart, upazila and payment method: lines, subtotal, discount, delivery charge, tax, grand total, ETA. Pure and unit-tested with a table of cases including the storefront's existing `cart-order-logic` cases | CRT-02 | |
+| [x] | CHK-02 | `POST /checkout/calculate` and `GET /payment/methods` | M | Returns the quote; lists methods with a reason when COD is unavailable (zone, order value above the COD limit setting, product flag) | CHK-01, FND-11 | |
+| [x] | CHK-03 | Tax lines | S | `tax_total` and per-item `tax_amount` computed from a setting; zero until the owner decides VAT treatment | CHK-01 | |
+| [x] | CHK-04 | `POST /checkout/place-order` | L | Exactly the sequence in APP_FLOW §8, one transaction, `idempotent` middleware, `CHECKOUT_TOTAL_CHANGED` on mismatch, `OrderPlaced` after commit. Tests: guest COD, signed-in COD, out of stock rolls back everything, replay returns the same order, two parallel buyers for the last unit (MySQL) | CHK-01, INV-02, ORD-01 | |
 | [ ] | CHK-05 | Optional account creation at guest checkout | S | `create_account: true` sends an OTP after the order instead of blocking it | CHK-04 | |
 
 ## M3: Orders (ORD)
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | ORD-01 | Order tables and creation | L | Tables per DATABASE §9; order number generator (random, unique, non-sequential); snapshots of items and address (the item image file is copied to an order-owned path, because Catalog deletes image files when a product image is removed); one vendor order per order; totals invariant asserted in a test | CAT-08 | |
-| [ ] | ORD-02 | `OrderLifecycle` | M | Transition map per ADR-012; `transition()` updates with `WHERE status = from`, writes history with actor; illegal moves throw `INVALID_STATUS_TRANSITION`; unit test covers every pair | ORD-01 | |
-| [ ] | ORD-03 | `display_status` and timeline | S | The table in APP_FLOW §7.5 as one tested function; timeline built from history | ORD-02 | |
+| [x] | ORD-01 | Order tables and creation | L | Tables per DATABASE §9; order number generator (random, unique, non-sequential); snapshots of items and address (the item image file is copied to an order-owned path, because Catalog deletes image files when a product image is removed); one vendor order per order; totals invariant asserted in a test | CAT-08 | |
+| [x] | ORD-02 | `OrderLifecycle` | M | Transition map per ADR-012; `transition()` updates with `WHERE status = from`, writes history with actor; illegal moves throw `INVALID_STATUS_TRANSITION`; unit test covers every pair | ORD-01 | |
+| [x] | ORD-03 | `display_status` and timeline | S | The table in APP_FLOW §7.5 as one tested function; timeline built from history | ORD-02 | |
 | [ ] | ORD-04 | Customer order endpoints | M | List, detail (owner only, 404 otherwise), `POST /orders/track` with throttling and one generic failure | ORD-03 | |
 | [ ] | ORD-05 | Cancellation | M | Customer and admin cancel before dispatch; releases reservations; emits `OrderCancelled` (Payments refunds if paid); idempotent | ORD-02, INV-02 | |
 | [ ] | ORD-06 | Admin order endpoints | L | List with every filter; detail with history, notes, payment, shipments; confirm, process, ready transitions; notes; all audited | ORD-02 | |

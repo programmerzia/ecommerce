@@ -71,6 +71,33 @@ final class Media
             ->update(['attached_at' => now()]);
     }
 
+    /**
+     * Copy a stored image and its thumbnail (when it has one) to another path on the media disk. The copy
+     * has no `uploads` row: it belongs to whoever asked for it (e.g. an order snapshot) and is never pruned.
+     * Returns false, copying nothing, when the source file no longer exists. An existing target is kept
+     * (so a retried copy is harmless).
+     */
+    public static function copy(string $from, string $to): bool
+    {
+        $disk = Storage::disk(self::disk());
+
+        if (! $disk->exists($from)) {
+            return false;
+        }
+
+        if (! $disk->exists($to)) {
+            $disk->copy($from, $to);
+        }
+
+        $fromThumb = self::thumbnailPath($from);
+        $toThumb = self::thumbnailPath($to);
+        if ($disk->exists($fromThumb) && ! $disk->exists($toThumb)) {
+            $disk->copy($fromThumb, $toThumb);
+        }
+
+        return true;
+    }
+
     /** Delete the file and its thumbnail (from the media disk, or the private disk when $private) and its upload row. */
     public static function delete(?string $path, bool $private = false): void
     {

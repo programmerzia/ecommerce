@@ -2,10 +2,13 @@
 
 use App\Modules\Cart\CartServiceProvider;
 use App\Modules\Catalog\CatalogServiceProvider;
+use App\Modules\Checkout\CheckoutServiceProvider;
 use App\Modules\Geo\GeoServiceProvider;
 use App\Modules\Identity\IdentityServiceProvider;
 use App\Modules\Inventory\InventoryServiceProvider;
 use App\Modules\Media\MediaServiceProvider;
+use App\Modules\Orders\OrdersServiceProvider;
+use App\Modules\Payments\PaymentsServiceProvider;
 use App\Modules\Promotions\PromotionsServiceProvider;
 use App\Modules\Settings\SettingsServiceProvider;
 use App\Providers\AppServiceProvider;
@@ -22,4 +25,7 @@ return [
     InventoryServiceProvider::class,
     CartServiceProvider::class,
     PromotionsServiceProvider::class,
+    OrdersServiceProvider::class,
+    PaymentsServiceProvider::class,
+    CheckoutServiceProvider::class,
 ];
