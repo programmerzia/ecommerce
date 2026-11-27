@@ -4,6 +4,9 @@ return [
 
     // Browser origins allowed to call the API are set by FRONTEND_URLS in config/cors.php.
 
+    // The shop's calendar: "today" and "this month" in reports start at midnight here. Stored times stay UTC.
+    'business_timezone' => env('BUSINESS_TIMEZONE', 'Asia/Dhaka'),
+
     'sms' => [
         // log | <provider> - add a driver in App\Platform\Sms and map it in AppServiceProvider.
         'driver' => env('SMS_DRIVER', 'log'),

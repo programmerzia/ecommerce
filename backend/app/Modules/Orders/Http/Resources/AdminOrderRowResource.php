@@ -25,6 +25,8 @@ class AdminOrderRowResource extends JsonResource
             'channel' => $this->channel,
             'item_count' => (int) $this->item_count,
             'grand_total' => $this->grand_total,
+            'needs_review' => $this->needsReview(),
+            'risk_reasons' => $this->needsReview() ? $this->risk->reasons : [],
             'placed_at' => $this->placed_at->toIso8601String(),
         ];
     }

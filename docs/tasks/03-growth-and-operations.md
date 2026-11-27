@@ -10,7 +10,7 @@ Specification: `docs/DATABASE.md` §7, §12 to §14, `docs/API_CONTRACT.md` §6.
 | [x] | PRM-02 | `DiscountCalculator` contract | L | Applies a coupon to a quote draft: minimum spend, cap, scope, first-order only, never below zero; each failure has its own error code; unit-tested against a table of cases | PRM-01, CHK-01 | `CouponDiscountCalculator` + pure `CouponRules` (`tests/Unit/Promotions/CouponRulesTest.php`); codes in API_CONTRACT §4; a scoped discount is spread over the eligible lines only. |
 | [x] | PRM-03 | Redemption and limits | M | Inside place-order: `used_count` incremented conditionally, per-customer limit counted by phone, redemption row written; cancellation gives the use back; MySQL test: 10 parallel orders on a coupon limited to 3 | PRM-02, CHK-04 | `CouponRedemptions` contract; `CancelOrder` releases inside its transaction (exactly once via `released_at`); `tests/Feature/Promotions/CouponConcurrencyTest.php` (10 orders / limit 3, and 6 carts / one phone / per-customer limit 1). |
 | [ ] | PRM-04 | Flash sales | L | `promotions` and `promotion_items`; `PriceResolver` returns the sale price while active; per-variant quantity limit enforced at reservation; `claimed_percent` on product cards; cache invalidated at start and end | CAT-08 | |
-| [ ] | PRM-05 | Admin coupons screen wired | S | The existing admin coupons page works against the API | PRM-01 | |
+| [x] | PRM-05 | Admin coupons screen wired | S | The existing admin coupons page works against the API | PRM-01 | `/admin/coupons` on the API (see FE-11): list with `q`, `type`, `status`, `is_public` filters and server pagination, create and edit (taka to poisha and percent to basis points by string maths), scope by products and categories, activate and deactivate, delete only never-used coupons. Field-level 422 errors, no optimistic updates. |
 
 ## M6: Returns (RET)
 
@@ -33,15 +33,15 @@ Specification: `docs/DATABASE.md` §7, §12 to §14, `docs/API_CONTRACT.md` §6.
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | CMS-01 | Banners and home sections | M | Admin CRUD with scheduling and ordering; `GET /home` returns everything the home page needs in one cached response | CAT-05, FND-09 | |
-| [ ] | CMS-02 | Pages | S | About, contact, privacy, terms, return policy, delivery policy, FAQ in both languages; sanitised HTML; `GET /pages/{slug}` | | |
+| [x] | CMS-01 | Banners and home sections | M | Admin CRUD with scheduling and ordering; `GET /home` returns everything the home page needs in one cached response | CAT-05, FND-09 | |
+| [x] | CMS-02 | Pages | S | About, contact, privacy, terms, return policy, delivery policy, FAQ in both languages; sanitised HTML; `GET /pages/{slug}` | | |
 | [ ] | CMS-03 | SEO data | S | Meta fields on products, categories and pages returned by the API; sitemap data endpoint for Next.js | CAT-05 | |
 
 ## M6: Reporting (RPT)
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | RPT-01 | Dashboard | M | The KPIs in SRS §14.1 from one endpoint, cached for a minute, matching the existing admin dashboard cards | ORD-06 | |
+| [x] | RPT-01 | Dashboard | M | The KPIs in SRS §14.1 from one endpoint, cached for a minute, matching the existing admin dashboard cards | ORD-06 | |
 | [ ] | RPT-02 | Sales and order reports | M | By day, product, category, payment method, zone; date range; gross, discount, delivery, refunds, net, and margin from `purchase_cost` snapshots | ORD-01 | |
 | [ ] | RPT-03 | Inventory and COD reports | S | Stock valuation, movement summary; COD expected against collected by courier | INV-05, SHP-08 | |
 | [ ] | RPT-04 | Exports | S | Any report as CSV through a queued job and a signed download URL | RPT-02 | |

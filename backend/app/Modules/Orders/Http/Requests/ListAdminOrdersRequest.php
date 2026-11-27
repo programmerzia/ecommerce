@@ -25,6 +25,7 @@ class ListAdminOrdersRequest extends FormRequest
             'date_from' => ['sometimes', 'date_format:Y-m-d'],
             'date_to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'q' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'needs_review' => ['sometimes', 'boolean'],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1'],
         ];

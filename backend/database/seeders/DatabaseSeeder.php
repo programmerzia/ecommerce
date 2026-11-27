@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Modules\Catalog\Database\Seeders\HouseVendorSeeder;
+use App\Modules\Cms\Database\Seeders\CmsPagesSeeder;
 use App\Modules\Geo\Database\Seeders\GeoSeeder;
 use App\Modules\Identity\Database\Seeders\RolesAndPermissionsSeeder;
 use App\Modules\Inventory\Database\Seeders\InventoryLocationSeeder;
@@ -26,6 +27,7 @@ class DatabaseSeeder extends Seeder
             InventoryLocationSeeder::class,
             CouriersSeeder::class,
             NotificationTemplatesSeeder::class,
+            CmsPagesSeeder::class,
         ]);
     }
 }

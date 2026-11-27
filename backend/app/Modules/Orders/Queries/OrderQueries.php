@@ -3,6 +3,7 @@
 namespace App\Modules\Orders\Queries;
 
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderRiskCheck;
 use App\Modules\Payments\Contracts\OrderPayments;
 use App\Modules\Payments\Contracts\PaymentStatus;
 use App\Modules\Shipping\Contracts\OrderShipments;
@@ -65,14 +66,15 @@ class OrderQueries
     }
 
     /**
-     * @param  array{status?: string, payment_method?: string, payment_status?: string, zone?: string, date_from?: string, date_to?: string, q?: string}  $filters
+     * @param  array{status?: string, payment_method?: string, payment_status?: string, zone?: string, date_from?: string, date_to?: string, q?: string, needs_review?: bool}  $filters
      * @return LengthAwarePaginator<int, Order>
      */
     public function adminPage(array $filters, int $perPage): LengthAwarePaginator
     {
         $page = Order::query()
-            ->with(['history:id,order_id,machine,from_status,to_status,note,created_at'])
+            ->with(['history:id,order_id,machine,from_status,to_status,note,created_at', 'risk'])
             ->withSum('items as item_count', 'quantity')
+            ->when($filters['needs_review'] ?? null, fn (Builder $q) => $q->whereIn('id', OrderRiskCheck::query()->needingReview()->select('order_id')))
             ->when($filters['status'] ?? null, fn (Builder $q, string $v) => $q->where('status', $v))
             ->when($filters['payment_method'] ?? null, fn (Builder $q, string $v) => $q->where('payment_method', $v))
             ->when($filters['payment_status'] ?? null, fn (Builder $q, string $v) => $q->whereIn('id', $this->payments->orderIdsWithStatus(PaymentStatus::from($v))))
@@ -91,7 +93,7 @@ class OrderQueries
     /** @throws ApiException NOT_FOUND */
     public function forAdmin(string $publicId): Order
     {
-        $order = $this->detailQuery()->with('notes:id,order_id,staff_id,body,created_at')->where('public_id', $publicId)->first();
+        $order = $this->detailQuery()->with(['notes:id,order_id,staff_id,body,created_at', 'risk'])->where('public_id', $publicId)->first();
 
         return $this->found($order);
     }

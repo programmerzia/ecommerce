@@ -39,7 +39,7 @@ Route -> FormRequest (validate, authorize) -> Controller (thin) -> Action (rules
 8. POSTs that create orders, payments, refunds or stock movements: `->middleware('idempotent')`.
 9. Customer routes: `auth:customer`, and always query through `$request->user()`. Admin routes live in `Routes/admin.php` (already `auth:staff`) and each names a permission.
 10. Customer-owned records are exposed by `public_id` (`HasPublicId`), never the numeric id.
-11. `env()` only in `config/`. User-facing strings through `__()`. Entities carry `name_en` and `name_bn`.
+11. `env()` only in `config/`. User-facing strings through `__()` with a literal English text, and its Bangla in `lang/bn.json` (`TranslationsTest` fails on a missing or stale key). Entities carry `name_en` and `name_bn`.
 12. Every endpoint: tests for success, main failure and permission or ownership.
 13. Seeders called from `DatabaseSeeder` are idempotent and hold reference data only.
 14. Models are strict outside production: eager-load relations, select the columns you read.

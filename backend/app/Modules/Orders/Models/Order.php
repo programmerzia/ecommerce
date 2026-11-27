@@ -53,6 +53,20 @@ class Order extends Model
         return $this->hasOne(OrderAddress::class);
     }
 
+    public function risk(): HasOne
+    {
+        return $this->hasOne(OrderRiskCheck::class);
+    }
+
+    /** Flagged for manual review, not cleared, and still open (not cancelled or completed). Load `risk` first. */
+    public function needsReview(): bool
+    {
+        $risk = $this->getRelation('risk');
+
+        return $risk !== null && $risk->decision === OrderRiskCheck::REVIEW && $risk->reviewed_at === null
+            && ! in_array($this->status, [OrderStatus::Cancelled, OrderStatus::Completed], true);
+    }
+
     public function history(): HasMany
     {
         return $this->hasMany(OrderStatusHistory::class)->orderBy('id');

@@ -17,7 +17,7 @@ class AdminOrderResource extends JsonResource
         $notes = $this->relationLoaded('notes') ? $this->getRelation('notes') : collect();
 
         $staffIds = $notes->pluck('staff_id')
-            ->merge($history->where('actor_type', 'staff')->pluck('actor_id'))->filter()->unique()->values()->all();
+            ->merge($history->where('actor_type', 'staff')->pluck('actor_id'))->push($this->risk?->reviewed_by)->filter()->unique()->values()->all();
         $names = app(StaffDirectory::class)->names($staffIds);
 
         return [
@@ -62,6 +62,17 @@ class AdminOrderResource extends JsonResource
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'cancel_reason' => $this->cancel_reason,
             'can_cancel' => OrderPresenter::canCancel($this->resource),
+            'needs_review' => $this->needsReview(),
+            'risk' => $this->risk === null ? null : [
+                'decision' => $this->risk->decision,
+                'reasons' => $this->risk->reasons,
+                'order_total' => $this->risk->order_total,
+                'review_threshold' => $this->risk->review_threshold,
+                'reviewed_at' => $this->risk->reviewed_at?->toIso8601String(),
+                'reviewed_by' => $this->risk->reviewed_by,
+                'reviewed_by_name' => $this->risk->reviewed_by === null ? null : ($names[$this->risk->reviewed_by] ?? null),
+                'review_note' => $this->risk->review_note,
+            ],
         ];
     }
 }

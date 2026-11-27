@@ -13,11 +13,12 @@ use App\Modules\Orders\Contracts\OrderStatus;
  */
 class StaffAdvanceOrder
 {
-    public function __construct(private OrderLifecycle $lifecycle) {}
+    public function __construct(private OrderLifecycle $lifecycle, private ClearOrderReview $reviews) {}
 
     public function confirm(string $orderPublicId, int $staffId, ?string $note): void
     {
         $this->lifecycle->transition($orderPublicId, OrderStatus::Confirmed, Actor::staff($staffId), $note, OrderStatus::PendingConfirmation);
+        $this->reviews->clearIfPending($orderPublicId, $staffId);   // confirming is the review decision (ORD-07)
     }
 
     public function process(string $orderPublicId, int $staffId, ?string $note): void

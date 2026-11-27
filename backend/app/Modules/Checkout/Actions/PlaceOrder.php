@@ -13,6 +13,7 @@ use App\Modules\Orders\Contracts\NewOrderAddress;
 use App\Modules\Orders\Contracts\NewOrderItem;
 use App\Modules\Orders\Contracts\OrderStatus;
 use App\Modules\Orders\Contracts\OrderWriter;
+use App\Modules\Orders\Contracts\PhoneBlocklist;
 use App\Modules\Orders\Contracts\PlacedOrder;
 use App\Modules\Payments\Contracts\OrderPayments;
 use App\Modules\Payments\Contracts\PaymentIntent;
@@ -34,6 +35,7 @@ use Illuminate\Support\Str;
  *     coupon through Promotions                                    -> COUPON_*
  *     delivery area and charge through Geo                         -> LOCATION_NOT_SERVICEABLE
  *     COD allowed?                                                 -> COD_NOT_AVAILABLE
+ *     (before the transaction: COD phone on the blocklist?         -> PHONE_BLOCKED)
  *     quote total == expected_total ?                              -> CHECKOUT_TOTAL_CHANGED (errors.quote = new quote)
  *     reserve every line, ascending variant id (Inventory)         -> OUT_OF_STOCK rolls everything back
  *     order + vendor order + items + address + history (Orders)
@@ -61,6 +63,7 @@ class PlaceOrder
         private OrderWriter $orders,
         private OrderPayments $payments,
         private CouponRedemptions $coupons,
+        private PhoneBlocklist $blocklist,
     ) {}
 
     /**
@@ -80,6 +83,11 @@ class PlaceOrder
         $method = $this->payments->method($data['payment_method']);
         if ($method === null || ! $method->enabled) {
             throw new ApiException('PAYMENT_METHOD_UNAVAILABLE', __('This payment method is not available.'), 422, ['payment_method' => $data['payment_method']]);
+        }
+
+        // ORD-07: a blocklisted phone (the customer's, or the delivery contact's) cannot order cash on delivery.
+        if ($method->code === 'cod' && $this->blocklist->blocksAny($data['customer']['phone'], (string) ($data['address']['phone'] ?? ''))) {
+            throw new ApiException('PHONE_BLOCKED', __('We cannot accept cash on delivery orders from this phone number. Please contact support or pay online.'), 403);
         }
 
         $orderPublicId = (string) Str::ulid();

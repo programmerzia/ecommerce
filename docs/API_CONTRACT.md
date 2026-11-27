@@ -11,7 +11,7 @@
 |---|---|
 | Format | JSON in, JSON out, UTF-8. The API answers JSON even without an `Accept` header. |
 | Auth | `Authorization: Bearer <token>`. Customer tokens work on customer routes only, staff tokens on `/admin/*` only. |
-| Language | `Accept-Language: en` or `bn` selects the language of `message`. Entities always carry both `name_en` and `name_bn`. |
+| Language | `Accept-Language: en` or `bn` selects the language of `message` (the text comes from `backend/lang/bn.json`; a test fails when a `__()` string has no Bangla). Entities always carry both `name_en` and `name_bn`. Laravel's own validation sentences (`errors.<field>[]`) are English only. |
 | Money | `{ "amount": 145000, "currency": "BDT" }`. `amount` is an integer number of poisha (৳1,450.00). Requests send integer poisha. No decimals, no floats, anywhere. |
 | Ids | Customers, orders, payments and returns are identified by an opaque string `id` (ULID). Catalogue items by `slug` or numeric id. |
 | Time | ISO 8601, UTC: `2026-11-26T15:44:42+00:00`. |
@@ -189,6 +189,16 @@ Every coupon rejection has its own code. Where they surface: `POST /cart/coupon`
 | `COUPON_NOT_APPLICABLE` | 422 | **New.** The coupon is scoped to products or categories and no line of the cart is in scope. |
 | `COUPON_MIN_SPEND` | 422 | Cart subtotal (all buyable lines, before discount) below `min_order_amount`. `errors: { "min_order_amount": Money, "short_by": Money }`. |
 | `COUPON_IN_USE` | 409 | **New.** Admin: delete a coupon that has ever been used (deactivate it instead), or change the code of one that has. |
+
+**Staff, customers, COD risk (implemented: FND-05, FND-12, ORD-07)**
+
+| Code | Status | When |
+|---|---|---|
+| `LAST_SUPER_ADMIN` | 409 | Deactivating, or taking the `super-admin` role from, the only active super admin. Make someone else a super admin first. |
+| `CANNOT_CHANGE_OWN_ACCESS` | 409 | A staff member tried to change their own roles or deactivate themselves. |
+| `FORBIDDEN` | 403 | Also: granting or removing `super-admin` (or creating a member with it) without being a super admin. |
+| `PHONE_BLOCKED` | 403 | `POST /checkout/place-order` with `payment_method: cod`, and the customer's phone or the delivery contact's phone is on the COD blocklist. Nothing is written (no order, reservation or coupon use); the cart is untouched. Like every refusal it is replayed for the same `Idempotency-Key`. |
+| `RISK_REVIEW_NOT_PENDING` | 409 | `POST /admin/orders/{id}/risk/clear` on an order that is not flagged, or was already cleared. |
 
 **Reserved for the modules to come**
 
@@ -387,7 +397,7 @@ Every write is audited (`brand.created`, `brand.updated`, `brand.deleted`, `cate
 | GET | `/admin/settings` | `settings.view` | Every known setting with its current value and default. |
 | PUT | `/admin/settings` | `settings.update` | Bulk update: `{ "settings": { "<key>": value, ... } }`. Only known keys; unknown keys and wrong types return `422`. Money is sent as integer poisha. Each changed key is audited (`setting.updated`). |
 
-Keys, types and defaults (from CONTEXT §6): `free_delivery_threshold` money 200000, `cod_limit` money 1500000, `return_window_days` int 7, `vat_rate_bp` int 0 (basis points), `store_name` string, `store_phone`, `store_email`, `store_address` string (empty by default).
+Keys, types and defaults (from CONTEXT §6): `free_delivery_threshold` money 200000, `cod_limit` money 1500000, `return_window_days` int 7, `cod_review_threshold` money 1000000 (ORD-07: a COD order with a total above it is flagged for manual review; not decided by the business, CONTEXT §6 #5), `vat_rate_bp` int 0 (basis points), `store_name` string, `store_phone`, `store_email`, `store_address` string (empty by default).
 
 ```json
 { "key": "free_delivery_threshold", "group": "shipping", "type": "money",
@@ -928,11 +938,12 @@ Errors: `VALIDATION_FAILED`, `UNAUTHENTICATED` (401), `NOT_FOUND`, `ORDER_NOT_CA
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| GET | `/admin/orders` | `orders.view` | Paginated (`page`, `per_page`), newest first. Filters (all optional, combinable): `status` (an order status), `payment_status` (`pending`, `initiated`, `processing`, `paid`, `failed`, `cancelled`, `partially_refunded`, `refunded`), `payment_method` (`cod`, `bkash`, ...), `zone` (delivery zone code, e.g. `inside_dhaka`), `date_from`, `date_to` (`YYYY-MM-DD`, on the placed date, inclusive), `q` (order number prefix, customer name contains, phone digits contain). An unknown `status` or `payment_status` is `422`. |
-| GET | `/admin/orders/{id}` | `orders.view` | The order with history, notes, payment, shipments. |
+| GET | `/admin/orders` | `orders.view` | Paginated (`page`, `per_page`), newest first. Filters (all optional, combinable): `status` (an order status), `payment_status` (`pending`, `initiated`, `processing`, `paid`, `failed`, `cancelled`, `partially_refunded`, `refunded`), `payment_method` (`cod`, `bkash`, ...), `zone` (delivery zone code, e.g. `inside_dhaka`), `date_from`, `date_to` (`YYYY-MM-DD`, on the placed date, inclusive), `q` (order number prefix, customer name contains, phone digits contain), `needs_review` (`1` = only orders flagged by the COD risk check and not yet reviewed, ORD-07). An unknown `status` or `payment_status` is `422`. Each row also carries `needs_review` (bool) and `risk_reasons` (list of reason codes while it needs review, else `[]`). |
+| GET | `/admin/orders/{id}` | `orders.view` | The order with history, notes, payment, shipments, `needs_review` and `risk` (ORD-07, see §5.25; `null` for an order that is not COD). |
 | POST | `/admin/orders/{id}/confirm` | `orders.manage` | `{ note? }`. Only from `pending_confirmation`. |
 | POST | `/admin/orders/{id}/process` | `orders.manage` | `{ note? }`. Only from `confirmed`. |
 | POST | `/admin/orders/{id}/cancel` | `orders.cancel` | `{ reason }`. Same cancellation as the customer's; idempotent. No `Idempotency-Key` needed (a repeat is a no-op). |
+| POST | `/admin/orders/{id}/risk/clear` | `orders.manage` | `{ note? }` (max 500). Marks a flagged order as reviewed (§5.25). `409 RISK_REVIEW_NOT_PENDING` when nothing is waiting. Does not change the order's status. |
 | POST | `/admin/orders/{id}/notes` | `orders.manage` | `{ body }` (1 to 2000). `201`, returns the order. Internal: never in a customer response. |
 
 A move the order machine does not allow (confirming a cancelled order, processing a `pending_confirmation` one, confirming an unpaid online order in `pending_payment`) is `409 INVALID_STATUS_TRANSITION` with `errors: { from, to }`. Every transition writes a history row with the staff id and an `order.status_changed` audit row; notes write `order.note_added`. There is no `/ready` endpoint: "Ready to Ship" is not an order status, it is derived from a shipment (APP_FLOW §7.5): booking a shipment (§5.19) shows it.
@@ -1136,6 +1147,214 @@ Response `201` (`data`), the same shape for every admin endpoint:
 
 **Redemption** (no endpoint of its own). Inside the place-order transaction, after the order row: `UPDATE coupons SET used_count = used_count + 1 WHERE code = ? AND is_active AND in window AND (usage_limit IS NULL OR used_count < usage_limit)`; no row means the use is gone (`COUPON_USAGE_LIMIT`, or why it stopped applying). The row stays locked to the commit, so orders on one coupon run one after the other; then the person's unreleased redemptions are counted with a locking read against `usage_limit_per_customer` (`COUPON_CUSTOMER_LIMIT`), and a `coupon_redemptions` row is written (order id, customer id, phone, item discount, waived delivery fee). Any failure rolls back the whole order. A cancellation (customer, guest, admin or the unpaid-order sweep) gives the use back inside the cancellation transaction, exactly once: it claims the redemption with `released_at IS NULL` and only then decrements `used_count`.
 
+### 5.21 Admin: staff and roles
+
+FND-05. Staff are addressed by their numeric `id`. The password hash never leaves the API. The permission is checked in the FormRequest (list, create, update, roles) or by `can:` (show, activate, deactivate). `403 FORBIDDEN` without it. Every write is audited.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/admin/staff` | `staff.view` | Paginated, by name. Filters: `q` (name or email contains), `role` (exact role name), `is_active`. |
+| GET | `/admin/staff/{id}` | `staff.view` | |
+| POST | `/admin/staff` | `staff.manage` | `201`. `{ name, email (unique), phone?, password (min 10), roles?: [role names] }`. Giving `roles` also needs `roles.manage`; giving `super-admin` needs a super admin. Audited `staff.created` (the audit row has no password). |
+| PATCH | `/admin/staff/{id}` | `staff.manage` | Any of `name`, `email`, `phone`, `password`. A new password revokes the member's tokens (signed out everywhere). Audited `staff.updated` (`password_changed: true`, never the value). Roles and status are not changed here. |
+| PUT | `/admin/staff/{id}/roles` | `roles.manage` | `{ roles: [role names] }` replaces the member's roles (`[]` removes all). The member's tokens stay valid; permissions follow the roles at once. Audited `staff.roles_changed` with `{ roles }` before and after; sending the same roles writes nothing. |
+| POST | `/admin/staff/{id}/deactivate`, `/activate` | `staff.manage` | Deactivating revokes every token and blocks login (`INVALID_CREDENTIALS`). Idempotent; audited `staff.deactivated` / `staff.activated` only when the state changes. |
+| GET | `/admin/roles` | `staff.view` | `[{ name, permissions: [..] }]` for the role picker. `super-admin` lists every permission. |
+
+Rules (all in one transaction, super admins locked): nobody changes their own roles or deactivates themselves (`409 CANNOT_CHANGE_OWN_ACCESS`); only a super admin grants or removes `super-admin` (`403 FORBIDDEN`); the last active super admin cannot be deactivated or lose the role (`409 LAST_SUPER_ADMIN`). Only `super-admin` holds `staff.manage` and `roles.manage` by default; `admin` can read staff.
+
+```json
+{
+  "id": 7, "name": "Rafi Hasan", "email": "rafi@example.test", "phone": "01711223344",
+  "is_active": true, "roles": ["order-manager"],
+  "last_login_at": "2026-11-27T09:12:44+00:00", "created_at": "2026-11-27T08:00:00+00:00"
+}
+```
+
+---
+
+### 5.22 Admin: customers
+
+FND-12. Customers are addressed by their `id` (ULID). Requires a staff token; a customer token is `401`.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/admin/customers` | `customers.view` | Paginated, newest first. Filters: `q` (name or email contains; a phone in any spelling, or at least 4 digits of one), `status` (`active`, `blocked`; other values `422`). |
+| GET | `/admin/customers/{id}` | `customers.view` | The customer, `stats` and the 10 newest orders. |
+| GET | `/admin/customers/{id}/orders` | `customers.view` | The full order history, paginated, newest first. |
+| POST | `/admin/customers/{id}/block`, `/unblock` | `customers.manage` | `{ reason? }` (max 500). Blocking revokes every customer token and the next OTP sign-in answers `403 ACCOUNT_UNAVAILABLE`; the customer's orders are untouched. Idempotent; audited `customer.blocked` / `customer.unblocked` with the reason only when the state changes. Returns the customer. |
+
+`GET /admin/customers/{id}` `data`:
+
+```json
+{
+  "id": "01M8E0ZK5W2R8H3V1N6Q4T7YBD", "name": "Farhana Akter", "phone": "01711223344", "email": null,
+  "locale": "bn", "status": "active", "phone_verified": true,
+  "last_login_at": "2026-11-27T09:12:44+00:00", "created_at": "2026-11-20T14:02:10+00:00",
+  "stats": {
+    "orders": 2, "cancelled_orders": 1,
+    "total_spent": { "amount": 106000, "currency": "BDT" },
+    "last_order_at": "2026-11-27T08:10:00+00:00"
+  },
+  "recent_orders": [
+    { "id": "01M8E1B4Q0X5M2D9R7S3K6N8WF", "order_number": "ORD-KPXAE2NN", "status": "cancelled", "payment_method": "cod",
+      "grand_total": { "amount": 206000, "currency": "BDT" }, "placed_at": "2026-11-27T08:20:00+00:00" }
+  ]
+}
+```
+
+`total_spent` is the grand total of the customer's orders that are not cancelled. Orders placed as a guest and linked at sign-in (ORD-09) are included.
+
+---
+
+### 5.23 Home page, banners, home sections and pages (CMS)
+
+CMS-01 and CMS-02. Everything under `/admin` needs `cms.manage` (admin and super-admin): `403 FORBIDDEN` otherwise, `422 VALIDATION_FAILED` with `errors.<field>` for bad input. Writes are audited (`banner.*`, `home_section.*`, `page.*`).
+
+**Public**
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/home` | One response for the whole home page, cached for up to 5 minutes (shorter when a banner or section starts or ends sooner) and dropped at once when staff change a banner or section. Product changes show within the TTL. |
+| GET | `/pages` | The published pages, titles only: `[{ slug, title_en, title_bn }]` (footer links). |
+| GET | `/pages/{slug}` | A published page; `404 NOT_FOUND` for an unknown or unpublished slug. |
+
+`GET /home` `data`. `banners` always has the three placements (possibly empty lists); only live banners (active and inside their schedule) appear, by `sort_order`. `sections` are the live sections in order; one with nothing to show is left out. A product section carries `products` (the same cards as `GET /products`); a `category_grid` carries `categories`. `featured_categories` are the active top-level categories (at most 8).
+
+```json
+{
+  "banners": {
+    "hero": [{ "id": 3, "title_en": "Eid sale", "title_bn": "ঈদ সেল", "subtitle_en": "Up to 40% off", "subtitle_bn": "৪০% পর্যন্ত ছাড়",
+               "cta_label_en": "Shop now", "cta_label_bn": "কিনুন",
+               "image_desktop_url": "https://cdn.example/banner/2026/11/01jd...jpg", "image_mobile_url": null, "link_url": "/products" }],
+    "promo": [], "strip": []
+  },
+  "sections": [
+    { "id": 1, "type": "featured", "title_en": "Featured", "title_bn": "বাছাই করা",
+      "products": [{ "id": 12, "slug": "samsung-galaxy-s24", "name_en": "Samsung Galaxy S24", "name_bn": "স্যামসাং গ্যালাক্সি এস২৪",
+                     "brand": { "slug": "samsung", "name_en": "Samsung", "name_bn": "স্যামসাং" }, "category": { "slug": "phones", "name_en": "Phones", "name_bn": "ফোন" },
+                     "image": "https://cdn.example/product/...jpg", "thumbnail_url": "https://cdn.example/product/..._thumb.jpg",
+                     "regular_price": { "amount": 8500000, "currency": "BDT" }, "in_stock": true }] },
+    { "id": 2, "type": "category_grid", "title_en": "Shop by category", "title_bn": "ক্যাটাগরি অনুযায়ী কিনুন",
+      "categories": [{ "id": 4, "slug": "phones", "name_en": "Phones", "name_bn": "ফোন", "image_url": null }] }
+  ],
+  "featured_categories": [{ "id": 4, "slug": "phones", "name_en": "Phones", "name_bn": "ফোন", "image_url": null }]
+}
+```
+
+(The product card is abbreviated here: it is exactly the card of §5.12.)
+
+`GET /pages/{slug}` `data`: `{ slug, title_en, title_bn, body_en, body_bn, meta_title, meta_description, updated_at }`. Bodies are sanitised HTML. Seven placeholder pages are seeded and published: `about`, `contact`, `privacy`, `terms`, `return-policy`, `delivery-policy`, `faq`.
+
+**Admin: banners** (`placement`: `hero`, `promo`, `strip`)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/banners` | Paginated. Filters: `placement`, `q` (title contains), `state` (`live`, `scheduled`, `expired`, `inactive`). Ordered by placement, `sort_order`, id. |
+| POST | `/admin/banners` | `201`. |
+| GET, PATCH, DELETE | `/admin/banners/{id}` | PATCH takes any subset. DELETE removes the row and its image files. |
+
+Body: `placement`, `title_en`, `title_bn` (max 200), `subtitle_en/bn` (300), `cta_label_en/bn` (80), `image_desktop_path` (required) and `image_mobile_path`: the `path` returned by `POST /admin/uploads` with `purpose: banner` (any other path is `422`), `link_url` (a site path starting with a single `/`, or an `https://` URL; `javascript:`, `//host`, `http://` are `422`), `sort_order`, `starts_at`, `ends_at` (must be after `starts_at`; both optional: open ended), `is_active` (default true). Response adds `image_desktop_url`, `image_mobile_url`, `state`. Replacing an image deletes the old file.
+
+**Admin: home sections**
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/home-sections` | Paginated, by `sort_order`. Filters: `type`, `state`. |
+| POST | `/admin/home-sections` | `201`. |
+| GET, PATCH, DELETE | `/admin/home-sections/{id}` | Changing `type` or `config` rebuilds the config; keys the type does not use are dropped. |
+
+Body: `type`, `title_en`, `title_bn`, `config`, `sort_order`, `starts_at`, `ends_at`, `is_active`. `type` and `config`:
+
+| `type` | `config` | Shows |
+|---|---|---|
+| `featured` | `{ limit?: 1-24 }` (default 8) | Products flagged featured, most sold first |
+| `new_arrivals` | `{ limit? }` | Newest published products |
+| `best_selling` | `{ limit? }` | Most sold products |
+| `category_products` | `{ category_id, limit? }` | Products in the category and its subcategories |
+| `manual_products` | `{ product_ids: [1-24 ids] }` | Those products, in that order |
+| `category_grid` | `{ category_ids: [1-12 ids] }` | Category tiles, in that order |
+
+An unknown product or category id is `422` on `config.product_ids` / `config.category_id` / `config.category_ids`.
+
+**Admin: pages**
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/pages` | Paginated by id. Filters: `q` (slug or title contains), `is_published`. |
+| POST | `/admin/pages` | `201`. `{ slug (letters, digits, - _, unique), title_en, title_bn, body_en, body_bn, meta_title?, meta_description?, is_published? (default false) }`. |
+| GET, PATCH, DELETE | `/admin/pages/{id}` | PATCH takes any subset except `slug`, which is fixed once created (links point at it). |
+
+Both bodies are sanitised on write (symfony/html-sanitizer): headings, paragraphs, lists, tables, links (`https`, `http`, `mailto`, `tel`, relative; `rel="noopener noreferrer"` added) and images (`https` or relative) stay; scripts, styles, forms, iframes, event handlers and `javascript:` or `data:` URLs are removed. The response and the public page return the cleaned HTML. The audit row of an update records `body_changed`, not the text.
+
+---
+
+### 5.24 Admin: dashboard
+
+RPT-01. `GET /admin/dashboard`, `reports.view` (admin, accounts-manager, super-admin). Read from the other modules' statistics contracts, cached for 60 seconds (`generated_at` tells when it was computed). "Today" and "this month" start at midnight in `BUSINESS_TIMEZONE` (`Asia/Dhaka`). Sales are booked sales: orders that are not cancelled, by placed time, grand total.
+
+```json
+{
+  "generated_at": "2026-11-27T10:21:05+00:00", "timezone": "Asia/Dhaka",
+  "sales": {
+    "today": { "amount": { "amount": 212000, "currency": "BDT" }, "orders": 2 },
+    "month": { "amount": { "amount": 5300000, "currency": "BDT" }, "orders": 41 },
+    "total": { "amount": { "amount": 9120000, "currency": "BDT" }, "orders": 77 }
+  },
+  "orders": { "total": 80, "pending": 6, "pending_payment": 0, "pending_confirmation": 6, "confirmed": 3, "processing": 11,
+              "completed": 52, "delivered": 49, "cancelled": 8, "needs_review": 2 },
+  "customers": { "total": 120, "new_this_month": 18 },
+  "products": { "total": 64, "active": 58 },
+  "inventory": { "low_stock_variants": 5, "out_of_stock_variants": 3 },
+  "payments": {
+    "by_method": [{ "method": "cod", "count": 80, "paid": { "amount": 7500000, "currency": "BDT" } }],
+    "by_status": [{ "status": "paid", "count": 49, "amount": { "amount": 7500000, "currency": "BDT" } },
+                  { "status": "pending", "count": 23, "amount": { "amount": 1500000, "currency": "BDT" } }]
+  },
+  "cod": { "collected": { "amount": 7500000, "currency": "BDT" }, "outstanding": { "amount": 1500000, "currency": "BDT" } },
+  "delivery": { "window_days": 30, "delivered": 40, "returned": 4, "in_flight": 9, "success_bp": 9090, "average_hours": 52 }
+}
+```
+
+Definitions: `orders.pending` = `pending_payment` + `pending_confirmation`; `orders.delivered` = orders with a delivered shipment (all time), `completed` = status `completed` (also reached by a returned parcel); `needs_review` = COD orders flagged by ORD-07, not cleared, not cancelled or completed. `inventory` counts live variants: low stock = a threshold is set and available (on hand minus reserved) is at or below it; out of stock = available 0 (a variant can be in both). Payments `paid` and `cod.collected` count payments that are `paid`, `partially_refunded` or `refunded` (before refunds); `cod.outstanding` is COD still `pending`. `delivery` covers the last 30 days: `success_bp` = delivered / (delivered + returned) in basis points (`null` with none), `average_hours` = whole hours from booking to delivery (`null` with none), `in_flight` = picked up, in transit, out for delivery or delivery failed, right now.
+
+---
+
+### 5.25 COD risk check and phone blocklist (ORD-07, reduced scope)
+
+Only a value limit and a phone blocklist. No scoring from order history and no OTP confirmation yet (CONTEXT §6 #5 stays open).
+
+- **Blocklist.** A phone on it cannot place a cash-on-delivery order: `POST /checkout/place-order` with `payment_method: cod` answers `403 PHONE_BLOCKED` when the customer's phone or the delivery contact's phone is listed (any spelling is matched, phones are stored as `8801XXXXXXXXX`). Online payment methods are not affected.
+- **COD limit.** Unchanged: above `cod_limit` (default ৳15,000) COD is not offered (`COD_NOT_AVAILABLE`).
+- **Review threshold.** New setting `cod_review_threshold` (default ৳10,000). When a COD order is placed, a queued listener on `OrderPlaced` records a risk decision once per order: `review` when its total is above the threshold (`cod_value_over_threshold`) or a phone is blocklisted by then (`phone_blocklisted`), otherwise `clear`. The order stays `pending_confirmation`; nothing is cancelled or blocked. Non-COD orders have no decision (`risk: null`).
+- **Review.** A `review` order shows `needs_review: true` in `GET /admin/orders` (filter `needs_review=1`) and in the detail, until staff clear it with `POST /admin/orders/{id}/risk/clear`, or confirm the order (confirming is the review decision and clears it with the note "Cleared by confirming the order"). A cancelled or completed order no longer needs review. The dashboard counts the open ones (`orders.needs_review`). The decision is never in a customer response.
+
+`risk` in `GET /admin/orders/{id}`:
+
+```json
+{
+  "needs_review": true,
+  "risk": {
+    "decision": "review", "reasons": ["cod_value_over_threshold"],
+    "order_total": { "amount": 1306000, "currency": "BDT" }, "review_threshold": { "amount": 1000000, "currency": "BDT" },
+    "reviewed_at": null, "reviewed_by": null, "reviewed_by_name": null, "review_note": null
+  }
+}
+```
+
+**Blocklist (admin).** `orders.view` to read, `orders.manage` to change (admin, order-manager; customer-support can read).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/blocked-phones` | Paginated, newest first. `q`: reason contains, or at least 4 digits of the phone. |
+| POST | `/admin/blocked-phones` | `201`. `{ phone, reason? (max 500) }`; the phone in any Bangladeshi spelling, `422` when invalid or already listed. Audited `blocked_phone.created`. |
+| PATCH | `/admin/blocked-phones/{id}` | `{ reason }` (string or null) only. Audited `blocked_phone.updated`. |
+| DELETE | `/admin/blocked-phones/{id}` | Audited `blocked_phone.deleted`. |
+
+Row: `{ "id": 4, "phone": "01711223344", "reason": "Refused three parcels", "created_by": 3, "created_at": "2026-11-27T09:00:00+00:00" }`.
+
+---
+
 ## 6. Endpoints to build
 
 Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/guest" = works with a customer token or an `X-Guest-Token`.
@@ -1148,17 +1367,14 @@ Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/g
 | PUT DELETE | `/addresses/{id}` | customer | |
 | GET | `/auth/sessions`, DELETE `/auth/sessions/{id}` | customer | List and revoke tokens (SRS §1.4 "view login sessions"). |
 | DELETE | `/auth/account` | customer | Request deletion: anonymise the profile, keep orders. |
-| GET POST | `/admin/staff` | `staff.view` / `staff.manage` | |
-| PUT | `/admin/staff/{id}`, `/admin/staff/{id}/roles` | `staff.manage` / `roles.manage` | Audited. |
-| GET | `/admin/customers`, `/admin/customers/{id}` | `customers.view` | |
-| POST | `/admin/customers/{id}/block` | `customers.manage` | |
+
+Staff management (FND-05, §5.21) and admin customers (FND-12, §5.22) are **built**.
 
 ### 6.2 Catalog
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/brands` | none | |
-| GET | `/home` | none | Banners and configured sections in one call, cached. Replaces `/products/featured`, `/best-selling`, `/new-arrivals`, which exist as `sort`/filter values on `/products`. |
 | CRUD | `/admin/products`, `/admin/attributes`, product images | `catalog.view` / `catalog.manage` | **Built**: see §5.10 and §5.11. Variants are written through the product's POST/PATCH, so there is no separate `/admin/products/{id}/variants` endpoint. |
 
 The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /products/search/suggest` are **built**: see §5.12.
@@ -1218,16 +1434,16 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 | POST | `/admin/reviews/{id}/approve`, `/reject`, `/hide` | `reviews.moderate` | |
 | GET POST | `/support/tickets`, POST `/support/tickets/{id}/messages` | customer | |
 | GET POST | `/admin/support/tickets...` | `support.view` / `support.reply` | |
-| GET | `/pages/{slug}` | none | CMS page. |
 | GET | `/notifications`, POST `/notifications/{id}/read` | customer | In-app inbox. |
 | POST | `/devices` | customer | Register a push token. |
-| CRUD | `/admin/promotions` (flash sales, PRM-04), `/admin/banners`, `/admin/home-sections`, `/admin/pages` | matching permission | Coupons are **built**: §5.20. |
+| CRUD | `/admin/promotions` (flash sales, PRM-04) | matching permission | Coupons are **built**: §5.20. Banners, home sections, pages and `GET /home` are **built**: §5.23. |
 
 ### 6.9 Reporting
 
+The dashboard (RPT-01) is **built**: §5.24.
+
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/admin/dashboard` | `reports.view` |
 | GET | `/admin/reports/sales`, `/orders`, `/inventory`, `/cod` | `reports.view` |
 
 Exports are generated by a queued job and downloaded from a signed URL.
