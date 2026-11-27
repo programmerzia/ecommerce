@@ -95,8 +95,12 @@ export interface ApiCartItem {
 export interface ApiCartCoupon {
   code: string;
   valid: boolean;
+  /** A COUPON_* code when `valid` is false (docs/API_CONTRACT.md §4). */
+  error_code: string | null;
   discount: Money;
   message: string | null;
+  /** The coupon waives the delivery charge (checkout applies it). */
+  free_delivery: boolean;
 }
 
 export interface ApiCartNotice {

@@ -17,4 +17,5 @@ export * from "./admin-catalog";
 export * from "./admin-inventory";
 export * from "./shipments";
 export * from "./admin-notifications";
+export * from "./coupons";
 export * from "./errors";

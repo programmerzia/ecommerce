@@ -10,6 +10,7 @@ import type { Language } from "@/types";
 import { api, ApiError, newIdempotencyKey, tokenStore } from "./client";
 import { guestToken } from "./cart";
 import type { Money } from "./money";
+import { couponDetails, couponErrorText, isCouponErrorCode, type CouponErrorInput } from "./coupons";
 
 // ---------------------------------------------------------------------------
 // Wire types
@@ -51,7 +52,7 @@ export interface CheckoutQuote {
     base_fee: Money;
     eta_days: { min: number; max: number };
   };
-  coupon: { code: string; valid: boolean; error_code: string | null; message: string | null } | null;
+  coupon: { code: string; valid: boolean; error_code: string | null; message: string | null; discount: Money; free_delivery: boolean } | null;
   cod: { available: boolean; reasons: string[]; limit: Money };
 }
 
@@ -158,6 +159,7 @@ export type CheckoutFailure =
   | { kind: "out_of_stock"; lines: ShortLine[] }
   | { kind: "cod_not_available"; reasons: string[] }
   | { kind: "cart_empty" }
+  | { kind: "coupon"; coupon: CouponErrorInput }
   | { kind: "location_not_serviceable" }
   | { kind: "payment_method_unavailable" }
   | { kind: "validation"; fields: Record<string, string> }
@@ -171,6 +173,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 export function classifyCheckoutError(error: unknown): CheckoutFailure {
   if (!(error instanceof ApiError)) return { kind: "other", message: error instanceof Error ? error.message : "Unexpected error" };
   const errors = error.errors;
+  // Place-order refused its stored coupon (any COUPON_* code): nothing was written, the quote shows the coupon's state.
+  if (isCouponErrorCode(error.code)) {
+    return { kind: "coupon", coupon: { code: error.code, message: error.message, details: couponDetails(errors) } };
+  }
   switch (error.code) {
     case "NETWORK_ERROR":
       return { kind: "network" };
@@ -300,6 +306,8 @@ export function failureText(failure: CheckoutFailure, language: Language): strin
       return failure.reasons.length
         ? reasonText(failure.reasons[0], language)
         : bn ? "এই অর্ডারে ক্যাশ অন ডেলিভারি পাওয়া যাবে না।" : "Cash on delivery is not available for this order.";
+    case "coupon":
+      return couponErrorText(failure.coupon, language);
     case "cart_empty":
       return bn ? "আপনার কার্ট খালি। পণ্য যোগ করে আবার চেষ্টা করুন।" : "Your cart is empty. Add items and try again.";
     case "location_not_serviceable":

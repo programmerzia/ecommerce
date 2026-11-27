@@ -13,7 +13,9 @@ import {
   type ApiCartCoupon,
   type ApiCartItem,
   type ApiCartNotice,
+  type CouponErrorInput,
   type Money,
+  couponDetails,
 } from "@/lib/api";
 
 interface CartContextType {
@@ -43,8 +45,8 @@ interface CartContextType {
   updateQuantity: (lineId: number, quantity: number) => Promise<boolean>;
   removeItem: (lineId: number) => Promise<boolean>;
   clearCart: () => Promise<boolean>;
-  /** Resolves with the API's own message either way (coupons are not live on the server yet: it explains so). */
-  applyCoupon: (code: string) => Promise<{ success: boolean; message: string }>;
+  /** Applies the code. On a rejection the cart is unchanged and `error` says why (put it into words with `couponErrorText`). */
+  applyCoupon: (code: string) => Promise<{ success: true } | { success: false; error: CouponErrorInput }>;
   removeCoupon: () => Promise<boolean>;
   lineOfVariant: (variantId: number) => ApiCartItem | undefined;
   /** Display-only delivery estimate in taka chosen in the navbar / checkout. Not part of the server cart. */
@@ -186,10 +188,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       try {
         const next = await queue.current.then(() => cartApi.applyCoupon(code.trim()));
         accept(next, gen);
-        return { success: true, message: next.coupon?.message ?? "" };
+        return { success: true as const };
       } catch (e) {
-        // COUPON_INVALID (and, once Promotions ships, COUPON_EXPIRED ...): the API's message is already in the shopper's language
-        return { success: false, message: e instanceof ApiError ? e.message : "Could not apply the coupon. Please try again." };
+        const error: CouponErrorInput =
+          e instanceof ApiError
+            ? { code: e.code, message: e.message, details: couponDetails(e.errors) }
+            : { code: "UNEXPECTED", message: null };
+        return { success: false as const, error };
       } finally {
         setPending((n) => n - 1);
       }

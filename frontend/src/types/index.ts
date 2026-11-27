@@ -96,15 +96,3 @@ export interface Courier {
   standardRateOutside: number;
   codFeePercent: number;
 }
-
-export interface Coupon {
-  code: string;
-  type: 'fixed' | 'percentage' | 'free_shipping';
-  value: number; // e.g. 200 (BDT) or 10 (%)
-  minSpend: number;
-  maxDiscount?: number;
-  expiryDate: string;
-  active: boolean;
-  descriptionEn: string;
-  descriptionBn: string;
-}

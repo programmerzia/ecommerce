@@ -23,6 +23,7 @@ import { useLocale } from "@/context/LocaleContext";
 import {
   checkoutApi,
   classifyCheckoutError,
+  couponErrorText,
   createAttemptKeys,
   failureText,
   formatMoney,
@@ -63,7 +64,7 @@ function Banner({ children, tone = "error", testId }: { children: React.ReactNod
 }
 
 export default function CheckoutPage() {
-  const { items: cartLines, cart, isLoading: cartLoading, refresh: refreshCart } = useCart();
+  const { items: cartLines, cart, isLoading: cartLoading, refresh: refreshCart, removeCoupon, isBusy: cartBusy } = useCart();
   const { user, isLoading: authLoading } = useAuth();
   const { language, t } = useLocale();
   const bn = language === "bn";
@@ -220,6 +221,11 @@ export default function CheckoutPage() {
         // Show the new total and wait for the shopper: their next click sends it as expected_total (and a new key).
         setPending({ from: body.expected_total });
         setQuote(f.quote);
+      } else if (f.kind === "coupon") {
+        // The coupon stopped applying (or lost the race for its last use). Nothing was written: re-read the
+        // cart and the quote so the summary shows the coupon's state without it, and say why above.
+        void refreshCart();
+        setReload((n) => n + 1);
       } else if (f.kind === "out_of_stock" || f.kind === "cart_empty") {
         void refreshCart(); // the cart clamps quantities to stock; the quote follows the new cart
       } else if (f.kind === "cod_not_available" || f.kind === "payment_method_unavailable") {
@@ -434,12 +440,16 @@ export default function CheckoutPage() {
                         <span>{t("subtotal")}</span>
                         <span className="font-bold text-slate-900 dark:text-white font-mono">{formatMoney(quote.subtotal, language)}</span>
                       </div>
-                      {quote.discount_total.amount > 0 && (
-                        <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                      {(quote.discount_total.amount > 0 || (quote.coupon?.valid && quote.coupon.free_delivery)) && (
+                        <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium" data-testid="quote-discount">
                           <span>
                             {t("discount")} {quote.coupon?.valid && `(${quote.coupon.code})`}
                           </span>
-                          <span className="font-bold font-mono">-{formatMoney(quote.discount_total, language)}</span>
+                          <span className="font-bold font-mono">
+                            {quote.discount_total.amount > 0
+                              ? `-${formatMoney(quote.discount_total, language)}`
+                              : bn ? "ফ্রি ডেলিভারি" : "Free delivery"}
+                          </span>
                         </div>
                       )}
                       <div className="flex justify-between">
@@ -479,6 +489,19 @@ export default function CheckoutPage() {
                       </div>
                     </div>
                   </div>
+                )}
+
+                {/* A coupon on the cart that no longer applies: the quote says why, the shopper can drop it */}
+                {quote?.coupon && !quote.coupon.valid && failure?.kind !== "coupon" && (
+                  <Banner tone="warn" testId="quote-coupon-invalid">
+                    <p>
+                      <strong className="font-mono">{quote.coupon.code}</strong>:{" "}
+                      {couponErrorText({ code: quote.coupon.error_code ?? "COUPON_INVALID", message: quote.coupon.message }, language)}
+                    </p>
+                    <button type="button" disabled={cartBusy} onClick={() => void removeCoupon()} className="font-bold underline" data-testid="quote-coupon-remove">
+                      {bn ? "কুপন বাতিল করুন" : "Remove coupon"}
+                    </button>
+                  </Banner>
                 )}
 
                 {/* States of the quote and of the last place-order attempt */}
@@ -523,11 +546,29 @@ export default function CheckoutPage() {
                   </Banner>
                 )}
 
-                {failure && ["cod_not_available", "cart_empty", "location_not_serviceable", "payment_method_unavailable", "network", "rate_limited", "validation", "other"].includes(failure.kind) && (
+                {failure && ["coupon", "cod_not_available", "cart_empty", "location_not_serviceable", "payment_method_unavailable", "network", "rate_limited", "validation", "other"].includes(failure.kind) && (
                   <Banner testId={`failure-${failure.kind}`}>
                     <p>{failureText(failure, language)}</p>
                     {failure.kind === "other" && failure.requestId && (
                       <p className="font-mono text-[10px] opacity-80">{bn ? "রেফারেন্স" : "Reference"}: {failure.requestId}</p>
+                    )}
+                    {failure.kind === "coupon" && (
+                      <p className="flex flex-wrap gap-x-3">
+                        <button
+                          type="button"
+                          disabled={cartBusy}
+                          onClick={async () => {
+                            if (await removeCoupon()) setFailure(null);
+                          }}
+                          className="font-bold underline"
+                          data-testid="failure-coupon-remove"
+                        >
+                          {bn ? "কুপন বাতিল করে চালিয়ে যান" : "Remove the coupon and continue"}
+                        </button>
+                        <Link href="/cart" className="font-bold underline">
+                          {bn ? "কার্টে ফিরে যান" : "Back to cart"}
+                        </Link>
+                      </p>
                     )}
                     {failure.kind === "cart_empty" && (
                       <Link href="/products" className="font-bold underline inline-block">

@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Ticket, Copy, Check, ArrowRight, Sparkles, Tag } from "lucide-react";
-import { MOCK_COUPONS } from "@/data/mock-coupons";
 import { useLocale } from "@/context/LocaleContext";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/components/common/ToastProvider";
-import { formatPrice } from "@/lib/formatters";
+import { bpsToPercentText, couponErrorText, couponsApi, formatMoney, type PublicCoupon } from "@/lib/api";
 
 const COUPON_THEMES = [
   {
@@ -39,8 +38,21 @@ export function CouponOffersSection({ showHeaderLink = true }: CouponOffersSecti
   const { applyCoupon, coupon: appliedCoupon } = useCart();
   const toast = useToast();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  // null while loading; a failed read shows no section (offers are optional, the page works without them)
+  const [coupons, setCoupons] = useState<PublicCoupon[] | null>(null);
 
-  const activeCoupons = MOCK_COUPONS.filter((c) => c.active);
+  useEffect(() => {
+    const controller = new AbortController();
+    couponsApi
+      .publicList(controller.signal)
+      .then(setCoupons)
+      .catch(() => {
+        if (!controller.signal.aborted) setCoupons([]);
+      });
+    return () => controller.abort();
+  }, []);
+
+  const bn = language === "bn";
 
   const handleCopyAndApply = async (code: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -50,8 +62,22 @@ export function CouponOffersSection({ showHeaderLink = true }: CouponOffersSecti
     setTimeout(() => setCopiedCode(null), 2200);
     // Nothing to apply to an empty cart; the API says so, and says "not available yet" until Promotions ships
     const res = await applyCoupon(code);
-    if (!res.success) toast.error({ code: "COUPON_INVALID", status: 422, message: res.message });
+    if (!res.success) toast.error({ code: res.error.code, status: 422, message: couponErrorText(res.error, language) });
   };
+
+  if (coupons !== null && coupons.length === 0) return null;
+
+  if (coupons === null) {
+    return (
+      <section id="special-offers" className="my-8" aria-busy="true">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-28 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
+          ))}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section id="special-offers" className="my-8">
@@ -91,19 +117,23 @@ export function CouponOffersSection({ showHeaderLink = true }: CouponOffersSecti
 
       {/* Voucher Ticket Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {activeCoupons.map((coupon, idx) => {
+        {coupons.map((coupon, idx) => {
           const theme = COUPON_THEMES[idx % COUPON_THEMES.length];
           const isCopied = copiedCode === coupon.code;
           const isApplied = appliedCoupon?.code === coupon.code;
 
           const headline =
-            coupon.type === "fixed"
-              ? `${formatPrice(coupon.value, language)} OFF`
-              : coupon.type === "percentage"
-              ? `${coupon.value}% OFF`
-              : language === "bn"
+            coupon.type === "fixed" && coupon.value
+              ? `${formatMoney(coupon.value, language)} ${bn ? "ছাড়" : "OFF"}`
+              : coupon.type === "percentage" && coupon.value_bps !== null
+              ? `${bpsToPercentText(coupon.value_bps)}% ${bn ? "ছাড়" : "OFF"}`
+              : bn
               ? "ফ্রি ডেলিভারি"
               : "FREE DELIVERY";
+          const description = (bn ? coupon.description_bn || coupon.name_bn : coupon.description_en || coupon.name_en) || coupon.code;
+          const expiry = coupon.ends_at
+            ? new Intl.DateTimeFormat(bn ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" }).format(new Date(coupon.ends_at))
+            : null;
 
           return (
             <div
@@ -118,11 +148,9 @@ export function CouponOffersSection({ showHeaderLink = true }: CouponOffersSecti
                 <span className="font-black text-sm sm:text-base leading-tight tracking-tight">
                   {headline}
                 </span>
-                {coupon.maxDiscount && (
+                {coupon.max_discount_amount && (
                   <span className="text-[10px] text-white/85 font-medium mt-0.5">
-                    {language === "bn"
-                      ? `সর্বোচ্চ ${formatPrice(coupon.maxDiscount, language)}`
-                      : `Up to ${formatPrice(coupon.maxDiscount, language)}`}
+                    {bn ? `সর্বোচ্চ ${formatMoney(coupon.max_discount_amount, language)}` : `Up to ${formatMoney(coupon.max_discount_amount, language)}`}
                   </span>
                 )}
                 {/* Perforated Ticket Cutouts */}
@@ -133,14 +161,19 @@ export function CouponOffersSection({ showHeaderLink = true }: CouponOffersSecti
               <div className="flex-1 p-3.5 pl-4 flex flex-col justify-between gap-2 min-w-0">
                 <div>
                   <p className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
-                    {language === "bn" ? coupon.descriptionBn : coupon.descriptionEn}
+                    {description}
                   </p>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
-                    {language === "bn" ? "ন্যূনতম অর্ডার:" : "Min. spend:"}{" "}
-                    <strong className="text-slate-700 dark:text-slate-300 font-mono">
-                      {formatPrice(coupon.minSpend, language)}
-                    </strong>{" "}
-                    · {language === "bn" ? "মেয়াদ:" : "Exp:"} {coupon.expiryDate}
+                    {coupon.min_order_amount.amount > 0 && (
+                      <>
+                        {bn ? "ন্যূনতম অর্ডার:" : "Min. spend:"}{" "}
+                        <strong className="text-slate-700 dark:text-slate-300 font-mono">{formatMoney(coupon.min_order_amount, language)}</strong>
+                        {" · "}
+                      </>
+                    )}
+                    {expiry ? `${bn ? "মেয়াদ:" : "Exp:"} ${expiry}` : bn ? "মেয়াদ সীমাহীন" : "No expiry"}
+                    {coupon.first_order_only && ` · ${bn ? "প্রথম অর্ডারে" : "First order only"}`}
+                    {coupon.restricted && ` · ${bn ? "নির্বাচিত পণ্যে" : "Selected items only"}`}
                   </p>
                 </div>
 
