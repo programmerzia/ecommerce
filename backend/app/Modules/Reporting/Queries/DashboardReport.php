@@ -28,7 +28,9 @@ final class DashboardReport
     /** @return array<string, mixed> */
     public static function get(): array
     {
-        return Cache::remember(self::CACHE_KEY, self::TTL_SECONDS, fn () => self::build());
+        return Cache::remember(self::CACHE_KEY, self::TTL_SECONDS,
+            // Plain arrays only: the cache refuses to unserialize objects such as Money.
+            fn () => json_decode(json_encode(self::build(), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR));
     }
 
     public static function forget(): void

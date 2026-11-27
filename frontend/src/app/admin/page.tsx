@@ -19,43 +19,84 @@ import {
   Award
 } from "lucide-react";
 import { OrderActions } from "@/components/admin/OrderActions";
-import { adminOrders, applyOrderUpdate, formatMoney, localPhone, statusLabel, statusTone, STATUS_BADGE_CLASS, type AdminOrderRow } from "@/lib/api";
+import { ErrorState } from "@/components/common/ErrorState";
+import { formatDate } from "@/lib/formatters";
+import {
+  adminOrders,
+  adminReports,
+  applyOrderUpdate,
+  bpToPercentLabel,
+  formatMoney,
+  localPhone,
+  serializeError,
+  statusLabel,
+  statusTone,
+  STATUS_BADGE_CLASS,
+  type AdminDashboard,
+  type AdminOrderRow,
+  type Money,
+  type SerializedApiError,
+} from "@/lib/api";
 import { useStaff } from "@/context/StaffContext";
 
-/** Counts come from the list endpoint's `meta.total` with a status filter: one tiny query each. */
-interface Counts {
-  total: number;
-  pendingConfirmation: number;
-  confirmed: number;
-  processing: number;
+function Kpi({ label, icon, value, note, tone, testId }: { label: string; icon: React.ReactNode; value: string; note: string; tone?: "amber" | "emerald" | "rose"; testId: string }) {
+  const color = tone === "amber" ? "text-amber-600 dark:text-amber-400" : tone === "emerald" ? "text-emerald-600 dark:text-emerald-400" : tone === "rose" ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-white";
+  return (
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl space-y-2 shadow-subtle transition-colors">
+      <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
+        <span className="font-bold">{label}</span>
+        {icon}
+      </div>
+      <p className={`text-2xl font-black font-mono ${color}`} data-testid={testId}>{value}</p>
+      <p className="text-[11px] text-slate-500 dark:text-slate-400">{note}</p>
+    </div>
+  );
 }
 
 export default function AdminDashboardPage() {
   const { can } = useStaff();
   const [recent, setRecent] = useState<AdminOrderRow[]>([]);
-  const [counts, setCounts] = useState<Counts | null>(null);
+  const [dash, setDash] = useState<AdminDashboard | null>(null);
+  const [dashError, setDashError] = useState<SerializedApiError | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const canReport = can("reports.view");
+
+  // The KPI cards come from one reporting call (cached 60 s on the server); the recent-orders stream is a small list query.
+  useEffect(() => {
+    if (!canReport) return;
+    let cancelled = false;
+    adminReports
+      .dashboard()
+      .then((d) => {
+        if (cancelled) return;
+        setDash(d);
+        setDashError(null);
+      })
+      .catch((e) => !cancelled && setDashError(serializeError(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [canReport, reloadKey]);
 
   useEffect(() => {
     if (!can("orders.view")) return;
     let cancelled = false;
-    const total = (status?: string) => adminOrders.list({ status, perPage: 1 }).then((r) => r.meta.total);
-    Promise.all([adminOrders.list({ perPage: 5 }), total(), total("pending_confirmation"), total("confirmed"), total("processing")])
-      .then(([list, all, pending, confirmed, processing]) => {
-        if (cancelled) return;
-        setRecent(list.items);
-        setCounts({ total: all, pendingConfirmation: pending, confirmed, processing });
-      })
+    adminOrders
+      .list({ perPage: 5 })
+      .then((list) => !cancelled && setRecent(list.items))
       .catch(() => {
-        // the cards stay blank; the orders page shows real errors
+        // the stream stays empty; the orders page shows real errors
       });
     return () => {
       cancelled = true;
     };
   }, [can, reloadKey]);
 
-  const pendingCount = counts?.pendingConfirmation ?? 0;
-  const dash = (n: number | undefined) => (n === undefined ? "-" : n);
+  const pendingCount = dash?.orders.pending_confirmation ?? 0;
+  const needsReview = dash?.orders.needs_review ?? 0;
+  const n = (value: number | undefined) => (value === undefined ? "-" : value);
+  // a figure that did not arrive as money shows a dash, never "NaN"
+  const money = (value: Money | undefined) => (typeof value?.amount === "number" ? formatMoney(value, "en") : "-");
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -69,7 +110,7 @@ export default function AdminDashboardPage() {
             Executive Performance Dashboard
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Real-time fulfillment metrics across 8 divisions & 64 districts in Bangladesh
+            {dash ? `Updated ${formatDate(dash.generated_at, "en")} (${dash.timezone}). Figures refresh every minute.` : "Fulfillment and sales figures from the live store"}
           </p>
         </div>
 
@@ -84,61 +125,59 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* Primary KPI Metrics Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Confirmed, waiting for the warehouse */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl space-y-2 shadow-subtle transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-            <span className="font-bold">Confirmed, To Pack</span>
-            <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          </div>
-          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">{dash(counts?.confirmed)}</p>
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>Ready for Send to Packing</span>
-          </div>
-        </div>
+      {!canReport && (
+        <p className="text-xs text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+          Sales and stock figures need the reports permission, which your role does not have. Your orders are below.
+        </p>
+      )}
+      {dashError && <ErrorState error={dashError} onRetry={() => setReloadKey((k) => k + 1)} />}
 
-        {/* Total Orders */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl space-y-2 shadow-subtle transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-            <span className="font-bold">Total Orders</span>
-            <ShoppingBag className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+      {dash && (
+        <>
+          {/* Sales */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="dashboard-kpis">
+            <Kpi label="Sales Today" icon={<TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />} value={money(dash.sales.today.amount)} note={`${dash.sales.today.orders} order${dash.sales.today.orders === 1 ? "" : "s"}`} testId="kpi-sales-today" />
+            <Kpi label="Sales This Month" icon={<Award className="w-4 h-4 text-blue-600 dark:text-blue-400" />} value={money(dash.sales.month.amount)} note={`${dash.sales.month.orders} order${dash.sales.month.orders === 1 ? "" : "s"}`} testId="kpi-sales-month" />
+            <Kpi label="Total Orders" icon={<ShoppingBag className="w-4 h-4 text-blue-600 dark:text-blue-400" />} value={String(n(dash.orders.total))} note={`${dash.orders.cancelled} cancelled`} testId="kpi-orders-total" />
+            <Kpi label="COD Verification Queue" icon={<Clock className="w-4 h-4 text-amber-500" />} value={String(dash.orders.pending_confirmation)} tone="amber" note="Orders waiting for a confirmation call" testId="kpi-pending-confirmation" />
           </div>
-          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">
-            {dash(counts?.total)} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">orders</span>
-          </p>
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>12-state state machine</span>
-          </div>
-        </div>
 
-        {/* Pending Phone Confirmations */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl space-y-2 shadow-subtle transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-            <span className="font-bold">COD Verification Queue</span>
-            <Clock className="w-4 h-4 text-amber-500" />
+          {/* Pipeline and money */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Kpi label="Confirmed, To Pack" icon={<CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />} value={String(dash.orders.confirmed)} note="Ready to send to packing" testId="kpi-confirmed" />
+            <Kpi label="In Packing" icon={<ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />} value={String(dash.orders.processing)} tone="emerald" note={`${dash.orders.completed} completed, ${dash.orders.delivered} delivered`} testId="kpi-processing" />
+            <Kpi label="COD Outstanding" icon={<Layers className="w-4 h-4 text-amber-500" />} value={money(dash.cod.outstanding)} note={`${money(dash.cod.collected)} collected`} testId="kpi-cod-outstanding" />
+            <Kpi label="Delivery Success (30 days)" icon={<Truck className="w-4 h-4 text-teal-600 dark:text-teal-400" />} value={bpToPercentLabel(dash.delivery.success_bp)} note={`${dash.delivery.delivered} delivered, ${dash.delivery.returned} returned, ${dash.delivery.in_flight} on the way`} testId="kpi-delivery-success" />
           </div>
-          <p className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
-            {dash(counts?.pendingConfirmation)}{" "}
-            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">needs call</span>
-          </p>
-          <div className="flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400 font-bold">
-            <span>Critical for COD loss prevention</span>
-          </div>
-        </div>
 
-        {/* In packing */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl space-y-2 shadow-subtle transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-            <span className="font-bold">In Packing</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Kpi label="Customers" icon={<Activity className="w-4 h-4 text-blue-600 dark:text-blue-400" />} value={String(dash.customers.total)} note={`${dash.customers.new_this_month} new this month`} testId="kpi-customers" />
+            <Kpi label="Products" icon={<Package className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />} value={String(dash.products.active)} note={`${dash.products.total} in total`} testId="kpi-products" />
+            <Kpi label="Low Stock" icon={<AlertTriangle className="w-4 h-4 text-amber-500" />} value={String(dash.inventory.low_stock_variants)} tone="amber" note="Variants at or below their threshold" testId="kpi-low-stock" />
+            <Kpi label="Out of Stock" icon={<AlertTriangle className="w-4 h-4 text-rose-500" />} value={String(dash.inventory.out_of_stock_variants)} tone="rose" note="Variants with nothing available" testId="kpi-out-of-stock" />
           </div>
-          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">{dash(counts?.processing)}</p>
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>Shipping arrives in a later stage</span>
+        </>
+      )}
+
+      {/* Orders that need a person to decide */}
+      {needsReview > 0 && (
+        <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-subtle" data-testid="review-banner">
+          <div className="flex items-start gap-3">
+            <div className="p-2 bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 rounded-xl shrink-0 mt-0.5">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-amber-900 dark:text-amber-300">
+                {needsReview} COD Order{needsReview === 1 ? "" : "s"} Flagged for Review
+              </h3>
+              <p className="text-xs text-amber-800 dark:text-slate-300 mt-0.5">A high cash-on-delivery total or a blocked phone number. Check them before you confirm.</p>
+            </div>
           </div>
+          <Link href="/admin/orders?review=1" className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-4 py-2 rounded-xl transition shrink-0 shadow-sm">
+            Open Flagged Orders
+          </Link>
         </div>
-      </div>
+      )}
 
       {/* Critical Action: COD Phone Verification Warning Banner */}
       {pendingCount > 0 && (
@@ -168,18 +207,36 @@ export default function AdminDashboardPage() {
 
       {/* Fulfillment Logistics & Carriers Status */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Carrier Integrations */}
+        {/* Payments and delivery */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl space-y-4 shadow-subtle transition-colors">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">Logistics Couriers</h3>
+            <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">Payments & Delivery</h3>
             <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
               MANUAL BOOKING
             </span>
           </div>
 
-          <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="courier-panel-note">
-            No courier API is connected yet. Parcels are booked in the courier&apos;s own panel and recorded by hand from each order. Courier figures will appear here once the shipments report exists.
-          </p>
+          {dash ? (
+            <div className="space-y-3 text-xs" data-testid="payments-panel">
+              <div className="space-y-1.5">
+                {dash.payments.by_status.map((row) => (
+                  <div key={row.status} className="flex items-center justify-between">
+                    <span className="capitalize text-slate-600 dark:text-slate-400">{row.status.replace(/_/g, " ")} ({row.count})</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">{money(row.amount)}</span>
+                  </div>
+                ))}
+                {dash.payments.by_status.length === 0 && <p className="text-slate-500 dark:text-slate-400">No payments yet.</p>}
+              </div>
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div className="flex items-center justify-between"><span className="text-slate-600 dark:text-slate-400">Parcels on the way</span><span className="font-mono font-bold">{dash.delivery.in_flight}</span></div>
+                <div className="flex items-center justify-between"><span className="text-slate-600 dark:text-slate-400">Average time to deliver</span><span className="font-mono font-bold">{dash.delivery.average_hours === null ? "-" : `${dash.delivery.average_hours} h`}</span></div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="courier-panel-note">
+              {canReport ? "Loading payment and delivery figures..." : "Payment and delivery figures need the reports permission."}
+            </p>
+          )}
         </div>
 
         {/* Quick Recent Orders Table */}
@@ -193,7 +250,7 @@ export default function AdminDashboardPage() {
               href="/admin/orders"
               className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
             >
-              <span>View All ({dash(counts?.total)})</span>
+              <span>View All ({n(dash?.orders.total)})</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>

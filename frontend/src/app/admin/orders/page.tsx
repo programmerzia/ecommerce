@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, Truck, PhoneCall, Package, Copy, ChevronLeft, ChevronRight, Eye } from "lucide-react";
+import { Search, Truck, PhoneCall, Package, Copy, ChevronLeft, ChevronRight, Eye, ShieldAlert } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
 import { useStaff } from "@/context/StaffContext";
 import { useToast } from "@/components/common/ToastProvider";
@@ -19,6 +19,7 @@ import {
   paymentMethodLabel,
   paymentStatusCodes,
   paymentStatusLabel,
+  riskReasonLabel,
   serializeError,
   statusLabel,
   statusTone,
@@ -64,6 +65,8 @@ export default function AdminOrdersPage() {
   const [paymentMethod, setPaymentMethod] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  // the dashboard links here with ?review=1; this page only renders after the staff session loads, so reading the URL at mount is safe
+  const [needsReview, setNeedsReview] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("review") === "1");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -84,14 +87,14 @@ export default function AdminOrdersPage() {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const filtersKey = useMemo(() => JSON.stringify([status, zone, paymentStatus, paymentMethod, dateFrom, dateTo]), [status, zone, paymentStatus, paymentMethod, dateFrom, dateTo]);
+  const filtersKey = useMemo(() => JSON.stringify([status, zone, paymentStatus, paymentMethod, dateFrom, dateTo, needsReview]), [status, zone, paymentStatus, paymentMethod, dateFrom, dateTo, needsReview]);
   useEffect(() => setPage(1), [filtersKey]);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     adminOrders
-      .list({ status, zone, paymentStatus, paymentMethod, dateFrom, dateTo, q: search, page, perPage: PER_PAGE }, controller.signal)
+      .list({ status, zone, paymentStatus, paymentMethod, dateFrom, dateTo, needsReview, q: search, page, perPage: PER_PAGE }, controller.signal)
       .then((result) => {
         setRows(result.items);
         setMeta(result.meta);
@@ -116,7 +119,7 @@ export default function AdminOrdersPage() {
     void navigator.clipboard?.writeText(phone).then(() => toast.success(`Copied ${phone}`)).catch(() => {});
   };
 
-  const filtered = status !== "all" || zone !== "all" || paymentStatus !== "all" || paymentMethod !== "all" || dateFrom || dateTo || search;
+  const filtered = needsReview || status !== "all" || zone !== "all" || paymentStatus !== "all" || paymentMethod !== "all" || dateFrom || dateTo || search;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -151,6 +154,18 @@ export default function AdminOrdersPage() {
               {chip.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setNeedsReview((v) => !v)}
+            aria-pressed={needsReview}
+            data-testid="filter-needs-review"
+            className={`px-3 py-1.5 rounded-xl font-bold transition whitespace-nowrap inline-flex items-center gap-1.5 ${
+              needsReview ? "bg-amber-500 text-slate-950 shadow-sm" : "bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20"
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            Needs Review
+          </button>
         </div>
 
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5 flex-wrap">
@@ -224,6 +239,11 @@ export default function AdminOrdersPage() {
                   <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
                     {paymentMethodLabel(order.payment_method, "en")} ({paymentStatusLabel(order.payment_status, "en")})
                   </span>
+                  {order.needs_review && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-2 py-0.5 rounded-full" title={order.risk_reasons.map(riskReasonLabel).join(", ")} data-testid="row-needs-review">
+                      <ShieldAlert className="w-3 h-3" /> Needs review
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5 text-xs">
                   <span className="text-slate-500 dark:text-slate-400">Total:</span>

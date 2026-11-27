@@ -12,6 +12,7 @@ import { api, ApiError, newIdempotencyKey, type Paginated } from "./client";
 import type { Money } from "./money";
 import type { PaymentMethodCode } from "./checkout";
 import type { AdminShipment, CustomerShipment } from "./shipments";
+import type { OrderRisk } from "./admin-risk";
 
 // ---------------------------------------------------------------------------
 // Wire types
@@ -136,6 +137,9 @@ export interface AdminOrderRow {
   channel: string;
   item_count: number;
   grand_total: Money;
+  /** COD order flagged for manual review (ORD-07) and not yet cleared. */
+  needs_review: boolean;
+  risk_reasons: string[];
   placed_at: string;
 }
 
@@ -163,6 +167,9 @@ export type AdminOrderDetail = Omit<OrderDetail, "note" | "shipments"> & {
   shipments: AdminShipment[];
   customer_note: string | null;
   customer_id: number | null;
+  needs_review: boolean;
+  /** Null for orders that are not cash on delivery. */
+  risk: OrderRisk | null;
   history: OrderHistoryRow[];
   notes: OrderNote[];
 };
@@ -172,6 +179,8 @@ export interface AdminOrderQuery {
   paymentStatus?: string;
   paymentMethod?: string;
   zone?: string;
+  /** Only COD orders flagged for review. */
+  needsReview?: boolean;
   /** YYYY-MM-DD */
   dateFrom?: string;
   dateTo?: string;
@@ -243,6 +252,7 @@ export function adminOrderQueryParams(query: AdminOrderQuery): Record<string, st
     payment_status: pick(query.paymentStatus),
     payment_method: pick(query.paymentMethod),
     zone: pick(query.zone),
+    needs_review: query.needsReview ? 1 : undefined,
     date_from: pick(query.dateFrom),
     date_to: pick(query.dateTo),
     q: query.q?.trim() || undefined,
@@ -398,8 +408,19 @@ export function adminOrderActionsFor(status: OrderStatusCode, can: (permission: 
 }
 
 /** The list row with the fields a transition changes taken from the server's answer. */
-export function applyOrderUpdate(row: AdminOrderRow, updated: Pick<AdminOrderDetail, "status" | "display_status" | "payment_status">): AdminOrderRow {
-  return { ...row, status: updated.status, display_status: updated.display_status, payment_status: updated.payment_status };
+export function applyOrderUpdate(
+  row: AdminOrderRow,
+  updated: Pick<AdminOrderDetail, "status" | "display_status" | "payment_status"> & Partial<Pick<AdminOrderDetail, "needs_review">>,
+): AdminOrderRow {
+  return {
+    ...row,
+    status: updated.status,
+    display_status: updated.display_status,
+    payment_status: updated.payment_status,
+    // confirming a flagged order clears the review; a list row follows the server's answer
+    needs_review: updated.needs_review ?? row.needs_review,
+    risk_reasons: updated.needs_review === false ? [] : row.risk_reasons,
+  };
 }
 
 /** "pending_confirmation" -> "Pending confirmation", for history rows (they carry machine statuses, not labels). */

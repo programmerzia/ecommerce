@@ -34,7 +34,8 @@ final class HomeFeed
             return $cached;
         }
 
-        $feed = self::build();
+        // Plain arrays only: the cache refuses to unserialize objects such as Money.
+        $feed = json_decode(json_encode(self::build(), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
         Cache::put(self::CACHE_KEY, $feed, self::ttl());
 
         return $feed;

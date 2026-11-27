@@ -162,6 +162,8 @@ export type CheckoutFailure =
   | { kind: "coupon"; coupon: CouponErrorInput }
   | { kind: "location_not_serviceable" }
   | { kind: "payment_method_unavailable" }
+  /** COD refused for this phone (ORD-07). Never worded as "blocked" to the shopper. */
+  | { kind: "phone_blocked" }
   | { kind: "validation"; fields: Record<string, string> }
   | { kind: "network" }
   | { kind: "rate_limited" }
@@ -198,6 +200,8 @@ export function classifyCheckoutError(error: unknown): CheckoutFailure {
       return { kind: "location_not_serviceable" };
     case "PAYMENT_METHOD_UNAVAILABLE":
       return { kind: "payment_method_unavailable" };
+    case "PHONE_BLOCKED":
+      return { kind: "phone_blocked" };
     case "RATE_LIMITED":
       return { kind: "rate_limited" };
     case "VALIDATION_FAILED": {
@@ -314,6 +318,10 @@ export function failureText(failure: CheckoutFailure, language: Language): strin
       return bn ? "দুঃখিত, এই এলাকায় এখনো ডেলিভারি দেওয়া হয় না। অন্য এলাকা বেছে নিন।" : "Sorry, we do not deliver to this area yet. Please choose another area.";
     case "payment_method_unavailable":
       return bn ? "এই পেমেন্ট মাধ্যমটি এখন চালু নেই। অন্য মাধ্যম বেছে নিন।" : "This payment method is not available right now. Please choose another.";
+    case "phone_blocked":
+      return bn
+        ? "দুঃখিত, এই নম্বরে ক্যাশ অন ডেলিভারি অর্ডার নেওয়া যাচ্ছে না। অনুগ্রহ করে আমাদের সাপোর্টে যোগাযোগ করুন।"
+        : "Sorry, we cannot take a cash on delivery order for this number. Please contact our support team.";
     case "network":
       return bn ? "সার্ভারে সংযোগ করা যাচ্ছে না। ইন্টারনেট দেখে আবার চেষ্টা করুন। আপনার অর্ডার দুইবার হবে না।" : "Could not reach the store. Check your connection and try again. Your order will not be placed twice.";
     case "rate_limited":

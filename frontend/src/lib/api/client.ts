@@ -11,10 +11,20 @@
 
 import type { Language } from "@/types";
 
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1").replace(/\/$/, "");
+/**
+ * Where the API lives. In development a missing value falls back to the default `php artisan serve` address;
+ * a production build refuses to guess, because a storefront pointing at the wrong API is worse than a failed build.
+ */
+function resolveApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("NEXT_PUBLIC_API_URL is not set. Set it to the API base URL, e.g. https://api.example.com/api/v1 (see frontend/.env.example).");
+  }
+  return "http://localhost:8000/api/v1";
+}
 
-/** True once a real API is configured. Contexts use it to choose API vs mock data during the migration. */
-export const API_ENABLED = Boolean(process.env.NEXT_PUBLIC_API_URL);
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export interface PaginationMeta {
   current_page: number;

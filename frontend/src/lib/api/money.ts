@@ -14,7 +14,7 @@ export interface Money {
 
 export const money = (amountInPoisha: number): Money => ({ amount: Math.round(amountInPoisha), currency: "BDT" });
 
-/** For the existing mock data and components that still hold taka numbers. */
+/** For admin forms that hold a taka number (prefer `parseTakaToPoisha` for text typed by a person). */
 export const takaToPoisha = (taka: number): number => Math.round(taka * 100);
 
 export const poishaToTaka = (poisha: number): number => poisha / 100;

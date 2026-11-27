@@ -1,12 +1,38 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Mail, Phone, MapPin, Send, CheckCircle2 } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
+import { cms, pickLanguage, type PageLink } from "@/lib/api/cms";
+
+/** The published pages are read once per tab and shared by every footer on screen. */
+let pageLinksCache: PageLink[] | null = null;
+
+function usePageLinks(): PageLink[] {
+  const [links, setLinks] = useState<PageLink[]>(pageLinksCache ?? []);
+  useEffect(() => {
+    if (pageLinksCache) return;
+    let cancelled = false;
+    cms
+      .pages()
+      .then((result) => {
+        pageLinksCache = result;
+        if (!cancelled) setLinks(result);
+      })
+      .catch(() => {
+        // no links when the list cannot be read; the rest of the footer still works
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return links;
+}
 
 export function Footer() {
   const { language } = useLocale();
+  const pageLinks = usePageLinks();
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
 
@@ -103,8 +129,13 @@ export function Footer() {
             <ul className="space-y-2 text-xs">
               <li><Link href="/track-order" className="hover:text-emerald-400 transition">{language === "bn" ? "অর্ডার ট্র্যাকিং" : "Track Order"}</Link></li>
               <li><Link href="/account/orders" className="hover:text-emerald-400 transition">{language === "bn" ? "অর্ডার হিস্ট্রি" : "Order History"}</Link></li>
-              <li><Link href="/#return-policy" className="hover:text-emerald-400 transition">{language === "bn" ? "রিটার্ন ও রিফান্ড নীতি" : "Return & Refund Policy"}</Link></li>
-              <li><Link href="/#delivery-terms" className="hover:text-emerald-400 transition">{language === "bn" ? "ডেলিভারি নির্দেশিকা" : "Delivery Guidelines"}</Link></li>
+              {pageLinks.map((page) => (
+                <li key={page.slug}>
+                  <Link href={`/pages/${page.slug}`} className="hover:text-emerald-400 transition">
+                    {pickLanguage(page.title_en, page.title_bn, language)}
+                  </Link>
+                </li>
+              ))}
               <li><Link href="/account" className="hover:text-emerald-400 transition">{language === "bn" ? "আমার প্রোফাইল" : "My Account"}</Link></li>
             </ul>
           </div>

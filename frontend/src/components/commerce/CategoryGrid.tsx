@@ -19,7 +19,21 @@ const FALLBACK_TILE_IMAGES = [
 
 const TILE_COUNT = 6;
 
-export function CategoryGrid({ categories, counts }: { categories: ApiCategoryNode[]; counts: Record<string, number> }) {
+export function CategoryGrid({
+  categories,
+  counts,
+  title,
+  subtitle,
+  limit = TILE_COUNT,
+}: {
+  categories: Pick<ApiCategoryNode, "id" | "slug" | "name_en" | "name_bn" | "image_url">[];
+  counts: Record<string, number>;
+  /** A home section's own heading (English, Bangla); the default is the "popular categories" copy. */
+  title?: { en: string; bn: string };
+  subtitle?: boolean;
+  /** Tiles shown; the popular-categories block shows 6, a staff-made grid up to 12. */
+  limit?: number;
+}) {
   const { language } = useLocale();
   if (categories.length === 0) return null;
 
@@ -44,7 +58,7 @@ export function CategoryGrid({ categories, counts }: { categories: ApiCategoryNo
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-        {categories.slice(0, TILE_COUNT).map((cat, index) => (
+        {categories.slice(0, limit).map((cat, index) => (
           <Link
             key={cat.id}
             href={`/products?category=${cat.slug}`}

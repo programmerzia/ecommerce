@@ -33,6 +33,7 @@ test("admin query: empty and 'all' filters are dropped, page 1 is implicit", () 
     payment_status: undefined,
     payment_method: "cod",
     zone: "inside_dhaka",
+    needs_review: undefined,
     date_from: "2026-11-01",
     date_to: undefined,
     q: "017",
@@ -133,4 +134,9 @@ test("one generic 'not found' text, in both languages", () => {
   assert.match(orderFailureText({ kind: "not_found" }, "bn"), /অর্ডার/);
   assert.equal(orderFailureText({ kind: "validation", fields: { reason: "Too short" } }, "en"), "Too short");
   assert.equal(orderFailureText({ kind: "other", message: "Boom" }, "en"), "Boom");
+});
+
+test("admin query: the review filter is sent as 1 only when on", () => {
+  assert.equal(adminOrderQueryParams({ needsReview: true }).needs_review, 1);
+  assert.equal(adminOrderQueryParams({ needsReview: false }).needs_review, undefined);
 });

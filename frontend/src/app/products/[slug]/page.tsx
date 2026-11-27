@@ -9,6 +9,10 @@ import { isNotFound, settle } from "@/lib/api/errors";
 /** Product pages are cached for a minute; the client refetches price and availability on mount. */
 export const revalidate = 60; // seconds; must be a literal for Next. Same value as CATALOG_REVALIDATE_SECONDS
 
+/**
+ * No loading.tsx here on purpose: a loading boundary makes Next send the page shell (status 200) before this
+ * component runs, so an unknown slug could never answer a real 404. The product read is cached, so the wait is short.
+ */
 type Params = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {

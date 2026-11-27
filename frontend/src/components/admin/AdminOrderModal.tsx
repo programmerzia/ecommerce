@@ -7,6 +7,7 @@ import { useStaff } from "@/context/StaffContext";
 import { useToast } from "@/components/common/ToastProvider";
 import { ErrorState } from "@/components/common/ErrorState";
 import { OrderActions } from "@/components/admin/OrderActions";
+import { RiskPanel } from "@/components/admin/RiskPanel";
 import { ShipmentSection } from "@/components/admin/ShipmentSection";
 import { OrderThumb } from "@/components/orders/OrderThumb";
 import { InvoiceView } from "@/components/tracking/InvoiceView";
@@ -118,6 +119,11 @@ export function AdminOrderModal({ orderId, zoneName, onClose, onChanged }: Admin
                   {paymentMethodLabel(order.payment_method, "en")} ({paymentStatusLabel(order.payment_status, "en")})
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">{formatDate(order.placed_at, "en")}</span>
+                {order.needs_review && (
+                  <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 px-2 py-0.5 rounded-full" data-testid="needs-review-badge">
+                    Needs review
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -134,6 +140,8 @@ export function AdminOrderModal({ orderId, zoneName, onClose, onChanged }: Admin
             <div className="text-xs">
               <OrderActions orderId={order.id} orderNumber={order.order_number} status={order.status} onUpdated={accept} onConflict={load} />
             </div>
+
+            <RiskPanel order={order} onUpdated={accept} onConflict={load} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="space-y-1.5">

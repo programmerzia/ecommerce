@@ -64,7 +64,7 @@ export interface CartItem {
 export interface Address {
   fullName: string;
   phone: string;
-  /** Ids from the Geo API (/locations/*). Absent only on mock orders that predate FE-02. */
+  /** Ids from the Geo API (/locations/*). Absent only on orders that predate FE-02. */
   divisionId?: number;
   districtId?: number;
   upazilaId?: number;
@@ -87,12 +87,3 @@ export interface Customer {
 
 export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'card';
 
-export interface Courier {
-  id: string;
-  name: string;
-  code: 'pathao' | 'steadfast' | 'redx';
-  isEnabled: boolean;
-  standardRateDhaka: number;
-  standardRateOutside: number;
-  codFeePercent: number;
-}

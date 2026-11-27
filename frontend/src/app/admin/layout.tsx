@@ -20,7 +20,14 @@ import {
   Truck,
   Activity,
   CheckCircle2,
-  LogOut
+  LogOut,
+  Users,
+  UserCog,
+  Settings,
+  Image as ImageIcon,
+  LayoutGrid,
+  FileText,
+  PhoneOff
 } from "lucide-react";
 import { adminOrders } from "@/lib/api";
 import { useLocale } from "@/context/LocaleContext";
@@ -79,8 +86,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   }, [canViewOrders, pathname]);
 
   // `permission` is the one a staff member needs to see the item. The API enforces the real check.
-  const ALL_NAV_ITEMS = [
-    { href: "/admin", label: "Dashboard", labelBn: "ড্যাশবোর্ড", icon: LayoutDashboard, permission: undefined as string | undefined },
+  type NavItem = { href: string; label: string; labelBn: string; icon: typeof LayoutDashboard; permission?: string; badge?: number; group: "Management" | "Content" | "Access" };
+  const ALL_NAV_ITEMS: NavItem[] = [
+    { href: "/admin", label: "Dashboard", labelBn: "ড্যাশবোর্ড", icon: LayoutDashboard, group: "Management" },
     {
       href: "/admin/orders",
       label: "Order Pipeline",
@@ -88,13 +96,22 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       icon: ShoppingBag,
       permission: "orders.view",
       badge: pendingCount > 0 ? pendingCount : undefined,
+      group: "Management",
     },
-    { href: "/admin/products", label: "Products Catalog", labelBn: "প্রোডাক্ট ক্যাটালগ", icon: Package, permission: "catalog.view" },
-    { href: "/admin/inventory", label: "Inventory & Stock", labelBn: "ইনভেন্টরি ও স্টক", icon: Boxes, permission: "inventory.view" },
-    { href: "/admin/notifications", label: "SMS Notifications", labelBn: "এসএমএস নোটিফিকেশন", icon: MessageSquare, permission: "notifications.view" },
-    { href: "/admin/coupons", label: "Discount Campaigns", labelBn: "ডিসকাউন্ট ক্যাম্পেইন", icon: Tag, permission: "coupons.view" },
+    { href: "/admin/products", label: "Products Catalog", labelBn: "প্রোডাক্ট ক্যাটালগ", icon: Package, permission: "catalog.view", group: "Management" },
+    { href: "/admin/inventory", label: "Inventory & Stock", labelBn: "ইনভেন্টরি ও স্টক", icon: Boxes, permission: "inventory.view", group: "Management" },
+    { href: "/admin/notifications", label: "SMS Notifications", labelBn: "এসএমএস নোটিফিকেশন", icon: MessageSquare, permission: "notifications.view", group: "Management" },
+    { href: "/admin/coupons", label: "Discount Campaigns", labelBn: "ডিসকাউন্ট ক্যাম্পেইন", icon: Tag, permission: "coupons.view", group: "Management" },
+    { href: "/admin/blocked-phones", label: "Blocked Phones", labelBn: "ব্লক করা ফোন", icon: PhoneOff, permission: "orders.view", group: "Management" },
+    { href: "/admin/banners", label: "Home Banners", labelBn: "হোম ব্যানার", icon: ImageIcon, permission: "cms.manage", group: "Content" },
+    { href: "/admin/home-sections", label: "Home Sections", labelBn: "হোম সেকশন", icon: LayoutGrid, permission: "cms.manage", group: "Content" },
+    { href: "/admin/pages", label: "Static Pages", labelBn: "স্ট্যাটিক পেজ", icon: FileText, permission: "cms.manage", group: "Content" },
+    { href: "/admin/customers", label: "Customers", labelBn: "কাস্টমার", icon: Users, permission: "customers.view", group: "Access" },
+    { href: "/admin/staff", label: "Staff & Roles", labelBn: "স্টাফ ও রোল", icon: UserCog, permission: "staff.view", group: "Access" },
+    { href: "/admin/settings", label: "Settings", labelBn: "সেটিংস", icon: Settings, permission: "settings.view", group: "Access" },
   ];
   const currentItem = ALL_NAV_ITEMS.find((item) => item.href !== "/admin" && pathname.startsWith(item.href));
+  const GROUP_LABEL_BN = { Management: "ম্যানেজমেন্ট", Content: "কনটেন্ট", Access: "অ্যাক্সেস ও সেটিংস" } as const;
   const canOpenCurrentPage = !currentItem?.permission || can(currentItem.permission);
   const NAV_ITEMS = ALL_NAV_ITEMS.filter((item) => !item.permission || can(item.permission));
 
@@ -110,7 +127,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
       {/* Sidebar Navigation */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${
           isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -141,41 +158,45 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
           {/* Navigation Links */}
           <nav className="space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 block mb-2">
-              Management
-            </span>
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.map((item, index) => {
               const Icon = item.icon;
               const isActive = pathname === item.href;
+              const startsGroup = index === 0 || NAV_ITEMS[index - 1].group !== item.group;
 
               return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition ${
-                    isActive
-                      ? "bg-emerald-500 text-slate-950 shadow-sm"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-900"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon className="w-4 h-4" />
-                    <span>{language === "bn" ? item.labelBn : item.label}</span>
-                  </div>
-
-                  {item.badge !== undefined && (
-                    <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                        isActive
-                          ? "bg-slate-950 text-white"
-                          : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
-                      }`}
-                    >
-                      {item.badge}
+                <React.Fragment key={item.href}>
+                  {startsGroup && (
+                    <span className={`text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 block mb-2 ${index === 0 ? "" : "pt-4"}`}>
+                      {language === "bn" ? GROUP_LABEL_BN[item.group] : item.group}
                     </span>
                   )}
-                </Link>
+                  <Link
+                    href={item.href}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+                      isActive
+                        ? "bg-emerald-500 text-slate-950 shadow-sm"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-900"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon className="w-4 h-4" />
+                      <span>{language === "bn" ? item.labelBn : item.label}</span>
+                    </div>
+
+                    {item.badge !== undefined && (
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                          isActive
+                            ? "bg-slate-950 text-white"
+                            : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                </React.Fragment>
               );
             })}
           </nav>

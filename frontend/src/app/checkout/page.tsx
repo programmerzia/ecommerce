@@ -546,7 +546,7 @@ export default function CheckoutPage() {
                   </Banner>
                 )}
 
-                {failure && ["coupon", "cod_not_available", "cart_empty", "location_not_serviceable", "payment_method_unavailable", "network", "rate_limited", "validation", "other"].includes(failure.kind) && (
+                {failure && ["coupon", "cod_not_available", "phone_blocked", "cart_empty", "location_not_serviceable", "payment_method_unavailable", "network", "rate_limited", "validation", "other"].includes(failure.kind) && (
                   <Banner testId={`failure-${failure.kind}`}>
                     <p>{failureText(failure, language)}</p>
                     {failure.kind === "other" && failure.requestId && (
