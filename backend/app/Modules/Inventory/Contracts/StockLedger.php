@@ -57,6 +57,23 @@ interface StockLedger
     public function release(string $referenceType, string $referenceId): int;
 
     /**
+     * Like release(), for reservations whose time ran out (an unpaid online order, INV-04): the reservation
+     * status becomes `expired` and the movement type `expire`, so reports can tell lapsed holds from cancellations.
+     * Idempotent in the same way: only still-active reservations are touched, and only those whose `expires_at` has passed (a hold the payment flow has since cleared is left alone).
+     *
+     * @return int number of reservations expired by this call
+     */
+    public function expire(string $referenceType, string $referenceId): int;
+
+    /**
+     * References whose active reservations are past `expires_at` at `$now`, oldest first (INV-04 sweep).
+     * COD reservations have no `expires_at` and never appear.
+     *
+     * @return list<array{type: string, id: string}>
+     */
+    public function expiredReferences(CarbonInterface $now, int $limit = 200): array;
+
+    /**
      * Turns the reference's active reservations into a sale (parcel handed to the courier):
      * on_hand -= q and reserved -= q, status `committed`, a `sale` movement. Idempotent like release().
      *

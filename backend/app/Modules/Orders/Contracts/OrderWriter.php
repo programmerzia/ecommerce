@@ -19,4 +19,10 @@ namespace App\Modules\Orders\Contracts;
 interface OrderWriter
 {
     public function create(NewOrder $order): PlacedOrder;
+
+    /**
+     * The order already placed under an idempotency fingerprint (`NewOrder::$idempotencyKeyHash`), or null.
+     * Lets place-order answer a retry with the first order after a failure that happened once it committed.
+     */
+    public function findByIdempotencyKey(string $fingerprint): ?PlacedOrder;
 }

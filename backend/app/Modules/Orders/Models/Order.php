@@ -18,7 +18,7 @@ class Order extends Model
     use HasPublicId;
 
     protected $fillable = [
-        'public_id', 'order_number', 'customer_id', 'customer_name', 'customer_phone', 'customer_email', 'status',
+        'public_id', 'order_number', 'idempotency_key_hash', 'customer_id', 'customer_name', 'customer_phone', 'customer_email', 'status',
         'payment_method', 'subtotal', 'discount_total', 'delivery_charge', 'tax_total', 'grand_total', 'coupon_code',
         'delivery_zone_code', 'channel', 'customer_note', 'placed_at', 'confirmed_at', 'cancelled_at', 'cancel_reason',
     ];

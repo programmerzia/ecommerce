@@ -259,6 +259,16 @@ describe('place-order: refusals that change nothing', function () {
                 return $this->inner->release($t, $i);
             }
 
+            public function expire(string $t, string $i): int
+            {
+                return $this->inner->expire($t, $i);
+            }
+
+            public function expiredReferences(CarbonInterface $now, int $limit = 200): array
+            {
+                return $this->inner->expiredReferences($now, $limit);
+            }
+
             public function commit(string $t, string $i): int
             {
                 return $this->inner->commit($t, $i);

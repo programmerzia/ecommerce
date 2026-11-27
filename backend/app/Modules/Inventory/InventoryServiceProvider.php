@@ -4,6 +4,7 @@ namespace App\Modules\Inventory;
 
 use App\Modules\Catalog\Events\VariantCreated;
 use App\Modules\Inventory\Console\BackfillStockCounters;
+use App\Modules\Inventory\Console\ExpireReservations;
 use App\Modules\Inventory\Contracts\StockLedger;
 use App\Modules\Inventory\Listeners\CreateStockCounter;
 use App\Modules\Inventory\Support\DatabaseStockLedger;
@@ -22,6 +23,6 @@ class InventoryServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         Event::listen(VariantCreated::class, CreateStockCounter::class);
-        $this->commands([BackfillStockCounters::class]);
+        $this->commands([BackfillStockCounters::class, ExpireReservations::class]);
     }
 }

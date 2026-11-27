@@ -108,6 +108,24 @@ final class DatabaseStockLedger implements StockLedger
         return $this->settle($referenceType, $referenceId, ReservationStatus::Released);
     }
 
+    public function expire(string $referenceType, string $referenceId): int
+    {
+        return $this->settle($referenceType, $referenceId, ReservationStatus::Expired);
+    }
+
+    public function expiredReferences(CarbonInterface $now, int $limit = 200): array
+    {
+        return DB::table('stock_reservations')
+            ->where('status', ReservationStatus::Active->value)
+            ->whereNotNull('expires_at')->where('expires_at', '<=', $now)
+            ->groupBy('reference_type', 'reference_id')
+            ->orderByRaw('MIN(expires_at)')
+            ->limit($limit)
+            ->get(['reference_type', 'reference_id'])
+            ->map(fn ($r) => ['type' => $r->reference_type, 'id' => $r->reference_id])
+            ->all();
+    }
+
     public function commit(string $referenceType, string $referenceId): int
     {
         return $this->settle($referenceType, $referenceId, ReservationStatus::Committed);
@@ -230,6 +248,7 @@ final class DatabaseStockLedger implements StockLedger
             $reservations = DB::table('stock_reservations')
                 ->where('reference_type', $referenceType)->where('reference_id', $referenceId)
                 ->where('status', ReservationStatus::Active->value)
+                ->when($to === ReservationStatus::Expired, fn ($q) => $q->whereNotNull('expires_at')->where('expires_at', '<=', now()))   // only holds that really lapsed
                 ->orderBy('variant_id')->orderBy('id')
                 ->get(['id', 'variant_id', 'location_id', 'quantity']);
 
@@ -240,8 +259,9 @@ final class DatabaseStockLedger implements StockLedger
             foreach ($reservations as $r) {
                 // The claim is the idempotency guard: a second (or concurrent) call finds it no longer active.
                 $claimed = DB::update(
-                    'UPDATE stock_reservations SET status = ?, resolved_at = ?, updated_at = ? WHERE id = ? AND status = ?',
-                    [$to->value, $now, $now, $r->id, ReservationStatus::Active->value],
+                    'UPDATE stock_reservations SET status = ?, resolved_at = ?, updated_at = ? WHERE id = ? AND status = ?'
+                    .($to === ReservationStatus::Expired ? ' AND expires_at IS NOT NULL AND expires_at <= ?' : ''),
+                    array_merge([$to->value, $now, $now, $r->id, ReservationStatus::Active->value], $to === ReservationStatus::Expired ? [$now] : []),
                 );
                 if ($claimed !== 1) {
                     continue;
@@ -268,7 +288,7 @@ final class DatabaseStockLedger implements StockLedger
                 $level = $this->counters((int) $r->variant_id, (int) $r->location_id);
                 $movements[] = $to === ReservationStatus::Committed
                     ? $this->movement(StockMovementType::Sale, $level, (int) $r->location_id, -$quantity, -$quantity, ['reservation_id' => $r->id, 'reference_type' => $referenceType, 'reference_id' => $referenceId])
-                    : $this->movement(StockMovementType::Release, $level, (int) $r->location_id, 0, -$quantity, ['reservation_id' => $r->id, 'reference_type' => $referenceType, 'reference_id' => $referenceId]);
+                    : $this->movement($to === ReservationStatus::Expired ? StockMovementType::Expire : StockMovementType::Release, $level, (int) $r->location_id, 0, -$quantity, ['reservation_id' => $r->id, 'reference_type' => $referenceType, 'reference_id' => $referenceId]);
                 $done++;
             }
 

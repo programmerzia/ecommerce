@@ -21,3 +21,7 @@ Schedule::call(fn () => Media::pruneUnattached())
     ->hourly();
 
 Schedule::command('cart:prune-guest')->daily();
+
+// INV-04: lapsed online-payment reservations are released and their unpaid orders cancelled. withoutOverlapping is
+// belt and braces: the command is safe to overlap anyway.
+Schedule::command('inventory:expire-reservations')->everyMinute()->withoutOverlapping(5)->onOneServer();

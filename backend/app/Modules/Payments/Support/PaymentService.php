@@ -12,6 +12,8 @@ use App\Modules\Payments\Contracts\PaymentStatus;
 use App\Modules\Payments\Contracts\StartedPayment;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Models\PaymentAttempt;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 /** OrderPayments: the module's public face, delegating to its Actions. */
 class PaymentService implements OrderPayments
@@ -61,5 +63,10 @@ class PaymentService implements OrderPayments
         }
 
         return $out;
+    }
+
+    public function orderIdsWithStatus(PaymentStatus $status): Builder
+    {
+        return DB::table('payments')->where('status', $status->value)->select('order_id');
     }
 }

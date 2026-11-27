@@ -112,6 +112,22 @@ class CreateOrder implements OrderWriter
         });
     }
 
+    public function findByIdempotencyKey(string $fingerprint): ?PlacedOrder
+    {
+        $order = Order::query()->where('idempotency_key_hash', $fingerprint)
+            ->first(['id', 'public_id', 'order_number', 'status', 'grand_total', 'placed_at']);
+
+        return $order === null ? null : new PlacedOrder(
+            id: $order->id,
+            publicId: $order->public_id,
+            orderNumber: $order->order_number,
+            status: $order->status,
+            displayStatus: OrderDisplayStatus::for($order->status->value),
+            grandTotal: $order->grand_total,
+            placedAt: $order->placed_at,
+        );
+    }
+
     private function insertOrder(NewOrder $d, $now): Order
     {
         for ($attempt = 1; ; $attempt++) {
@@ -120,6 +136,7 @@ class CreateOrder implements OrderWriter
                 return DB::transaction(fn () => Order::query()->create([
                     'public_id' => $d->publicId,
                     'order_number' => OrderNumber::generate(),
+                    'idempotency_key_hash' => $d->idempotencyKeyHash,
                     'customer_id' => $d->customerId,
                     'customer_name' => $d->customerName,
                     'customer_phone' => $d->customerPhone,

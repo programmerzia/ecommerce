@@ -1,6 +1,9 @@
 <?php
 
+require_once __DIR__.'/../Checkout/CheckoutHelpers.php';
+
 use App\Modules\Catalog\Database\Seeders\HouseVendorSeeder;
+use App\Modules\Inventory\Contracts\StockLedger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -21,4 +24,20 @@ function bareOrder(string $status = 'pending_confirmation'): array
     ]);
 
     return [$id, $publicId];
+}
+
+/** Places a COD order for the caller and returns its `data.order` array. */
+function placedOrder(array $headers, array $lines, array $overrides = []): array
+{
+    return placeOrderFor($headers, $lines, 'Dhanmondi', $overrides)->assertCreated()->json('data.order');
+}
+
+function cancelAsOwner(array $headers, string $orderId, string $reason = 'Changed my mind', ?string $key = null)
+{
+    return cartCall('POST', "/orders/{$orderId}/cancel", $headers + ['Idempotency-Key' => $key ?? (string) Str::uuid()], ['reason' => $reason]);
+}
+
+function availableOf(int $variantId): int
+{
+    return app(StockLedger::class)->available([$variantId])[$variantId];
 }

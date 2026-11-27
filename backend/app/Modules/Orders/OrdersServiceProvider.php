@@ -2,13 +2,21 @@
 
 namespace App\Modules\Orders;
 
+use App\Modules\Identity\Events\CustomerVerified;
+use App\Modules\Orders\Actions\CancelOrder;
 use App\Modules\Orders\Actions\CreateOrder;
 use App\Modules\Orders\Actions\TransitionOrder;
+use App\Modules\Orders\Contracts\OrderCancellation;
 use App\Modules\Orders\Contracts\OrderHistory;
 use App\Modules\Orders\Contracts\OrderLifecycle;
 use App\Modules\Orders\Contracts\OrderWriter;
+use App\Modules\Orders\Listeners\AttachGuestOrders;
 use App\Modules\Orders\Support\HistoryRecorder;
 use App\Platform\Modules\ModuleServiceProvider;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 
 class OrdersServiceProvider extends ModuleServiceProvider
 {
@@ -16,6 +24,17 @@ class OrdersServiceProvider extends ModuleServiceProvider
     {
         $this->app->bind(OrderWriter::class, CreateOrder::class);
         $this->app->bind(OrderLifecycle::class, TransitionOrder::class);
+        $this->app->bind(OrderCancellation::class, CancelOrder::class);
         $this->app->bind(OrderHistory::class, HistoryRecorder::class);
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        // Guest order lookups (track, guest cancel): 10 a minute per IP, so an order number cannot be guessed against phones.
+        RateLimiter::for('order-lookup', fn (Request $request) => Limit::perMinute((int) config('orders.lookup_limit_per_minute'))->by('ip:'.$request->ip()));
+
+        Event::listen(CustomerVerified::class, AttachGuestOrders::class);
     }
 }

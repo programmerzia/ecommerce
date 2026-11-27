@@ -4,6 +4,7 @@ namespace App\Modules\Payments\Contracts;
 
 use App\Modules\Orders\Contracts\Actor;
 use App\Platform\Http\ApiException;
+use Illuminate\Database\Query\Builder;
 
 /**
  * PUBLIC CONTRACT of the Payments module, used by Checkout (and later Orders, Shipping, Returns).
@@ -41,4 +42,10 @@ interface OrderPayments
      * @return array<int, StartedPayment>
      */
     public function forOrders(array $orderIds): array;
+
+    /**
+     * A query selecting `order_id` of every order whose payment has the given status, for callers that filter
+     * in SQL (the admin order list's `payment_status` filter): `whereIn('orders.id', $subquery)`.
+     */
+    public function orderIdsWithStatus(PaymentStatus $status): Builder;
 }

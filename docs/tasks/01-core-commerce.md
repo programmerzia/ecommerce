@@ -24,7 +24,7 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 | [x] | INV-01 | Locations and stock counters | M | `inventory_locations` (one `MAIN` seeded), `inventories` with the check constraint; a counter row is created with each variant; removing a variant with stock on hand or reserved is refused | CAT-03 | |
 | [x] | INV-02 | `StockLedger` contract | L | `reserve`, `release`, `commit`, `restock`, `adjust` as conditional single-statement updates plus a `stock_movements` row in one transaction; multi-line reserve in ascending variant id; `OUT_OF_STOCK` carries `available` | INV-01 | |
 | [x] | INV-03 | Concurrency tests | M | On MySQL: 20 parallel reservations for 5 units yield exactly 5 successes; `reserved` never exceeds `on_hand`; ledger sums equal the counters | INV-02 | |
-| [ ] | INV-04 | Reservation expiry | S | Scheduled every minute: active reservations past `expires_at` are released and their unpaid order is cancelled through the Orders contract | INV-02, ORD-02 | |
+| [x] | INV-04 | Reservation expiry | S | Scheduled every minute: active reservations past `expires_at` are released and their unpaid order is cancelled through the Orders contract | INV-02, ORD-02 | |
 | [x] | INV-05 | Admin inventory | M | List with on hand, reserved, available, low-stock filter; stock receive and manual adjustment with reason (permission `inventory.adjust`, audited); movement history per variant | INV-02 | |
 | [ ] | INV-06 | Low-stock and out-of-stock alerts | S | Event when available crosses the threshold; in-app alert to inventory managers; variant `in_stock` flag reflected in the search index | INV-02 | |
 
@@ -56,10 +56,10 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 | [x] | ORD-01 | Order tables and creation | L | Tables per DATABASE §9; order number generator (random, unique, non-sequential); snapshots of items and address (the item image file is copied to an order-owned path, because Catalog deletes image files when a product image is removed); one vendor order per order; totals invariant asserted in a test | CAT-08 | |
 | [x] | ORD-02 | `OrderLifecycle` | M | Transition map per ADR-012; `transition()` updates with `WHERE status = from`, writes history with actor; illegal moves throw `INVALID_STATUS_TRANSITION`; unit test covers every pair | ORD-01 | |
 | [x] | ORD-03 | `display_status` and timeline | S | The table in APP_FLOW §7.5 as one tested function; timeline built from history | ORD-02 | |
-| [ ] | ORD-04 | Customer order endpoints | M | List, detail (owner only, 404 otherwise), `POST /orders/track` with throttling and one generic failure | ORD-03 | |
-| [ ] | ORD-05 | Cancellation | M | Customer and admin cancel before dispatch; releases reservations; emits `OrderCancelled` (Payments refunds if paid); idempotent | ORD-02, INV-02 | |
-| [ ] | ORD-06 | Admin order endpoints | L | List with every filter; detail with history, notes, payment, shipments; confirm, process, ready transitions; notes; all audited | ORD-02 | |
+| [x] | ORD-04 | Customer order endpoints | M | List, detail (owner only, 404 otherwise), `POST /orders/track` with throttling and one generic failure | ORD-03 | |
+| [x] | ORD-05 | Cancellation | M | Customer and admin cancel before dispatch; releases reservations; emits `OrderCancelled` (Payments refunds if paid); idempotent | ORD-02, INV-02 | |
+| [x] | ORD-06 | Admin order endpoints | L | List with every filter; detail with history, notes, payment, shipments; confirm, process transitions (`ready` has no order status: it is derived from the shipment, SHP-); notes; all audited | ORD-02 | |
 | [ ] | ORD-07 | COD confirmation and risk check | M | On `OrderPlaced` for COD: score from phone history (cancelled and returned ratio), blocklist, order value against the COD limit; high risk requires OTP confirmation by the customer or manual staff confirmation; decision recorded on the order | ORD-06, FND-11 | |
 | [ ] | ORD-08 | Invoice PDF | M | Generated on a queue, stored, served by signed URL; brand header, items, totals, order barcode; Bangla renders correctly | ORD-01, FND-09 | |
-| [ ] | ORD-09 | Attach guest orders on sign-in | S | After OTP verification, orders with the same phone and no customer are linked | ORD-01 | |
+| [x] | ORD-09 | Attach guest orders on sign-in | S | After OTP verification, orders with the same phone and no customer are linked | ORD-01 | |
 | [ ] | ORD-10 | Stale order queues | S | Admin filters and a daily digest: COD orders unconfirmed for 24 hours, confirmed orders not shipped in 48 hours | ORD-06 | |

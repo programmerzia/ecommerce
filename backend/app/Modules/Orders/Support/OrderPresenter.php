@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Modules\Orders\Support;
+
+use App\Modules\Orders\Actions\CancelOrder;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderAddress;
+use App\Modules\Orders\Models\OrderItem;
+use App\Modules\Payments\Contracts\StartedPayment;
+use App\Platform\Media\Media;
+
+/**
+ * The JSON fragments the order resources share (customer and admin). Nothing here reads `purchase_cost`,
+ * and the history rows are turned into the timeline without their actors.
+ */
+final class OrderPresenter
+{
+    /** @return list<array{display_status: string, occurred_at: string, note: ?string}> */
+    public static function timeline(Order $order): array
+    {
+        return OrderTimeline::build($order->getRelation('history')->map(fn ($h) => [
+            'machine' => $h->machine, 'to_status' => $h->to_status, 'created_at' => $h->created_at, 'note' => $h->note,
+        ])->all());
+    }
+
+    /** The label the customer sees: the last timeline entry (the four machines replayed), else the order status alone. */
+    public static function displayStatus(Order $order): string
+    {
+        $timeline = self::timeline($order);
+
+        return $timeline === [] ? OrderDisplayStatus::for($order->status->value) : $timeline[array_key_last($timeline)]['display_status'];
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function payment(Order $order): ?array
+    {
+        /** @var StartedPayment|null $p */
+        $p = $order->getRelation('payment');
+
+        return $p === null ? null : [
+            'id' => $p->publicId,
+            'method' => $p->method,
+            'status' => $p->status->value,
+            'amount' => $p->amount,
+            'redirect_url' => $p->redirectUrl,
+        ];
+    }
+
+    public static function paymentStatus(Order $order): ?string
+    {
+        /** @var StartedPayment|null $p */
+        $p = $order->getRelation('payment');
+
+        return $p?->status->value;
+    }
+
+    /** @return list<array<string, mixed>> compact lines for lists */
+    public static function itemsCompact(Order $order): array
+    {
+        return $order->getRelation('items')->map(fn (OrderItem $i) => [
+            'sku' => $i->sku,
+            'name_en' => $i->name_en,
+            'name_bn' => $i->name_bn,
+            'variant_label_en' => $i->variant_label_en,
+            'variant_label_bn' => $i->variant_label_bn,
+            'thumbnail_url' => Media::thumbnailUrl($i->image_path),
+            'quantity' => $i->quantity,
+        ])->all();
+    }
+
+    /** @return list<array<string, mixed>> frozen lines with prices */
+    public static function items(Order $order): array
+    {
+        return $order->getRelation('items')->map(fn (OrderItem $i) => [
+            'id' => $i->id,
+            'product_id' => $i->product_id,
+            'variant_id' => $i->variant_id,
+            'sku' => $i->sku,
+            'name_en' => $i->name_en,
+            'name_bn' => $i->name_bn,
+            'variant_label_en' => $i->variant_label_en,
+            'variant_label_bn' => $i->variant_label_bn,
+            'image' => Media::url($i->image_path),
+            'thumbnail_url' => Media::thumbnailUrl($i->image_path),
+            'quantity' => $i->quantity,
+            'unit_price' => $i->unit_price,
+            'discount_amount' => $i->discount_amount,
+            'tax_amount' => $i->tax_amount,
+            'line_total' => $i->line_total,
+        ])->all();
+    }
+
+    /** @return array<string, mixed> */
+    public static function address(Order $order): array
+    {
+        /** @var OrderAddress $a */
+        $a = $order->getRelation('address');
+
+        return [
+            'recipient_name' => $a->recipient_name,
+            'phone' => $a->phone,
+            'division' => ['id' => $a->division_id, 'name_en' => $a->division_name_en, 'name_bn' => $a->division_name_bn],
+            'district' => ['id' => $a->district_id, 'name_en' => $a->district_name_en, 'name_bn' => $a->district_name_bn],
+            'upazila' => ['id' => $a->upazila_id, 'name_en' => $a->upazila_name_en, 'name_bn' => $a->upazila_name_bn],
+            'address_line' => $a->address_line,
+            'landmark' => $a->landmark,
+        ];
+    }
+
+    /** @return array<string, mixed> the money block, identical for customer and admin */
+    public static function totals(Order $order): array
+    {
+        return [
+            'subtotal' => $order->subtotal,
+            'discount_total' => $order->discount_total,
+            'delivery_charge' => $order->delivery_charge,
+            'tax_total' => $order->tax_total,
+            'grand_total' => $order->grand_total,
+        ];
+    }
+
+    public static function canCancel(Order $order): bool
+    {
+        return CancelOrder::isCancellable($order->status);
+    }
+}

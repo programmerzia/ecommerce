@@ -2,13 +2,20 @@
 
 namespace App\Modules\Identity;
 
+use App\Modules\Identity\Contracts\StaffDirectory;
 use App\Modules\Identity\Models\Staff;
+use App\Modules\Identity\Support\EloquentStaffDirectory;
 use App\Modules\Identity\Support\Permissions;
 use App\Platform\Modules\ModuleServiceProvider;
 use Illuminate\Support\Facades\Gate;
 
 class IdentityServiceProvider extends ModuleServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->bind(StaffDirectory::class, EloquentStaffDirectory::class);
+    }
+
     public function boot(): void
     {
         parent::boot();

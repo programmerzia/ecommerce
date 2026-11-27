@@ -2,6 +2,7 @@
 
 namespace App\Modules\Identity\Actions;
 
+use App\Modules\Identity\Events\CustomerVerified;
 use App\Modules\Identity\Models\Customer;
 use App\Modules\Identity\Models\OtpChallenge;
 use App\Platform\Http\ApiException;
@@ -32,6 +33,8 @@ class VerifyOtpAndLogin
             $customer->phone_verified_at ??= now();
             $customer->last_login_at = now();
             $customer->save();
+
+            CustomerVerified::dispatch($customer->id, $customer->phone);
 
             $expiresAt = now()->addDays((int) config('platform.tokens.customer_ttl_days'));
             $token = $customer->createToken($deviceName, ['customer'], $expiresAt);

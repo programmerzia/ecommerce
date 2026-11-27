@@ -32,5 +32,7 @@ final readonly class NewOrder
         public NewOrderAddress $address,
         public array $items,
         public Actor $actor,
+        /** `EnsureIdempotency::fingerprint()` of the placing request; unique per order. Null for orders not placed over HTTP. */
+        public ?string $idempotencyKeyHash = null,
     ) {}
 }

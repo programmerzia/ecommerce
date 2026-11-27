@@ -18,6 +18,7 @@ use App\Modules\Payments\Contracts\OrderPayments;
 use App\Modules\Payments\Contracts\PaymentIntent;
 use App\Modules\Payments\Contracts\StartedPayment;
 use App\Platform\Http\ApiException;
+use App\Platform\Idempotency\EnsureIdempotency;
 use App\Platform\Money\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +42,9 @@ use Illuminate\Support\Str;
  * The whole unit runs in DB::transaction(..., 3): a deadlock or lock-wait inside the ledger rolls the entire
  * transaction back in MySQL, so the entire unit is retried (the ledger only retries what it owns).
  * The `idempotent` route middleware makes a retried request with the same Idempotency-Key replay the first
- * response instead of placing a second order.
+ * response instead of placing a second order; the key's fingerprint is also stored on the order (unique), so a
+ * retry after a failure that came once the order had committed (the middleware frees its key on a 5xx) finds the
+ * order instead of placing another.
  */
 class PlaceOrder
 {
@@ -62,6 +65,13 @@ class PlaceOrder
      */
     public function handle(Request $request, array $data, ?int $customerId): array
     {
+        // A retry of a request whose order already committed (the response was lost, or something threw after the
+        // commit and the middleware freed its key on the 5xx) gets that order back instead of a second one.
+        $fingerprint = EnsureIdempotency::fingerprint($request);
+        if ($fingerprint !== null && ($existing = $this->orders->findByIdempotencyKey($fingerprint)) !== null) {
+            return ['order' => $existing, 'payment' => $this->payments->forOrders([$existing->id])[$existing->id]];
+        }
+
         $method = $this->payments->method($data['payment_method']);
         if ($method === null || ! $method->enabled) {
             throw new ApiException('PAYMENT_METHOD_UNAVAILABLE', __('This payment method is not available.'), 422, ['payment_method' => $data['payment_method']]);
@@ -71,7 +81,7 @@ class PlaceOrder
         $paymentPublicId = (string) Str::ulid();
         $actor = Actor::customer($customerId);
 
-        return DB::transaction(function () use ($request, $data, $customerId, $method, $orderPublicId, $paymentPublicId, $actor) {
+        return DB::transaction(function () use ($request, $data, $customerId, $method, $orderPublicId, $paymentPublicId, $actor, $fingerprint) {
             $cart = $this->carts->forCheckout($request);
             $quote = $this->quotes->handle($cart, $data['address']['upazila_id'], $method->code, $customerId);
 
@@ -100,7 +110,7 @@ class PlaceOrder
             $expiresAt = $method->online ? now()->addMinutes((int) config('payments.online_reservation_minutes')) : null;
             $this->stock->reserve($reservationLines, 'order', $orderPublicId, $expiresAt);
 
-            $order = $this->orders->create($this->newOrder($data, $quote, $customerId, $orderPublicId, $method->online, $actor));
+            $order = $this->orders->create($this->newOrder($data, $quote, $customerId, $orderPublicId, $method->online, $actor, $fingerprint));
 
             $payment = $this->payments->start(new PaymentIntent(
                 paymentPublicId: $paymentPublicId,
@@ -119,7 +129,7 @@ class PlaceOrder
         }, self::ATTEMPTS);
     }
 
-    private function newOrder(array $data, Quote $quote, ?int $customerId, string $publicId, bool $online, Actor $actor): NewOrder
+    private function newOrder(array $data, Quote $quote, ?int $customerId, string $publicId, bool $online, Actor $actor, ?string $fingerprint): NewOrder
     {
         $area = $quote->area;
         $address = $data['address'];
@@ -174,6 +184,7 @@ class PlaceOrder
                 lineTotal: $l->lineTotal,
             ), $quote->lines),
             actor: $actor,
+            idempotencyKeyHash: $fingerprint,
         );
     }
 }

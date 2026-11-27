@@ -148,7 +148,7 @@ Product and variant invariants (selling above regular, duplicate SKU, duplicate 
 | `UNAUTHENTICATED` | 401 | A cart request carried a Bearer token that is not a valid customer token (it is not treated as a guest). |
 | `RATE_LIMITED` | 429 | More than 60 cart writes per minute per customer or guest token. |
 
-**Checkout, Orders and Payments (implemented: CHK-01 to CHK-04, ORD-01 to ORD-03, PAY-01)**
+**Checkout, Orders and Payments (implemented: CHK-01 to CHK-04, ORD-01 to ORD-06, ORD-09, PAY-01)**
 
 | Code | Status | When |
 |---|---|---|
@@ -159,14 +159,16 @@ Product and variant invariants (selling above regular, duplicate SKU, duplicate 
 | `CHECKOUT_TOTAL_CHANGED` | 409 | The server's grand total differs from `expected_total` (a price, the stock-clamped quantity, a delivery fee or a setting changed). `errors.expected_total` echoes what was sent and `errors.quote` is the full new quote (the same shape as `POST /checkout/calculate` `data`). Show it and ask the customer to confirm; resend with the new total and a **new** `Idempotency-Key`. Nothing was written. (The error envelope has no `data`, so the quote travels in `errors`; this replaces "`data` carries the new quote".) |
 | `OUT_OF_STOCK` | 409 | Place-order: a line could not be reserved (someone bought the stock between the quote and the order). `errors.lines` as above. Nothing was written: no order, no reservation, no payment, the cart is unchanged. |
 | `COUPON_*` | 422 | Place-order with a stored coupon that no longer applies (the code and message come from Promotions). Calculate does not fail: it reports `coupon.valid = false`. |
-| `INVALID_STATUS_TRANSITION` | 409 | An order or payment status change that its transition map does not allow, or the record changed concurrently. `errors`: `{ "from": "cancelled", "to": "confirmed" }`. Returned by the admin and customer order endpoints once they exist (ORD-05, ORD-06). |
+| `INVALID_STATUS_TRANSITION` | 409 | An order or payment status change that its transition map does not allow, or the record changed concurrently. `errors`: `{ "from": "cancelled", "to": "confirmed" }`. Returned by the admin order transitions (`/confirm`, `/process`) and by the order and payment lifecycles. |
+| `ORDER_NOT_CANCELLABLE` | 409 | **New.** Cancel on an order that is already `completed`. `errors.status`. Cancelling an already cancelled order is not an error: it succeeds and changes nothing. |
+| `NOT_FOUND` | 404 | Order endpoints: an order that does not exist or is not the caller's (customer endpoints never say which), or, for `POST /orders/track` and `POST /orders/cancel`, an order number and phone that do not match (one generic message, never saying which half was wrong). |
+| `RATE_LIMITED` | 429 | `POST /orders/track` and `POST /orders/cancel`: more than 10 per minute per IP. |
 
 **Reserved for the modules to come**
 
 | Code | Status | Module |
 |---|---|---|
 | `COUPON_EXPIRED`, `COUPON_MIN_SPEND`, `COUPON_USAGE_LIMIT` | 422 | Promotions |
-| `ORDER_NOT_CANCELLABLE` | 409 | Orders |
 | `PAYMENT_INIT_FAILED`, `PAYMENT_NOT_VERIFIED`, `PAYMENT_ALREADY_COMPLETED` | 422 / 409 | Payments |
 | `REFUND_EXCEEDS_PAYMENT` | 422 | Payments |
 | `COURIER_BOOKING_FAILED` | 422 | Shipping |
@@ -783,7 +785,7 @@ How the quote is computed (`Checkout\Support\QuoteCalculator`, one pure class):
 | `expected_total` | the `grand_total` the customer saw, integer poisha, currency `BDT`. |
 | `note` | optional, max 500. `channel` optional: `web` (default), `android`, `ios`. `create_account` accepted and ignored (CHK-05). |
 
-What happens, in one database transaction (APP_FLOW §8): lock and reprice the cart, coupon, delivery area and fee, COD check, compare with `expected_total`, reserve every line (ascending variant id; COD reservations do not expire), write the order (items, address, vendor order, history), write the payment (COD: `pending`, no gateway), empty the cart (lines and coupon). After commit: `OrderPlaced` and the copy of each item's image. COD orders start `pending_confirmation`. A retry with the same key replays the first response (`Idempotent-Replayed: true`) and creates nothing; two requests on the same cart at once with different keys place one order (the second gets `CART_EMPTY`).
+What happens, in one database transaction (APP_FLOW §8): lock and reprice the cart, coupon, delivery area and fee, COD check, compare with `expected_total`, reserve every line (ascending variant id; COD reservations do not expire), write the order (items, address, vendor order, history), write the payment (COD: `pending`, no gateway), empty the cart (lines and coupon). After commit: `OrderPlaced` and the copy of each item's image. COD orders start `pending_confirmation`. A retry with the same key replays the first response (`Idempotent-Replayed: true`) and creates nothing (and after a failure that came once the order had committed, the retry returns that order: §5.17); two requests on the same cart at once with different keys place one order (the second gets `CART_EMPTY`).
 
 Response `201`:
 
@@ -817,6 +819,133 @@ Errors: `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REQUIRED` (400), `IDEMPOTENCY_KEY_
 { "success": false, "message": "Cash on delivery is not available for this order.", "code": "COD_NOT_AVAILABLE",
   "errors": { "reasons": ["order_value_above_limit"], "cod_limit": {"amount": 100000, "currency": "BDT"} } }
 ```
+
+### 5.17 Orders (customer and admin)
+
+An order is addressed by its `id`, a ULID (`public_id`), never a number. Money is `{ "amount": poisha, "currency": "BDT" }`. Customer responses never carry `purchase_cost`, internal notes, staff ids or audit data. `display_status` is one of the 12 labels (APP_FLOW §7.5), computed on the server from the history of the four machines; `timeline[]` has one entry each time it changes.
+
+**Customer and guest** (`auth:customer`, except where noted)
+
+| Method | Path | Auth | Body / query | Notes |
+|---|---|---|---|---|
+| GET | `/orders` | customer | `page`, `per_page` (default 20, max 100) | Own orders, newest first. `{ data: [OrderSummary], meta }`. |
+| GET | `/orders/{id}` | customer | | The full order. `404 NOT_FOUND` when it is not the caller's (a guest order is not theirs until the phone is verified, ORD-09). |
+| POST | `/orders/track` | none | `{ order_number, phone }` | Guest tracking: the full order. Throttled to 10 per minute per IP. A wrong number, a wrong phone and a malformed phone all return the same `404 NOT_FOUND` "No order matches those details.". The number is case-insensitive; the phone is accepted as `01822334455`, `+8801822334455`, `8801822334455`. |
+| POST ⟳ | `/orders/{id}/cancel` | customer | `{ reason }` (3 to 500) | Cancel before dispatch. `Idempotency-Key` required. Returns the full order (now `cancelled`). |
+| POST ⟳ | `/orders/cancel` | none | `{ order_number, phone, reason }` | The guest version of cancel, same proof and the same generic `404` as tracking; same 10 per minute per IP limit; `Idempotency-Key` required. |
+
+Cancellation (one server-side Action for the customer, the guest and the admin): in one transaction it moves the order to `cancelled` (history row with the actor and the reason, `cancelled_at`, `cancel_reason`, audit row), gives the stock back (every active reservation of the order, exactly once), moves a `pending` or `initiated` payment to `cancelled`, and emits `OrderCancelled` after commit. Cancelling an already cancelled order returns `200` with the order and changes nothing, so a retry is always safe. Allowed from `pending_payment`, `pending_confirmation`, `confirmed` and `processing` (before dispatch; the courier hand-over check arrives with Shipping); a `completed` order is `409 ORDER_NOT_CANCELLABLE`. A `paid` payment is left as it is: the refund flow (PAY-05) listens to `OrderCancelled`.
+
+`OrderSummary` (list row), `GET /orders` `data[]`:
+
+```json
+{
+  "id": "01M8E0ZK5W2R8H3V1N6Q4T7YBD", "order_number": "ORD-KPXAE2NN",
+  "status": "pending_confirmation", "display_status": "Pending Confirmation",
+  "payment_method": "cod", "payment_status": "pending",
+  "grand_total": {"amount": 106000, "currency": "BDT"}, "item_count": 1,
+  "items": [{ "sku": "STOCKED-0", "name_en": "Stocked stocked", "name_bn": "স্টক stocked", "variant_label_en": "V0", "variant_label_bn": "ভি0",
+              "thumbnail_url": null, "quantity": 1 }],
+  "placed_at": "2026-11-27T08:10:00+00:00", "can_cancel": true
+}
+```
+
+`Order` (detail), `GET /orders/{id}`, `POST /orders/track` and the cancel responses `data`:
+
+```json
+{
+  "id": "01M8E0ZK5W2R8H3V1N6Q4T7YBD", "order_number": "ORD-KPXAE2NN",
+  "status": "pending_confirmation", "display_status": "Pending Confirmation",
+  "payment_method": "cod", "payment_status": "pending",
+  "customer": { "name": "Tanvir Ahmed", "phone": "8801822334455", "email": null },
+  "items": [{
+    "id": 31, "product_id": 1, "variant_id": 1, "sku": "STOCKED-0",
+    "name_en": "Stocked stocked", "name_bn": "স্টক stocked", "variant_label_en": "V0", "variant_label_bn": "ভি0",
+    "image": null, "thumbnail_url": null, "quantity": 1,
+    "unit_price": {"amount": 100000, "currency": "BDT"}, "discount_amount": {"amount": 0, "currency": "BDT"},
+    "tax_amount": {"amount": 0, "currency": "BDT"}, "line_total": {"amount": 100000, "currency": "BDT"}
+  }],
+  "item_count": 1,
+  "address": {
+    "recipient_name": "Tanvir Ahmed", "phone": "8801822334455",
+    "division": { "id": 3, "name_en": "Dhaka", "name_bn": "ঢাকা" },
+    "district": { "id": 18, "name_en": "Dhaka", "name_bn": "ঢাকা" },
+    "upazila":  { "id": 10001, "name_en": "Dhanmondi", "name_bn": "ধানমন্ডি" },
+    "address_line": "Road 7, House 12", "landmark": "Near the mosque"
+  },
+  "subtotal": {"amount": 100000, "currency": "BDT"}, "discount_total": {"amount": 0, "currency": "BDT"},
+  "delivery_charge": {"amount": 6000, "currency": "BDT"}, "tax_total": {"amount": 0, "currency": "BDT"},
+  "grand_total": {"amount": 106000, "currency": "BDT"},
+  "coupon_code": null, "delivery_zone_code": "inside_dhaka", "note": "Call before coming",
+  "payment": { "id": "01M8E0ZK5W2R8H3V1N6Q4T7YBE", "method": "cod", "status": "pending", "amount": {"amount": 106000, "currency": "BDT"}, "redirect_url": null },
+  "shipments": [],
+  "timeline": [{ "display_status": "Pending Confirmation", "occurred_at": "2026-11-27T08:10:00+00:00", "note": "Order placed" }],
+  "placed_at": "2026-11-27T08:10:00+00:00", "confirmed_at": null, "cancelled_at": null, "cancel_reason": null,
+  "can_cancel": true
+}
+```
+
+(The ids above are illustrative.) After cancelling, `status` is `cancelled`, `display_status` `Cancelled`, `payment.status` `cancelled`, `cancel_reason` the reason, `can_cancel` false, and `timeline` gains `{ "display_status": "Cancelled", ..., "note": "<reason>" }`. `shipments` is always `[]` until Shipping is built (stage 4). The cancel response `message` is "Order cancelled".
+
+Cancel request and the generic guest failure:
+
+```json
+POST /orders/01M8E0ZK5W2R8H3V1N6Q4T7YBD/cancel   Idempotency-Key: 6f1c...
+{ "reason": "Ordered by mistake" }
+
+POST /orders/track   { "order_number": "ORD-KPXAE2NN", "phone": "01999999999" }
+{ "success": false, "message": "No order matches those details.", "code": "NOT_FOUND" }
+```
+
+Errors: `VALIDATION_FAILED`, `UNAUTHENTICATED` (401), `NOT_FOUND`, `ORDER_NOT_CANCELLABLE`, `IDEMPOTENCY_KEY_REQUIRED`, `RATE_LIMITED`.
+
+**Admin** (`/admin/...`, `auth:staff`)
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/admin/orders` | `orders.view` | Paginated (`page`, `per_page`), newest first. Filters (all optional, combinable): `status` (an order status), `payment_status` (`pending`, `initiated`, `processing`, `paid`, `failed`, `cancelled`, `partially_refunded`, `refunded`), `payment_method` (`cod`, `bkash`, ...), `zone` (delivery zone code, e.g. `inside_dhaka`), `date_from`, `date_to` (`YYYY-MM-DD`, on the placed date, inclusive), `q` (order number prefix, customer name contains, phone digits contain). An unknown `status` or `payment_status` is `422`. |
+| GET | `/admin/orders/{id}` | `orders.view` | The order with history, notes, payment, shipments. |
+| POST | `/admin/orders/{id}/confirm` | `orders.manage` | `{ note? }`. Only from `pending_confirmation`. |
+| POST | `/admin/orders/{id}/process` | `orders.manage` | `{ note? }`. Only from `confirmed`. |
+| POST | `/admin/orders/{id}/cancel` | `orders.cancel` | `{ reason }`. Same cancellation as the customer's; idempotent. No `Idempotency-Key` needed (a repeat is a no-op). |
+| POST | `/admin/orders/{id}/notes` | `orders.manage` | `{ body }` (1 to 2000). `201`, returns the order. Internal: never in a customer response. |
+
+A move the order machine does not allow (confirming a cancelled order, processing a `pending_confirmation` one, confirming an unpaid online order in `pending_payment`) is `409 INVALID_STATUS_TRANSITION` with `errors: { from, to }`. Every transition writes a history row with the staff id and an `order.status_changed` audit row; notes write `order.note_added`. There is no `/ready` endpoint: "Ready to Ship" is not an order status, it is derived from a shipment (APP_FLOW §7.5), so it arrives with Shipping.
+
+Roles (Permissions.php, unchanged): `orders.view` for admin, order-manager, accounts-manager, customer-support, delivery-manager; `orders.manage` and `orders.cancel` for admin and order-manager (and super-admin).
+
+`GET /admin/orders` `data[]`:
+
+```json
+{
+  "id": "01M8E0ZK5W2R8H3V1N6Q4T7YBD", "order_number": "ORD-KPXAE2NN",
+  "status": "pending_confirmation", "display_status": "Pending Confirmation",
+  "customer_name": "Tanvir Ahmed", "customer_phone": "8801822334455",
+  "payment_method": "cod", "payment_status": "pending",
+  "delivery_zone_code": "inside_dhaka", "channel": "web", "item_count": 2,
+  "grand_total": {"amount": 106000, "currency": "BDT"}, "placed_at": "2026-11-27T08:10:00+00:00"
+}
+```
+
+`GET /admin/orders/{id}` `data` is the customer `Order` above (same keys, except `note` is named `customer_note`) plus:
+
+```json
+{
+  "customer_id": 12,
+  "history": [
+    { "machine": "order", "from_status": null, "to_status": "pending_confirmation", "actor_type": "customer", "actor_id": 12, "actor_name": null, "note": "Order placed", "created_at": "2026-11-27T08:10:00+00:00" },
+    { "machine": "payment", "from_status": null, "to_status": "pending", "actor_type": "customer", "actor_id": 12, "actor_name": null, "note": null, "created_at": "2026-11-27T08:10:00+00:00" },
+    { "machine": "order", "from_status": "pending_confirmation", "to_status": "confirmed", "actor_type": "staff", "actor_id": 3, "actor_name": "Rafi Hasan", "note": "Phone verified", "created_at": "2026-11-27T09:00:00+00:00" }
+  ],
+  "notes": [{ "id": 1, "body": "Customer asked for a morning delivery.", "staff_id": 3, "staff_name": "Rafi Hasan", "created_at": "2026-11-27T09:05:00+00:00" }]
+}
+```
+
+`customer_id` is `null` for a guest order. `actor_type` is `customer` (`actor_id` null = guest), `staff` or `system` (the reservation sweep).
+
+**Behind the scenes.** After a customer verifies an OTP (every sign-in), orders with the same phone and no customer are linked to the account (ORD-09), so a guest's earlier orders appear in `GET /orders`. And every minute `inventory:expire-reservations` (INV-04) expires reservations past their `expires_at` and cancels their unpaid (`pending_payment`) order with the reason "Payment was not completed in time." (actor `system`); COD reservations have no expiry, so none exist yet in production.
+
+**Place-order retries.** `POST /checkout/place-order` stores a hash of the `Idempotency-Key` (scoped to the caller like the middleware's own record) on the order. If something fails after the order committed and the client retries with the same key, the first order is returned with `201` instead of a second one being placed (it does not matter that the response was a `5xx`, nor that the cart was refilled meanwhile).
 
 ## 6. Endpoints to build
 
@@ -855,22 +984,13 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 
 ### 6.5 Orders
 
+**Built**: see §5.17 (customer list, detail, track, cancel; admin list, detail, confirm, process, cancel, notes). Still to build here:
+
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/orders` | customer | Own orders, paginated. |
-| GET | `/orders/{id}` | customer | 404 if not the owner. |
-| POST | `/orders/track` | none | `{ order_number, phone }`. Guest tracking. Throttled to 10 per minute per IP; the same generic `NOT_FOUND` for a wrong number or a wrong phone. |
-| POST ⟳ | `/orders/{id}/cancel` | customer | Allowed before dispatch. Releases stock, triggers refund if paid. |
-| GET | `/orders/{id}/invoice` | customer | PDF. |
-| GET | `/admin/orders` | `orders.view` | Filters: `display_status`, `payment_status`, `payment_method`, `courier`, `date_from`, `date_to`, `q` (order number, phone, name). |
-| GET | `/admin/orders/{id}` | `orders.view` | Includes history, notes, payments, shipments. |
-| POST | `/admin/orders/{id}/confirm`, `/process`, `/ready` | `orders.manage` | One endpoint per transition, not a free-form status field (replaces SRS `PUT /admin/orders/{id}/status`). |
-| POST | `/admin/orders/{id}/cancel` | `orders.cancel` | `{ reason }`. |
-| POST | `/admin/orders/{id}/notes` | `orders.manage` | |
+| GET | `/orders/{id}/invoice` | customer | PDF (ORD-08). |
 
-Order shape adds to the storefront's current `Order` type: `id` (ULID), `display_status` (one of the 12 labels), `status`, `payment_status`, `shipments[]` (courier, consignment id, tracking URL, status), `timeline[]` (`display_status`, `occurred_at`, `note`).
-
-Ready for these endpoints (ORD-01 to ORD-03, built): the tables (DATABASE §9); `Orders\Support\OrderDisplayStatus::for(orderStatus, latestShipmentStatus, returnStatuses, fullyRefunded)` gives `display_status`; `Orders\Support\OrderTimeline::build(history rows)` gives `timeline[]` (one entry per change of label, from `order_status_history`); `Orders\Contracts\OrderLifecycle::transition(publicId, to, actor, note, expectedFrom)` is the only way to change `status`; `Payments\Contracts\OrderPayments::forOrders(ids)` gives each order's payment (`payment_status`). The 12 labels are `Pending Payment`, `Pending Confirmation`, `Confirmed`, `Processing`, `Ready to Ship`, `Shipped`, `Out for Delivery`, `Delivered`, `Cancelled`, `Return Requested`, `Returned`, `Refunded`.
+`shipments[]` (courier, consignment id, tracking URL, status) and the `Ready to Ship` step arrive with Shipping (stage 4). The 12 `display_status` labels are `Pending Payment`, `Pending Confirmation`, `Confirmed`, `Processing`, `Ready to Ship`, `Shipped`, `Out for Delivery`, `Delivered`, `Cancelled`, `Return Requested`, `Returned`, `Refunded`.
 
 ### 6.6 Payments
 

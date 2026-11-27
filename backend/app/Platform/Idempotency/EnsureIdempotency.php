@@ -31,7 +31,7 @@ class EnsureIdempotency
             throw new ApiException('IDEMPOTENCY_KEY_REQUIRED', __('An Idempotency-Key header (max 100 chars) is required for this request'), 400);
         }
 
-        $scope = hash('sha256', implode('|', [$this->caller($request), $request->method(), $request->path()]));
+        $scope = self::scope($request);
         $requestHash = hash('sha256', $request->getContent());
 
         $record = $this->claim($scope, $key, $requestHash);
@@ -56,6 +56,24 @@ class EnsureIdempotency
         ]);
 
         return $response;
+    }
+
+    /**
+     * A stable, hashed fingerprint of this request's idempotency key, scoped to the owner exactly as the
+     * middleware scopes it (caller, method, path). A handler that creates something can store it with a
+     * unique index, so a retry after a 5xx (which frees the middleware's record) finds what was already
+     * created instead of creating it twice. Null when the request carries no key.
+     */
+    public static function fingerprint(Request $request): ?string
+    {
+        $key = (string) $request->header('Idempotency-Key', '');
+
+        return $key === '' || strlen($key) > 100 ? null : hash('sha256', self::scope($request).'|'.$key);
+    }
+
+    private static function scope(Request $request): string
+    {
+        return hash('sha256', implode('|', [self::caller($request), $request->method(), $request->path()]));
     }
 
     private function claim(string $scope, string $key, string $requestHash): IdempotencyKey|Response
@@ -91,7 +109,7 @@ class EnsureIdempotency
         ]);
     }
 
-    private function caller(Request $request): string
+    private static function caller(Request $request): string
     {
         if ($user = $request->user()) {
             return $user::class.':'.$user->getAuthIdentifier();
