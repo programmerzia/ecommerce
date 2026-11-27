@@ -21,7 +21,7 @@ import {
   CheckCircle2,
   LogOut
 } from "lucide-react";
-import { useOrders } from "@/context/OrderContext";
+import { adminOrders } from "@/lib/api";
 import { useLocale } from "@/context/LocaleContext";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { StaffProvider, useStaff } from "@/context/StaffContext";
@@ -57,13 +57,25 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { staff, can, logout } = useStaff();
-  const { orders } = useOrders();
   const { language, toggleLanguage } = useLocale();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const pendingCount = orders.filter(
-    (o) => o.orderStatus === "Pending Confirmation" || o.orderStatus === "Pending Payment"
-  ).length;
+  // The badge counts orders waiting for a confirmation call: one cheap query (page size 1, the total is in `meta`).
+  const [pendingCount, setPendingCount] = useState(0);
+  const canViewOrders = can("orders.view");
+  useEffect(() => {
+    if (!canViewOrders) return;
+    let cancelled = false;
+    adminOrders
+      .list({ status: "pending_confirmation", perPage: 1 })
+      .then((r) => !cancelled && setPendingCount(r.meta.total))
+      .catch(() => {
+        // no badge when the count cannot be read; the orders page shows the real error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewOrders, pathname]);
 
   // `permission` is the one a staff member needs to see the item. The API enforces the real check.
   const ALL_NAV_ITEMS = [
@@ -175,13 +187,13 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                 <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 Carrier APIs
               </span>
-              <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Connected
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                Not connected
               </span>
             </div>
             <p className="text-slate-500 dark:text-slate-400 text-[10px]">
-              Steadfast • Pathao • REDX Sandboxes Ready
+              Courier booking arrives with shipping
             </p>
           </div>
 

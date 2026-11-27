@@ -19,15 +19,13 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { ApiError } from "@/lib/api";
+import { ApiError, formatMoney, ordersApi, statusLabel, statusTone, STATUS_BADGE_CLASS, type OrderSummary } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { useOrders } from "@/context/OrderContext";
 import { useLocale } from "@/context/LocaleContext";
-import { formatPrice, formatDate } from "@/lib/formatters";
+
 
 export default function AccountOverviewPage() {
   const { user, updateProfile } = useAuth();
-  const { orders } = useOrders();
   const { language } = useLocale();
 
   const [isEditing, setIsEditing] = useState(false);
@@ -83,11 +81,29 @@ export default function AccountOverviewPage() {
     setTimeout(() => setSavedSuccess(false), 2000);
   };
 
-  const activeOrdersCount = orders.filter(
-    (o) => !["Delivered", "Cancelled", "Returned", "Refunded"].includes(o.orderStatus)
-  ).length;
+  // The overview reads the 100 newest orders once: the counts below come from their server-computed labels.
+  const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [orderTotal, setOrderTotal] = useState(0);
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    ordersApi
+      .list(1, 100)
+      .then((result) => {
+        if (cancelled) return;
+        setOrders(result.items);
+        setOrderTotal(result.meta.total);
+      })
+      .catch(() => {
+        // the cards stay at zero; the orders page reports real errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
-  const deliveredOrdersCount = orders.filter((o) => o.orderStatus === "Delivered").length;
+  const activeOrdersCount = orders.filter((o) => !["Delivered", "Cancelled", "Returned", "Refunded"].includes(o.display_status)).length;
+  const deliveredOrdersCount = orders.filter((o) => o.display_status === "Delivered").length;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
@@ -135,7 +151,7 @@ export default function AccountOverviewPage() {
             </div>
             <div>
               <p className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">Total Orders</p>
-              <p className="text-xl font-black text-slate-900 dark:text-white font-mono">{orders.length}</p>
+              <p className="text-xl font-black text-slate-900 dark:text-white font-mono">{orderTotal}</p>
             </div>
           </div>
 
@@ -320,42 +336,29 @@ export default function AccountOverviewPage() {
           </div>
 
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {orders.length === 0 && (
+              <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">{language === "bn" ? "এখনো কোনো অর্ডার নেই।" : "No orders yet."}</p>
+            )}
             {orders.slice(0, 3).map((order) => (
               <div key={order.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">#{order.orderNumber}</span>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        order.orderStatus === "Delivered"
-                          ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                          : order.orderStatus === "Shipped" || order.orderStatus === "Out for Delivery"
-                          ? "bg-blue-100 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
-                          : order.orderStatus === "Cancelled"
-                          ? "bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-800"
-                          : "bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
-                      }`}
-                    >
-                      {order.orderStatus}
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">#{order.order_number}</span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${STATUS_BADGE_CLASS[statusTone(order.display_status)]}`}>
+                      {statusLabel(order.display_status, language)}
                     </span>
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 text-[11px]">
-                    {order.items.length} item(s) • Total: <strong className="text-slate-800 dark:text-slate-200 font-mono">{formatPrice(order.grandTotal, language)}</strong>
+                    {order.item_count} item(s) • Total: <strong className="text-slate-800 dark:text-slate-200 font-mono">{formatMoney(order.grand_total, language)}</strong>
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <Link
-                    href={`/track-order?order=${order.orderNumber}&phone=${order.customerPhone}`}
+                    href={`/account/orders/${order.id}`}
                     className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold px-3 py-1.5 rounded-lg transition"
                   >
-                    Track
-                  </Link>
-                  <Link
-                    href={`/order-success/${order.id}`}
-                    className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 font-bold px-2 py-1.5 transition"
-                  >
-                    Invoice
+                    {language === "bn" ? "দেখুন" : "Track"}
                   </Link>
                 </div>
               </div>

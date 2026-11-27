@@ -87,63 +87,6 @@ export interface Customer {
 
 export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'card';
 
-export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
-
-export type OrderStatus =
-  | 'Pending Payment'
-  | 'Pending Confirmation'
-  | 'Confirmed'
-  | 'Processing'
-  | 'Ready to Ship'
-  | 'Shipped'
-  | 'Out for Delivery'
-  | 'Delivered'
-  | 'Cancelled'
-  | 'Return Requested'
-  | 'Returned'
-  | 'Refunded';
-
-export interface OrderItem {
-  productId: string;
-  variantId: string;
-  sku: string;
-  nameEn: string;
-  nameBn: string;
-  variantLabel: string;
-  unitPrice: number;
-  quantity: number;
-  totalPrice: number;
-  image: string;
-}
-
-export interface Order {
-  id: string;
-  orderNumber: string;
-  customerName: string;
-  customerPhone: string;
-  customerEmail?: string;
-  address: Address;
-  items: OrderItem[];
-  subtotal: number;
-  deliveryCharge: number;
-  discount: number;
-  couponCode?: string;
-  grandTotal: number;
-  paymentMethod: PaymentMethod;
-  paymentStatus: PaymentStatus;
-  orderStatus: OrderStatus;
-  createdAt: string;
-  courierName?: string;
-  courierConsignmentId?: string;
-  courierTrackingUrl?: string;
-  adminNotes?: string;
-  timeline: {
-    status: OrderStatus;
-    timestamp: string;
-    note?: string;
-  }[];
-}
-
 export interface Courier {
   id: string;
   name: string;

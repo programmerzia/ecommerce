@@ -5,7 +5,6 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { LocaleProvider } from "@/context/LocaleContext";
 import { CartProvider } from "@/context/CartContext";
 import { AuthProvider } from "@/context/AuthContext";
-import { OrderProvider } from "@/context/OrderContext";
 import { WishlistProvider } from "@/context/WishlistContext";
 import { ToastProvider } from "@/components/common/ToastProvider";
 import { PhoneLoginModal } from "@/components/auth/PhoneLoginModal";
@@ -18,10 +17,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <AuthProvider>
           <CartProvider>
             <WishlistProvider>
-              <OrderProvider>
-                {children}
-                <PhoneLoginModal />
-              </OrderProvider>
+              {children}
+              <PhoneLoginModal />
             </WishlistProvider>
           </CartProvider>
         </AuthProvider>

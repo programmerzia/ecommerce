@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   TrendingUp,
@@ -18,25 +18,44 @@ import {
   Activity,
   Award
 } from "lucide-react";
-import { useOrders } from "@/context/OrderContext";
-import { useLocale } from "@/context/LocaleContext";
-import { formatPrice, formatDate } from "@/lib/formatters";
+import { OrderActions } from "@/components/admin/OrderActions";
+import { adminOrders, applyOrderUpdate, formatMoney, localPhone, statusLabel, statusTone, STATUS_BADGE_CLASS, type AdminOrderRow } from "@/lib/api";
+import { useStaff } from "@/context/StaffContext";
+
+/** Counts come from the list endpoint's `meta.total` with a status filter: one tiny query each. */
+interface Counts {
+  total: number;
+  pendingConfirmation: number;
+  confirmed: number;
+  processing: number;
+}
 
 export default function AdminDashboardPage() {
-  const { orders, updateOrderStatus } = useOrders();
-  const { language } = useLocale();
+  const { can } = useStaff();
+  const [recent, setRecent] = useState<AdminOrderRow[]>([]);
+  const [counts, setCounts] = useState<Counts | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const totalRevenue = orders.reduce((sum, o) => sum + o.grandTotal, 0);
-  const pendingConfirmationOrders = orders.filter(
-    (o) => o.orderStatus === "Pending Confirmation" || o.orderStatus === "Pending Payment"
-  );
-  const processingOrders = orders.filter(
-    (o) => o.orderStatus === "Processing" || o.orderStatus === "Confirmed"
-  );
-  const shippedOrders = orders.filter(
-    (o) => o.orderStatus === "Shipped" || o.orderStatus === "Out for Delivery"
-  );
-  const deliveredOrders = orders.filter((o) => o.orderStatus === "Delivered");
+  useEffect(() => {
+    if (!can("orders.view")) return;
+    let cancelled = false;
+    const total = (status?: string) => adminOrders.list({ status, perPage: 1 }).then((r) => r.meta.total);
+    Promise.all([adminOrders.list({ perPage: 5 }), total(), total("pending_confirmation"), total("confirmed"), total("processing")])
+      .then(([list, all, pending, confirmed, processing]) => {
+        if (cancelled) return;
+        setRecent(list.items);
+        setCounts({ total: all, pendingConfirmation: pending, confirmed, processing });
+      })
+      .catch(() => {
+        // the cards stay blank; the orders page shows real errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [can, reloadKey]);
+
+  const pendingCount = counts?.pendingConfirmation ?? 0;
+  const dash = (n: number | undefined) => (n === undefined ? "-" : n);
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -60,24 +79,22 @@ export default function AdminDashboardPage() {
             className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl transition shadow-sm active:scale-95"
           >
             <ShoppingBag className="w-4 h-4" />
-            <span>Fulfill Orders ({pendingConfirmationOrders.length} Pending)</span>
+            <span>Fulfill Orders ({pendingCount} Pending)</span>
           </Link>
         </div>
       </div>
 
       {/* Primary KPI Metrics Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Revenue */}
+        {/* Confirmed, waiting for the warehouse */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl space-y-2 shadow-subtle transition-colors">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-            <span className="font-bold">Total Sales Volume</span>
+            <span className="font-bold">Confirmed, To Pack</span>
             <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">
-            {formatPrice(totalRevenue, "en")}
-          </p>
-          <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
-            <span>+18.4% vs last week</span>
+          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">{dash(counts?.confirmed)}</p>
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Ready for Send to Packing</span>
           </div>
         </div>
 
@@ -88,7 +105,7 @@ export default function AdminDashboardPage() {
             <ShoppingBag className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           </div>
           <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">
-            {orders.length} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">orders</span>
+            {dash(counts?.total)} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">orders</span>
           </p>
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
             <span>12-state state machine</span>
@@ -102,7 +119,7 @@ export default function AdminDashboardPage() {
             <Clock className="w-4 h-4 text-amber-500" />
           </div>
           <p className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
-            {pendingConfirmationOrders.length}{" "}
+            {dash(counts?.pendingConfirmation)}{" "}
             <span className="text-xs font-normal text-slate-500 dark:text-slate-400">needs call</span>
           </p>
           <div className="flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400 font-bold">
@@ -110,23 +127,21 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Courier Success SLA */}
+        {/* In packing */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl space-y-2 shadow-subtle transition-colors">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-            <span className="font-bold">Delivery Success Rate</span>
+            <span className="font-bold">In Packing</span>
             <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-            96.8%
-          </p>
+          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">{dash(counts?.processing)}</p>
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>Steadfast & Pathao aggregated</span>
+            <span>Shipping arrives in a later stage</span>
           </div>
         </div>
       </div>
 
       {/* Critical Action: COD Phone Verification Warning Banner */}
-      {pendingConfirmationOrders.length > 0 && (
+      {pendingCount > 0 && (
         <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-subtle">
           <div className="flex items-start gap-3">
             <div className="p-2 bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 rounded-xl shrink-0 mt-0.5">
@@ -134,7 +149,7 @@ export default function AdminDashboardPage() {
             </div>
             <div>
               <h3 className="text-sm font-bold text-amber-900 dark:text-amber-300">
-                {pendingConfirmationOrders.length} COD Orders Awaiting Tele-Confirmation
+                {pendingCount} COD Orders Awaiting Tele-Confirmation
               </h3>
               <p className="text-xs text-amber-800 dark:text-slate-300 mt-0.5">
                 Per Bangladesh commerce standards, confirm delivery addresses by phone before dispatching to prevent RTO (Return to Origin) courier charges.
@@ -158,7 +173,7 @@ export default function AdminDashboardPage() {
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">Logistics Couriers</h3>
             <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-              API v2 LIVE
+              COMING WITH SHIPPING
             </span>
           </div>
 
@@ -209,62 +224,39 @@ export default function AdminDashboardPage() {
               href="/admin/orders"
               className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
             >
-              <span>View All ({orders.length})</span>
+              <span>View All ({dash(counts?.total)})</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-            {orders.slice(0, 5).map((order) => (
-              <div
-                key={order.id}
-                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-              >
+            {recent.length === 0 && <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">No orders yet.</p>}
+            {recent.map((order) => (
+              <div key={order.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">#{order.orderNumber}</span>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        order.orderStatus === "Delivered"
-                          ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
-                          : order.orderStatus === "Shipped" || order.orderStatus === "Out for Delivery"
-                          ? "bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30"
-                          : order.orderStatus === "Cancelled"
-                          ? "bg-red-100 dark:bg-red-500/20 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-500/30"
-                          : "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
-                      }`}
-                    >
-                      {order.orderStatus}
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">#{order.order_number}</span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${STATUS_BADGE_CLASS[statusTone(order.display_status)]}`}>
+                      {statusLabel(order.display_status, "en")}
                     </span>
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 text-[11px]">
-                    {order.customerName} ({order.customerPhone}) • {order.address.district}
+                    {order.customer_name} ({localPhone(order.customer_phone)}) • {order.delivery_zone_code.replace(/_/g, " ")}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-4">
-                  <span className="font-mono font-bold text-slate-900 dark:text-white text-xs">
-                    {formatPrice(order.grandTotal, "en")}
-                  </span>
-
-                  {order.orderStatus === "Pending Confirmation" ? (
-                    <button
-                      onClick={() =>
-                        updateOrderStatus(
-                          order.id,
-                          "Confirmed",
-                          "Phone call verified by Admin operations."
-                        )
-                      }
-                      className="bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs transition shadow-sm"
-                    >
-                      Confirm Phone
-                    </button>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white text-xs">{formatMoney(order.grand_total, "en")}</span>
+                  {order.status === "pending_confirmation" && can("orders.manage") ? (
+                    <OrderActions
+                      orderId={order.id}
+                      orderNumber={order.order_number}
+                      status={order.status}
+                      onUpdated={(updated) => setRecent((rows) => rows.map((r) => (r.id === updated.id ? applyOrderUpdate(r, updated) : r)))}
+                      onConflict={() => setReloadKey((k) => k + 1)}
+                    />
                   ) : (
-                    <Link
-                      href="/admin/orders"
-                      className="text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 font-bold text-xs"
-                    >
+                    <Link href="/admin/orders" className="text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 font-bold text-xs">
                       Manage →
                     </Link>
                   )}

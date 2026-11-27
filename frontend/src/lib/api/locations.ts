@@ -22,6 +22,17 @@ export interface DeliveryQuote {
   cod_available: boolean;
 }
 
+export interface DeliveryZone {
+  id: number;
+  code: DeliveryZoneCode;
+  name_en: string;
+  name_bn: string;
+  base_fee: Money;
+  eta_days: { min: number; max: number };
+  cod_available: boolean;
+  is_active: boolean;
+}
+
 // Location lists change a few times a year: let Next cache them for a day when called from a Server Component.
 const cached = { next: { revalidate: 86400 } };
 
@@ -29,6 +40,9 @@ export const locations = {
   divisions: () => api.get<ApiLocation[]>("/locations/divisions", cached),
   districts: (divisionId: number) => api.get<ApiLocation[]>("/locations/districts", { ...cached, query: { division_id: divisionId } }),
   upazilas: (districtId: number) => api.get<ApiLocation[]>("/locations/upazilas", { ...cached, query: { district_id: districtId } }),
+
+  /** Active delivery zones with their names: the source of zone labels and the admin zone filter. */
+  zones: () => api.get<DeliveryZone[]>("/delivery/zones", cached),
 
   /** Throws ApiError LOCATION_NOT_SERVICEABLE when we do not deliver to the area. */
   calculateDelivery: (upazilaId: number) => api.post<DeliveryQuote>("/delivery/calculate", { upazila_id: upazilaId }),

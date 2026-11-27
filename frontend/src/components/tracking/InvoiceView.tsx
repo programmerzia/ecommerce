@@ -1,13 +1,13 @@
 "use client";
 
 import React from "react";
-import { Printer, Download, CheckCircle2 } from "lucide-react";
-import { Order } from "@/types";
-import { formatPrice, formatDate } from "@/lib/formatters";
+import { Printer } from "lucide-react";
+import { formatDate } from "@/lib/formatters";
+import { formatMoney, orderItemName, orderItemVariant, localPhone, paymentMethodLabel, paymentStatusLabel, placeName, type OrderDetail } from "@/lib/api";
 import { useLocale } from "@/context/LocaleContext";
 
 interface InvoiceViewProps {
-  order: Order;
+  order: OrderDetail;
 }
 
 export function InvoiceView({ order }: InvoiceViewProps) {
@@ -40,8 +40,8 @@ export function InvoiceView({ order }: InvoiceViewProps) {
           <span className="inline-block bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 print:bg-slate-100 text-xs font-mono font-bold px-3 py-1 rounded-md uppercase">
             Official Invoice
           </span>
-          <p className="text-base font-black text-slate-900 dark:text-white print:text-black font-mono">{order.orderNumber}</p>
-          <p className="text-xs text-slate-400 dark:text-slate-500 font-mono">Date: {formatDate(order.createdAt, language)}</p>
+          <p className="text-base font-black text-slate-900 dark:text-white print:text-black font-mono">{order.order_number}</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500 font-mono">Date: {formatDate(order.placed_at, language)}</p>
         </div>
       </div>
 
@@ -49,24 +49,24 @@ export function InvoiceView({ order }: InvoiceViewProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs text-slate-600 dark:text-slate-400">
         <div>
           <h4 className="font-bold text-slate-900 dark:text-white print:text-black uppercase tracking-wider mb-1.5">Billed & Shipped To:</h4>
-          <p className="font-bold text-slate-900 dark:text-white print:text-black text-sm">{order.customerName}</p>
-          <p className="font-mono mt-0.5">Phone: +880 {order.customerPhone.replace(/^0+/, "")}</p>
-          {order.customerEmail && <p>{order.customerEmail}</p>}
+          <p className="font-bold text-slate-900 dark:text-white print:text-black text-sm">{order.customer.name}</p>
+          <p className="font-mono mt-0.5">Phone: {localPhone(order.customer.phone)}</p>
+          {order.customer.email && <p>{order.customer.email}</p>}
           <p className="mt-1 leading-relaxed text-slate-700 dark:text-slate-300">
-            {order.address.streetAddress}, {order.address.upazila}, {order.address.district}, {order.address.division}
+            {order.address.address_line}, {placeName(order.address.upazila, language)}, {placeName(order.address.district, language)}, {placeName(order.address.division, language)}
           </p>
         </div>
 
         <div className="sm:text-right space-y-1">
           <h4 className="font-bold text-slate-900 dark:text-white print:text-black uppercase tracking-wider mb-1.5">Payment Details:</h4>
           <p>
-            Method: <strong className="text-slate-900 dark:text-white uppercase">{order.paymentMethod}</strong>
+            Method: <strong className="text-slate-900 dark:text-white">{paymentMethodLabel(order.payment_method, language)}</strong>
           </p>
           <p>
-            Status: <strong className="text-emerald-700 dark:text-emerald-400 capitalize">{order.paymentStatus}</strong>
+            Status: <strong className="text-emerald-700 dark:text-emerald-400">{paymentStatusLabel(order.payment_status, language)}</strong>
           </p>
           <p>
-            Delivery Zone: <strong className="text-slate-900 dark:text-white capitalize">{order.address.deliveryZone.replace("_", " ")}</strong>
+            Delivery Zone: <strong className="text-slate-900 dark:text-white capitalize">{order.delivery_zone_code.replace(/_/g, " ")}</strong>
           </p>
         </div>
       </div>
@@ -84,16 +84,16 @@ export function InvoiceView({ order }: InvoiceViewProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {order.items.map((item, idx) => (
-              <tr key={idx}>
+            {order.items.map((item) => (
+              <tr key={item.id}>
                 <td className="py-3 px-3">
-                  <p className="font-bold text-slate-900 dark:text-white print:text-black">{language === "bn" ? item.nameBn : item.nameEn}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.variantLabel}</p>
+                  <p className="font-bold text-slate-900 dark:text-white print:text-black">{orderItemName(item, language)}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{orderItemVariant(item, language)}</p>
                 </td>
                 <td className="py-3 px-3 font-mono text-slate-500 dark:text-slate-400">{item.sku}</td>
-                <td className="py-3 px-3 text-right font-mono text-slate-800 dark:text-slate-200">{formatPrice(item.unitPrice, language)}</td>
+                <td className="py-3 px-3 text-right font-mono text-slate-800 dark:text-slate-200">{formatMoney(item.unit_price, language)}</td>
                 <td className="py-3 px-3 text-center font-mono font-bold text-slate-800 dark:text-slate-200">{item.quantity}</td>
-                <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-white print:text-black">{formatPrice(item.totalPrice, language)}</td>
+                <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-white print:text-black">{formatMoney(item.line_total, language)}</td>
               </tr>
             ))}
           </tbody>
@@ -105,21 +105,27 @@ export function InvoiceView({ order }: InvoiceViewProps) {
         <div className="w-full sm:w-72 space-y-2 text-xs text-slate-600 dark:text-slate-400">
           <div className="flex justify-between">
             <span>Subtotal:</span>
-            <span className="font-mono font-bold text-slate-900 dark:text-white">{formatPrice(order.subtotal, language)}</span>
+            <span className="font-mono font-bold text-slate-900 dark:text-white">{formatMoney(order.subtotal, language)}</span>
           </div>
-          {order.discount > 0 && (
+          {order.discount_total.amount > 0 && (
             <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
-              <span>Discount ({order.couponCode || "Coupon"}):</span>
-              <span className="font-mono font-bold">-{formatPrice(order.discount, language)}</span>
+              <span>Discount ({order.coupon_code || "Coupon"}):</span>
+              <span className="font-mono font-bold">-{formatMoney(order.discount_total, language)}</span>
             </div>
           )}
           <div className="flex justify-between">
             <span>Delivery Fee:</span>
-            <span className="font-mono font-bold text-slate-900 dark:text-white">{formatPrice(order.deliveryCharge, language)}</span>
+            <span className="font-mono font-bold text-slate-900 dark:text-white">{formatMoney(order.delivery_charge, language)}</span>
           </div>
+          {order.tax_total.amount > 0 && (
+            <div className="flex justify-between">
+              <span>VAT:</span>
+              <span className="font-mono font-bold text-slate-900 dark:text-white">{formatMoney(order.tax_total, language)}</span>
+            </div>
+          )}
           <div className="flex justify-between text-base font-black text-slate-950 dark:text-white border-t border-slate-200 dark:border-slate-800 pt-2">
             <span>Grand Total (BDT):</span>
-            <span className="font-mono text-emerald-600 dark:text-emerald-400">{formatPrice(order.grandTotal, language)}</span>
+            <span className="font-mono text-emerald-600 dark:text-emerald-400">{formatMoney(order.grand_total, language)}</span>
           </div>
         </div>
       </div>

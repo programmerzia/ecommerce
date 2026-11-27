@@ -64,7 +64,7 @@ export function OrderReceiptView({ receipt }: { receipt: OrderReceipt }) {
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
             <Link
-              href={`/track-order?order=${receipt.order_number}&phone=${receipt.customer_phone}`}
+              href={`/track-order?order=${encodeURIComponent(receipt.order_number)}`}
               className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-3 rounded-xl transition shadow-sm active:scale-95"
             >
               <Package className="w-4 h-4" />
