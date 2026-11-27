@@ -32,7 +32,11 @@ class BuildQuote
     /**
      * @throws ApiException CART_EMPTY (422), LOCATION_NOT_SERVICEABLE (422)
      */
-    public function handle(PricedCart $cart, int $upazilaId, string $paymentMethod, ?int $customerId): Quote
+    /**
+     * @param  string|null  $phone  normalised phone of the person ordering when known (place-order; a signed-in
+     *                              customer at calculate): the coupon's per-customer and first-order rules use it
+     */
+    public function handle(PricedCart $cart, int $upazilaId, string $paymentMethod, ?int $customerId, ?string $phone = null): Quote
     {
         $lines = $cart->buyableLines();
         if ($lines === []) {
@@ -50,6 +54,7 @@ class BuildQuote
             ], $lines),
             subtotal: $subtotal,
             customerId: $customerId,
+            phone: $phone,
         ));
 
         $quote = $this->calculator->calculate(new QuoteInput(
@@ -61,8 +66,9 @@ class BuildQuote
             freeDeliveryThreshold: Settings::get('free_delivery_threshold'),
             codLimit: Settings::get('cod_limit'),
             vatRateBp: Settings::get('vat_rate_bp'),
+            couponEligibleVariantIds: $discount->valid ? $discount->eligibleVariantIds : null,
         ));
 
-        return $quote->withCoupon($cart->couponCode, $discount->valid, $discount->errorCode, $discount->message);
+        return $quote->withCoupon($cart->couponCode, $discount->valid, $discount->errorCode, $discount->message, $discount->details);
     }
 }

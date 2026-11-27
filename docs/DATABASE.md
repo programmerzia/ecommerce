@@ -117,17 +117,26 @@ Available to sell = `on_hand - reserved`. Each ledger write is a conditional sin
 
 Removing a variant (Catalog `ProductWriter`) is refused with `VARIANT_HAS_STOCK` while its counter has `on_hand > 0` (reserved stock is part of on hand). The check locks the counter rows (`StockLedger::variantsHoldingStock`) until the product update commits.
 
-## 7. Promotions (planned)
+## 7. Promotions (built: PRM-01 to PRM-03; flash sales planned)
+
+Owned by the Promotions module. Migration `2026_11_28_200000_create_coupon_tables.php`.
 
 | Table | Purpose | Key columns and rules |
 |---|---|---|
-| `coupons` | | `code` unique (stored upper case), `type` (`fixed`, `percentage`, `free_delivery`), `value` DECIMAL (fixed) or `value_bps` INT (percentage), `min_order_amount`, `max_discount_amount` nullable, `usage_limit` nullable, `usage_limit_per_customer` nullable, `used_count`, `first_order_only`, `starts_at`, `ends_at`, `is_active`, descriptions, soft deletes. |
-| `coupon_scopes` | Product or category restriction | `coupon_id` FK, `scope_type` (`product`/`category`), `scope_id`. No rows = whole cart. |
-| `coupon_redemptions` | One per order that used it | `coupon_id`, `order_id` unique, `customer_id` nullable, `phone`, `discount_amount`. Per-customer limits count by `phone` so guests cannot bypass them. |
-| `promotions` | Flash sales and campaigns | `slug`, names, `type` (`flash_sale`/`campaign`), `starts_at`, `ends_at`, `is_active`. |
-| `promotion_items` | Sale price per variant | `promotion_id`, `variant_id`, `sale_price` DECIMAL, `quantity_limit` nullable, `sold_count`. Unique `(promotion_id, variant_id)`. |
+| `coupons` | **Built.** Coupon definitions | `code` VARCHAR(40) unique (stored upper case), `name_en`/`name_bn` VARCHAR(150), `description_en`/`description_bn` VARCHAR(500) nullable, `type` VARCHAR(20) (`fixed`, `percentage`, `free_delivery`; enum `CouponType`), `value` DECIMAL(12,2) nullable (fixed only), `value_bps` SMALLINT UNSIGNED nullable (percentage only, 1 to 10000), `max_discount_amount` DECIMAL(12,2) nullable (the percentage cap), `min_order_amount` DECIMAL(12,2) default 0 (compared with the cart subtotal before discount), `usage_limit` INT UNSIGNED nullable (null = unlimited), `usage_limit_per_customer` INT UNSIGNED nullable, `used_count` INT UNSIGNED default 0, `first_order_only`, `is_public` (**added**: listed by `GET /coupons`), `is_active`, `starts_at`/`ends_at` nullable, timestamps. `CHECK coupons_usage_check (usage_limit IS NULL OR used_count <= usage_limit)`. Index `(is_active, is_public, ends_at)`. **Changed:** no soft deletes; only a coupon never used can be deleted (a used one is deactivated), so a real delete loses nothing and frees the code. |
+| `coupon_scopes` | **Built.** Product or category restriction | `coupon_id` FK cascade, `scope_type` VARCHAR(20) (`product`/`category`), `scope_id` BIGINT UNSIGNED (no FK: polymorphic). Unique `(coupon_id, scope_type, scope_id)`, index `(scope_type, scope_id)`. No rows = whole cart. A category matches its descendants (through `categories.path`, read via Catalog's `ProductCatalog::categoryIdsForProducts`). |
+| `coupon_redemptions` | **Built.** One per order that used a coupon | `coupon_id` FK restrict, `order_id` FK restrict **unique**, `customer_id` FK nullable (null on delete), `phone` CHAR(13) normalised, `discount_amount` DECIMAL(12,2) (the item discount, = `orders.discount_total`), `delivery_discount` DECIMAL(12,2) default 0 (**added**: the fee a free-delivery coupon waived), `released_at` nullable (**added**: set once when the order is cancelled; released rows do not count against the limits), timestamps. Indexes `(coupon_id, phone)`, `(coupon_id, customer_id)`. Per-customer limits count unreleased rows by `phone` or `customer_id`, so guests cannot bypass them. |
+| `promotions` | Planned (PRM-04). Flash sales and campaigns | `slug`, names, `type` (`flash_sale`/`campaign`), `starts_at`, `ends_at`, `is_active`. |
+| `promotion_items` | Planned (PRM-04). Sale price per variant | `promotion_id`, `variant_id`, `sale_price` DECIMAL, `quantity_limit` nullable, `sold_count`. Unique `(promotion_id, variant_id)`. |
 
-`used_count` is incremented with `UPDATE ... WHERE used_count < usage_limit` inside the place-order transaction. The effective price of a variant is the active flash-sale price if one exists, otherwise `selling_price`; one class (`PriceResolver`) answers that question for Catalog, Cart and Checkout. The free-delivery threshold (৳2,000 on the storefront trust bar) is a setting read by the discount calculator.
+Counter writes are single conditional statements (ADR-013 style), inside the caller's transaction:
+
+| Call | Statement |
+|---|---|
+| redeem (place-order) | `UPDATE coupons SET used_count = used_count + 1 WHERE code = ? AND is_active = 1 AND (starts_at IS NULL OR starts_at <= now) AND (ends_at IS NULL OR ends_at > now) AND (usage_limit IS NULL OR used_count < usage_limit)`; 0 rows = refused. The row lock holds to the commit, so a locking `SELECT ... FOR UPDATE` count of the person's unreleased redemptions is exact; then `INSERT coupon_redemptions`. |
+| release (cancel) | `UPDATE coupon_redemptions SET released_at = now WHERE order_id = ? AND released_at IS NULL`; only when that changed a row: `UPDATE coupons SET used_count = used_count - 1 WHERE id = ? AND used_count > 0`. |
+
+The effective price of a variant is the active flash-sale price if one exists, otherwise `selling_price`; one class (`PriceResolver`) answers that question for Catalog, Cart and Checkout. The free-delivery threshold (৳2,000 on the storefront trust bar) is a setting read by Checkout's quote.
 
 ## 8. Cart (built: CRT-01 to CRT-06)
 

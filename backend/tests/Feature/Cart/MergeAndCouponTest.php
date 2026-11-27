@@ -7,7 +7,6 @@ use App\Modules\Cart\Models\CartItem;
 use App\Modules\Promotions\Contracts\DiscountCalculator;
 use App\Modules\Promotions\Contracts\DiscountDraft;
 use App\Modules\Promotions\Contracts\DiscountResult;
-use App\Modules\Promotions\Support\NullDiscountCalculator;
 use App\Platform\Money\Money;
 use Illuminate\Support\Facades\DB;
 
@@ -105,8 +104,7 @@ describe('merge on sign-in', function () {
 });
 
 describe('coupon', function () {
-    it('rejects every code until Promotions exists, leaving the cart unchanged', function () {
-        expect(app(DiscountCalculator::class))->toBeInstanceOf(NullDiscountCalculator::class);
+    it('rejects an unknown code, leaving the cart unchanged', function () {
         [$a] = stockedVariants([20]);
         put(asGuest(), $a)->assertOk();
 
@@ -192,14 +190,4 @@ describe('coupon', function () {
         cartCall('DELETE', '/cart', asGuest())->assertOk()->assertJsonPath('data.coupon', null);
         expect(Cart::first()->coupon_code)->toBeNull();
     });
-});
-
-it('has a null discount calculator that accepts no code', function () {
-    $calculator = new NullDiscountCalculator;
-    $draft = fn (?string $code) => new DiscountDraft($code, [], Money::fromPoisha(1000));
-
-    expect($calculator->apply($draft(null))->valid)->toBeTrue()
-        ->and($calculator->apply($draft('ANY'))->valid)->toBeFalse()
-        ->and($calculator->apply($draft('ANY'))->errorCode)->toBe('COUPON_INVALID')
-        ->and($calculator->apply($draft('ANY'))->discount->isZero())->toBeTrue();
 });

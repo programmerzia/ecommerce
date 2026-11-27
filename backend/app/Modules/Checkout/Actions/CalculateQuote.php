@@ -11,8 +11,8 @@ class CalculateQuote
 {
     public function __construct(private CartReader $carts, private BuildQuote $quotes) {}
 
-    public function handle(Request $request, int $upazilaId, string $paymentMethod, ?int $customerId): Quote
+    public function handle(Request $request, int $upazilaId, string $paymentMethod, ?int $customerId, ?string $phone = null): Quote
     {
-        return $this->quotes->handle($this->carts->forRequest($request), $upazilaId, $paymentMethod, $customerId);
+        return $this->quotes->handle($this->carts->forRequest($request), $upazilaId, $paymentMethod, $customerId, $phone);
     }
 }

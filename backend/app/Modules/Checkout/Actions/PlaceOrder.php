@@ -17,6 +17,8 @@ use App\Modules\Orders\Contracts\PlacedOrder;
 use App\Modules\Payments\Contracts\OrderPayments;
 use App\Modules\Payments\Contracts\PaymentIntent;
 use App\Modules\Payments\Contracts\StartedPayment;
+use App\Modules\Promotions\Contracts\CouponRedemptions;
+use App\Modules\Promotions\Contracts\NewRedemption;
 use App\Platform\Http\ApiException;
 use App\Platform\Idempotency\EnsureIdempotency;
 use App\Platform\Money\Money;
@@ -35,6 +37,8 @@ use Illuminate\Support\Str;
  *     quote total == expected_total ?                              -> CHECKOUT_TOTAL_CHANGED (errors.quote = new quote)
  *     reserve every line, ascending variant id (Inventory)         -> OUT_OF_STOCK rolls everything back
  *     order + vendor order + items + address + history (Orders)
+ *     coupon use: conditional used_count + 1, per-phone limit,
+ *     redemption row (Promotions; PRM-03)                          -> COUPON_* rolls everything back
  *     payment row + history (Payments)
  *     clear the cart (Cart contract)
  *   COMMIT, then OrderPlaced and the item image copies (after-commit)
@@ -56,6 +60,7 @@ class PlaceOrder
         private StockLedger $stock,
         private OrderWriter $orders,
         private OrderPayments $payments,
+        private CouponRedemptions $coupons,
     ) {}
 
     /**
@@ -83,10 +88,10 @@ class PlaceOrder
 
         return DB::transaction(function () use ($request, $data, $customerId, $method, $orderPublicId, $paymentPublicId, $actor, $fingerprint) {
             $cart = $this->carts->forCheckout($request);
-            $quote = $this->quotes->handle($cart, $data['address']['upazila_id'], $method->code, $customerId);
+            $quote = $this->quotes->handle($cart, $data['address']['upazila_id'], $method->code, $customerId, $data['customer']['phone']);
 
             if (! $quote->couponValid) {
-                throw new ApiException($quote->couponErrorCode ?? 'COUPON_INVALID', $quote->couponMessage ?? __('This coupon cannot be used.'), 422);
+                throw new ApiException($quote->couponErrorCode ?? 'COUPON_INVALID', $quote->couponMessage ?? __('This coupon cannot be used.'), 422, $quote->couponDetails ?: null);
             }
 
             if ($method->code === 'cod' && ! $quote->codAvailable()) {
@@ -111,6 +116,19 @@ class PlaceOrder
             $this->stock->reserve($reservationLines, 'order', $orderPublicId, $expiresAt);
 
             $order = $this->orders->create($this->newOrder($data, $quote, $customerId, $orderPublicId, $method->online, $actor, $fingerprint));
+
+            if ($quote->couponCode !== null) {
+                // Losing the race for the last use throws COUPON_USAGE_LIMIT here: the order, the reservation and the
+                // increment all roll back together.
+                $this->coupons->redeem(new NewRedemption(
+                    couponCode: $quote->couponCode,
+                    orderId: $order->id,
+                    customerId: $customerId,
+                    phone: $data['customer']['phone'],
+                    discountAmount: $quote->discountTotal,
+                    deliveryDiscount: $quote->freeDeliveryReason === Quote::FREE_DELIVERY_COUPON ? $quote->area->baseFee : Money::zero(),
+                ));
+            }
 
             $payment = $this->payments->start(new PaymentIntent(
                 paymentPublicId: $paymentPublicId,

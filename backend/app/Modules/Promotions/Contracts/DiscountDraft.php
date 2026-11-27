@@ -15,5 +15,11 @@ final readonly class DiscountDraft
         public array $lines,
         public Money $subtotal,
         public ?int $customerId = null,
+        /**
+         * Normalised `8801XXXXXXXXX` of the person ordering, when known (place-order always; a signed-in customer
+         * at calculate). The per-customer limit and first-order-only count by it as well as by `customerId`, so a
+         * guest cannot get round them. Null in the cart of a guest: those two rules are then judged at place-order.
+         */
+        public ?string $phone = null,
     ) {}
 }

@@ -45,4 +45,30 @@ interface ProductCatalog
      * @return array<int, array<string, mixed>>
      */
     public function publicCards(array $productIds): array;
+
+    /**
+     * For coupon scopes (Promotions): every category each product is listed in, plus all their ancestors, keyed by
+     * product id, so "scoped to a category" also matches products in its descendants. Products are included
+     * whether or not they are on sale; an unknown id is absent. Two queries however many ids are passed.
+     *
+     * @param  list<int>  $productIds
+     * @return array<int, list<int>>
+     */
+    public function categoryIdsForProducts(array $productIds): array;
+
+    /**
+     * The ids among `$productIds` that are real, not deleted products (any status). One query.
+     *
+     * @param  list<int>  $productIds
+     * @return list<int>
+     */
+    public function existingProductIds(array $productIds): array;
+
+    /**
+     * The ids among `$categoryIds` that are real, not deleted categories (active or not). One query.
+     *
+     * @param  list<int>  $categoryIds
+     * @return list<int>
+     */
+    public function existingCategoryIds(array $categoryIds): array;
 }

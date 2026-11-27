@@ -83,6 +83,8 @@ class CartPricer
         $couponValid = true;
         $couponMessage = null;
         $couponErrorCode = null;
+        $couponDetails = [];
+        $couponFreeDelivery = false;
         if ($cart->coupon_code !== null) {
             $result = $this->discounts->apply(new DiscountDraft(
                 couponCode: $cart->coupon_code,
@@ -96,6 +98,8 @@ class CartPricer
             $couponValid = $result->valid;
             $couponMessage = $result->message;
             $couponErrorCode = $result->errorCode;
+            $couponDetails = $result->details;
+            $couponFreeDelivery = $result->valid && $result->freeDelivery;
             $discount = $result->valid ? $result->discount->min($subtotal) : Money::zero();
         }
 
@@ -110,6 +114,8 @@ class CartPricer
             couponMessage: $couponMessage,
             couponErrorCode: $couponErrorCode,
             notices: $notices,
+            couponDetails: $couponDetails,
+            couponFreeDelivery: $couponFreeDelivery,
         );
     }
 }

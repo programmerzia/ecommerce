@@ -22,5 +22,7 @@ final readonly class QuoteInput
         public Money $codLimit,
         /** Setting `vat_rate_bp`: VAT in basis points, added on top of each line after its discount. */
         public int $vatRateBp,
+        /** Variant ids the coupon discount belongs to (a scoped coupon); null = every line. */
+        public ?array $couponEligibleVariantIds = null,
     ) {}
 }

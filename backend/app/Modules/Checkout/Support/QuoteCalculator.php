@@ -10,8 +10,9 @@ use InvalidArgumentException;
  * BuildQuote gathers the inputs. Integer poisha throughout.
  *
  *   subtotal  = sum(unit price x quantity)
- *   discount  = coupon discount, at most the subtotal, spread over the lines in proportion to their totals
- *               (largest remainder, so the shares add up to the discount exactly)
+ *   discount  = coupon discount, at most the subtotal of the eligible lines (every line, or the lines of a scoped
+ *               coupon), spread over those lines in proportion to their totals (largest remainder, so the shares
+ *               add up to the discount exactly); a line outside the coupon's scope gets 0
  *   delivery  = 0 when the coupon gives free delivery or subtotal >= free_delivery_threshold, else the zone fee
  *   tax       = per line: (line total - line discount) x vat_rate_bp, rounded half up to the poisha
  *   grand     = subtotal - discount + delivery + tax
@@ -38,8 +39,13 @@ final class QuoteCalculator
             $itemCount += $line->quantity;
         }
 
-        $discount = $in->couponDiscount->isNegative() ? Money::zero() : $in->couponDiscount->min($subtotal);
-        $shares = $this->allocate($discount->poisha, array_map(fn (Money $m) => $m->poisha, $totals));
+        $eligible = $in->couponEligibleVariantIds;
+        $weights = [];
+        foreach ($in->lines as $i => $line) {
+            $weights[$i] = $eligible === null || in_array($line->variant->variantId, $eligible, true) ? $totals[$i]->poisha : 0;
+        }
+        $discount = $in->couponDiscount->isNegative() ? Money::zero() : $in->couponDiscount->min(Money::fromPoisha(array_sum($weights)));
+        $shares = $this->allocate($discount->poisha, $weights);
 
         $lines = [];
         $tax = Money::zero();

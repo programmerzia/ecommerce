@@ -139,6 +139,7 @@ describe('place-order: the happy paths', function () {
         Settings::set('vat_rate_bp', 750);
         Settings::set('free_delivery_threshold', 99999999);
         DB::table('product_variants')->where('id', $b)->update(['selling_price' => '333.33']);
+        DB::table('coupons')->insert(['code' => 'SAVE', 'name_en' => 'Save', 'name_bn' => 'সেভ', 'type' => 'fixed', 'value' => '100.01', 'created_at' => now(), 'updated_at' => now()]);   // the use is taken at place-order
         DB::table('carts')->insert(['guest_token_hash' => hash('sha256', guestToken()), 'coupon_code' => 'SAVE', 'last_activity_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         app()->bind(DiscountCalculator::class, fn () => new class implements DiscountCalculator
         {

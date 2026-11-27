@@ -18,14 +18,14 @@ class CheckoutController
 {
     public function calculate(CalculateQuoteRequest $request, CalculateQuote $action): JsonResponse
     {
-        $quote = $action->handle($request, $request->integer('upazila_id'), $request->string('payment_method')->toString(), $request->customerId());
+        $quote = $action->handle($request, $request->integer('upazila_id'), $request->string('payment_method')->toString(), $request->customerId(), $request->customerPhone());
 
         return ApiResponse::success(QuoteResource::make($quote));
     }
 
     public function paymentMethods(PaymentMethodsRequest $request, ListPaymentMethods $action): JsonResponse
     {
-        return ApiResponse::success(PaymentMethodsResource::make($action->handle($request, $request->integer('upazila_id'), $request->customerId())));
+        return ApiResponse::success(PaymentMethodsResource::make($action->handle($request, $request->integer('upazila_id'), $request->customerId(), $request->customerPhone())));
     }
 
     public function placeOrder(PlaceOrderRequest $request, PlaceOrder $action): JsonResponse

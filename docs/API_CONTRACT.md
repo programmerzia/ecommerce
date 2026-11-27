@@ -142,7 +142,7 @@ Product and variant invariants (selling above regular, duplicate SKU, duplicate 
 | `QUANTITY_LIMIT_EXCEEDED` | 422 | The line would hold more than `cart.max_quantity_per_line` (10). `errors.max_quantity`. |
 | `CART_FULL` | 422 | A new line would exceed `cart.max_lines` (50). `errors.max_lines`. |
 | `CART_EMPTY` | 422 | Apply-coupon with nothing buyable in the cart (also reserved for Checkout). |
-| `COUPON_INVALID` | 422 | The Promotions contract rejected the code. Until PRM-02 every code is rejected with "Coupons are not available yet." The other `COUPON_*` codes below come through the same path. |
+| `COUPON_*` | 422 | Apply-coupon with a code the Promotions contract rejects: one of the codes of the Promotions table below. The cart is unchanged. |
 | `WISHLIST_FULL` | 422 | The wishlist holds `cart.wishlist_max_items` (200). |
 | `NOT_FOUND` | 404 | `PUT /cart/items/{id}` for a line that is not in the caller's cart. |
 | `UNAUTHENTICATED` | 401 | A cart request carried a Bearer token that is not a valid customer token (it is not treated as a guest). |
@@ -158,7 +158,7 @@ Product and variant invariants (selling above regular, duplicate SKU, duplicate 
 | `PAYMENT_METHOD_UNAVAILABLE` | 422 | **New.** Place-order with a method that is switched off in `config/payments.php` or has no provider driver. Today every online method (`bkash`, `nagad`, `card`): launch is COD only. `errors.payment_method`. |
 | `CHECKOUT_TOTAL_CHANGED` | 409 | The server's grand total differs from `expected_total` (a price, the stock-clamped quantity, a delivery fee or a setting changed). `errors.expected_total` echoes what was sent and `errors.quote` is the full new quote (the same shape as `POST /checkout/calculate` `data`). Show it and ask the customer to confirm; resend with the new total and a **new** `Idempotency-Key`. Nothing was written. (The error envelope has no `data`, so the quote travels in `errors`; this replaces "`data` carries the new quote".) |
 | `OUT_OF_STOCK` | 409 | Place-order: a line could not be reserved (someone bought the stock between the quote and the order). `errors.lines` as above. Nothing was written: no order, no reservation, no payment, the cart is unchanged. |
-| `COUPON_*` | 422 | Place-order with a stored coupon that no longer applies (the code and message come from Promotions). Calculate does not fail: it reports `coupon.valid = false`. |
+| `COUPON_*` | 422 | Place-order with a stored coupon that no longer applies, or that lost the race for its last use or the person's last use (`COUPON_USAGE_LIMIT`, `COUPON_CUSTOMER_LIMIT`). Nothing was written: no order, no reservation, no payment, no use taken; the cart is unchanged. Calculate does not fail: it reports `coupon.valid = false` with `coupon.error_code`. |
 | `INVALID_STATUS_TRANSITION` | 409 | An order or payment status change that its transition map does not allow, or the record changed concurrently. `errors`: `{ "from": "cancelled", "to": "confirmed" }`. Returned by the admin order transitions (`/confirm`, `/process`) and by the order and payment lifecycles. |
 | `ORDER_NOT_CANCELLABLE` | 409 | **New.** Cancel on an order that is already `completed` (`errors.status`), or whose parcel has been handed to the courier (a shipment `picked_up` or later: `errors: { "status": "processing", "reason": "dispatched" }`). Cancelling an already cancelled order is not an error: it succeeds and changes nothing. |
 | `NOT_FOUND` | 404 | Order endpoints: an order that does not exist or is not the caller's (customer endpoints never say which), or, for `POST /orders/track` and `POST /orders/cancel`, an order number and phone that do not match (one generic message, never saying which half was wrong). |
@@ -174,11 +174,26 @@ Product and variant invariants (selling above regular, duplicate SKU, duplicate 
 | `VALIDATION_FAILED` | 422 | Booking: also `errors.cod_amount` when it is above what is due on the order, `errors.consignment_id` when that consignment id is already recorded for the same courier name, `errors.courier` for a courier without a driver or not enabled. |
 | `NOT_FOUND` | 404 | Unknown order or shipment id. |
 
+**Promotions: coupons (implemented: PRM-01 to PRM-03)**
+
+Every coupon rejection has its own code. Where they surface: `POST /cart/coupon` (422, the cart unchanged), `coupon.error_code` of the cart and of the quote (no failure), and `POST /checkout/place-order` (422, nothing written). Checked in this order; the first failure wins.
+
+| Code | Status | When |
+|---|---|---|
+| `COUPON_INVALID` | 422 | No coupon has this code, or staff switched it off. |
+| `COUPON_NOT_STARTED` | 422 | **New.** `now < starts_at`. `errors.starts_at`. |
+| `COUPON_EXPIRED` | 422 | `now >= ends_at`. `errors.ends_at`. |
+| `COUPON_USAGE_LIMIT` | 422 | `used_count >= usage_limit` (every use taken; at place-order also: the last use went to a parallel order). |
+| `COUPON_FIRST_ORDER_ONLY` | 422 | **New.** A first-order coupon, and the customer (by account or phone) has an order that is not cancelled. Judged once the person is known: a signed-in cart and quote, and always at place-order. |
+| `COUPON_CUSTOMER_LIMIT` | 422 | **New.** The person has used it `usage_limit_per_customer` times (unreleased redemptions counted by the order phone, or the customer account). Judged like the previous row. `errors.usage_limit_per_customer`. |
+| `COUPON_NOT_APPLICABLE` | 422 | **New.** The coupon is scoped to products or categories and no line of the cart is in scope. |
+| `COUPON_MIN_SPEND` | 422 | Cart subtotal (all buyable lines, before discount) below `min_order_amount`. `errors: { "min_order_amount": Money, "short_by": Money }`. |
+| `COUPON_IN_USE` | 409 | **New.** Admin: delete a coupon that has ever been used (deactivate it instead), or change the code of one that has. |
+
 **Reserved for the modules to come**
 
 | Code | Status | Module |
 |---|---|---|
-| `COUPON_EXPIRED`, `COUPON_MIN_SPEND`, `COUPON_USAGE_LIMIT` | 422 | Promotions |
 | `PAYMENT_INIT_FAILED`, `PAYMENT_NOT_VERIFIED`, `PAYMENT_ALREADY_COMPLETED` | 422 / 409 | Payments |
 | `REFUND_EXCEEDS_PAYMENT` | 422 | Payments |
 | `COURIER_BOOKING_FAILED` | 422 | Shipping |
@@ -658,7 +673,7 @@ Open to guests (`X-Guest-Token`) and customers (`Authorization: Bearer`). A sign
 | PUT | `/cart/items/{id}` | `quantity` (1 to 10) | Sets the quantity. `404 NOT_FOUND` if the line is not yours. |
 | DELETE | `/cart/items/{id}` | | Idempotent. |
 | DELETE | `/cart` | | Removes every line and the coupon. |
-| POST | `/cart/coupon` | `code` | Stored upper-cased when the Promotions contract accepts it; otherwise `422 COUPON_*` and the cart is unchanged. |
+| POST | `/cart/coupon` | `code` | Stored upper-cased when Promotions accepts it for the cart as it is now; otherwise `422 COUPON_*` (§4) and the cart is unchanged. Replaces a coupon already applied. Applying takes no use: the use is taken at place-order. |
 | DELETE | `/cart/coupon` | | Idempotent. |
 | POST | `/cart/merge` | | `auth:customer` + `X-Guest-Token`. Call once right after sign-in; safe to repeat. |
 
@@ -677,7 +692,7 @@ Writes are limited to 60 per minute per owner (`429 RATE_LIMITED`). Every endpoi
     "line_total": {"amount": 180000, "currency": "BDT"},
     "price_changed": true, "quantity_adjusted": true
   }],
-  "coupon": { "code": "EID10", "valid": true, "discount": {"amount": 18000, "currency": "BDT"}, "message": null },
+  "coupon": { "code": "EID10", "valid": true, "error_code": null, "discount": {"amount": 18000, "currency": "BDT"}, "message": null, "free_delivery": false },
   "subtotal": {"amount": 180000, "currency": "BDT"},
   "discount_total": {"amount": 18000, "currency": "BDT"},
   "total": {"amount": 162000, "currency": "BDT"},
@@ -689,7 +704,7 @@ Writes are limited to 60 per minute per owner (`429 RATE_LIMITED`). Every endpoi
 - Prices always come live from Catalog (flash price included). `price_changed` is true when the live price differs from the price when the line was added or last written; `previous_unit_price` then holds the old one (`null` otherwise).
 - `quantity` is what can be bought now: `min(requested_quantity, available stock, 10)`. `quantity_adjusted` is true when it is below `requested_quantity`; the request is kept, so the quantity returns if stock does. A sold-out line stays with `quantity: 0`, `in_stock: false` and counts for nothing in `subtotal` and `item_count`. `max_quantity` is the most the stepper should allow. The cart never reserves stock (ADR-013).
 - A line that can no longer be bought (variant inactive or removed, product draft, archived or deleted) is deleted and reported once in `notices` with `reason` `variant_inactive`, `product_not_active`, `product_deleted` or `variant_removed` (names are `null` for the last).
-- `coupon` is `null` without a code. With a code that stopped applying, `valid` is false, `discount` is zero and `message` says why; the code stays until the customer removes it. `discount_total` never exceeds `subtotal`. Delivery charge and tax are not here: Checkout adds them. `total = subtotal - discount_total`.
+- `coupon` is `null` without a code. The coupon is judged again on every response, so a cart that changed (a line removed, below the minimum spend) or a coupon that expired or ran out shows `valid: false`, `error_code` (a `COUPON_*` code of §4), a zero `discount` and `message` saying why; the cart itself never fails because of it, and the code stays until the customer removes it (it applies again if the cart changes back). `free_delivery: true` for a free-delivery coupon (its `discount` is 0; Checkout waives the fee). A guest's per-customer and first-order rules are judged at place-order, when the phone is known. `discount_total` never exceeds `subtotal`. Delivery charge and tax are not here: Checkout adds them. `total = subtotal - discount_total`.
 - `variant_label_*` is empty for a product without options.
 
 ### 5.15 Wishlist
@@ -715,7 +730,7 @@ Open to guests (`X-Guest-Token`) and customers (`Authorization: Bearer`), resolv
 How the quote is computed (`Checkout\Support\QuoteCalculator`, one pure class):
 
 - Lines are the cart's buyable lines (`quantity > 0`, already clamped to available stock and the per-line limit). `line_total = unit_price x quantity`; `subtotal = sum(line_total)`.
-- `discount_total` comes from Promotions (`DiscountCalculator`, null today: always 0), at most the subtotal, spread over the lines in proportion (`lines[].discount_amount`, largest remainder so the shares add up exactly).
+- `discount_total` comes from Promotions (`DiscountCalculator`, §5.20), at most the subtotal of the eligible lines, spread over those lines in proportion (`lines[].discount_amount`, largest remainder so the shares add up exactly). Eligible = every line, or for a coupon scoped to products or categories only the lines in scope; the other lines get 0. So `sum(lines[].discount_amount) = discount_total` always.
 - `delivery_charge` is the zone fee of the upazila (Geo), or 0 when `subtotal >= free_delivery_threshold` (setting, ৳2,000 by default; compared with the subtotal **before** discount, as the setting describes) or the coupon gives free delivery. `free_delivery.reason` is `threshold` or `coupon`.
 - `tax_total = sum(lines[].tax_amount)`, each `(line_total - discount_amount) x vat_rate_bp` (setting, 0 by default), rounded half up; VAT is added on top and not charged on delivery. It stays 0 until the owner decides VAT treatment (CONTEXT §6 #4).
 - `grand_total = subtotal - discount_total + delivery_charge + tax_total`.
@@ -751,7 +766,7 @@ How the quote is computed (`Checkout\Support\QuoteCalculator`, one pure class):
 }
 ```
 
-`coupon`, when the cart has one: `{ "code": "EID10", "valid": true, "error_code": null, "message": null }`. Errors: `CART_EMPTY`, `LOCATION_NOT_SERVICEABLE`, `VALIDATION_FAILED`.
+`coupon`, when the cart has one: `{ "code": "EID10", "valid": true, "error_code": null, "message": null, "discount": {"amount": 33333, "currency": "BDT"}, "free_delivery": false }` (`discount` = `discount_total`; `free_delivery` true when this coupon made delivery free). A coupon that no longer applies is `valid: false` with its `error_code` and the quote is at full price. For a signed-in customer the per-customer and first-order rules are judged with the account phone. Errors: `CART_EMPTY`, `LOCATION_NOT_SERVICEABLE`, `VALIDATION_FAILED`.
 
 `GET /payment/methods?upazila_id=10001`, response `200` (`data`). `reason` is null when available, `method_disabled` when the method is switched off or has no provider driver (every online method today), else the first COD reason above. Same errors as calculate.
 
@@ -795,7 +810,7 @@ How the quote is computed (`Checkout\Support\QuoteCalculator`, one pure class):
 | `expected_total` | the `grand_total` the customer saw, integer poisha, currency `BDT`. |
 | `note` | optional, max 500. `channel` optional: `web` (default), `android`, `ios`. `create_account` accepted and ignored (CHK-05). |
 
-What happens, in one database transaction (APP_FLOW §8): lock and reprice the cart, coupon, delivery area and fee, COD check, compare with `expected_total`, reserve every line (ascending variant id; COD reservations do not expire), write the order (items, address, vendor order, history), write the payment (COD: `pending`, no gateway), empty the cart (lines and coupon). After commit: `OrderPlaced` and the copy of each item's image. COD orders start `pending_confirmation`. A retry with the same key replays the first response (`Idempotent-Replayed: true`) and creates nothing (and after a failure that came once the order had committed, the retry returns that order: §5.17); two requests on the same cart at once with different keys place one order (the second gets `CART_EMPTY`).
+What happens, in one database transaction (APP_FLOW §8): lock and reprice the cart, coupon, delivery area and fee, COD check, compare with `expected_total`, reserve every line (ascending variant id; COD reservations do not expire), write the order (items, address, vendor order, history), take the coupon use (§5.20: conditional `used_count + 1`, per-phone limit, redemption row; losing the race fails the order with `COUPON_USAGE_LIMIT` / `COUPON_CUSTOMER_LIMIT` and rolls everything back), write the payment (COD: `pending`, no gateway), empty the cart (lines and coupon). After commit: `OrderPlaced` and the copy of each item's image. COD orders start `pending_confirmation`. A retry with the same key replays the first response (`Idempotent-Replayed: true`) and creates nothing (and after a failure that came once the order had committed, the retry returns that order: §5.17); two requests on the same cart at once with different keys place one order (the second gets `CART_EMPTY`).
 
 Response `201`:
 
@@ -1054,6 +1069,73 @@ POST /admin/shipments/01M8E3X43ZEASBQH5DSFWQ6AWF/cancel
 
 **Events** (after commit; public properties): `ShipmentStatusChanged` (every change, booking included), `ShipmentDispatched` (`picked_up`), `ShipmentOutForDelivery`, `ShipmentDelivered`, `ShipmentReturned`. Each carries `orderId`, `orderPublicId`, `orderNumber`, `shipmentId`, `shipmentPublicId`, `courierCode`, `courier` (display name), `trackingNumber` (the consignment id), `trackingUrl`, `fromStatus` (null at booking), `status`, `codAmount` (poisha), `actorType`, `actorId`.
 
+### 5.20 Coupons (admin CRUD, public list, redemption)
+
+PRM-01 to PRM-03. Money in and out is integer poisha (`value`, `max_discount_amount`, `min_order_amount` are sent as integers and returned as Money objects). Times are ISO 8601. Codes are stored upper case (`eid10` is `EID10`); `A-Z 0-9 _ -`, 3 to 40.
+
+**Types.** `fixed`: `value` off the eligible lines (at most their subtotal). `percentage`: `value_bps` (1000 = 10%, 1 to 10000) of the eligible lines, rounded half up to the poisha, at most `max_discount_amount` when set. `free_delivery`: no item discount, the delivery charge is waived. Eligible lines: all of them, or with `product_ids` / `category_ids` only lines whose product is listed or is in one of the categories or their descendants. `min_order_amount` is compared with the whole cart subtotal before discount. `usage_limit` (null = unlimited) counts every order; `usage_limit_per_customer` counts by the order phone (and the account), so a guest cannot get round it with a new cart. `first_order_only`: the person has no order that is not cancelled. A cancelled order gives its use back (once).
+
+**Admin** (`auth:staff`):
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/admin/coupons` | `coupons.view` | Paginated (`per_page` 1 to 100, default 20), newest first. Filters: `q` (code or name, contains), `type`, `status` (`active`, `inactive`, `scheduled`, `expired`, `exhausted`), `is_public`. |
+| POST | `/admin/coupons` | `coupons.manage` | `201`. Audited `coupon.created`. |
+| GET | `/admin/coupons/{id}` | `coupons.view` | |
+| PATCH | `/admin/coupons/{id}` | `coupons.manage` | Any subset of the create fields. `product_ids` / `category_ids` replace that scope when sent. Changing `type` clears the fields the new type does not use. `usage_limit` cannot go below `used_count`. `409 COUPON_IN_USE` to change the code of a coupon used on an order. Orders already placed keep what they froze. Audited `coupon.updated` (before and after). |
+| POST | `/admin/coupons/{id}/activate`, `/deactivate` | `coupons.manage` | Idempotent; audited only when the state changes. |
+| DELETE | `/admin/coupons/{id}` | `coupons.manage` | Only a coupon never used (no redemption, even a released one): otherwise `409 COUPON_IN_USE`, deactivate it instead. A real delete, so the code can be reused. Audited. |
+
+Create body (`POST /admin/coupons`):
+
+```json
+{
+  "code": "eid10", "name_en": "10% off up to ৳500", "name_bn": "১০% ছাড়",
+  "description_en": "On orders above ৳3,000", "description_bn": "৩,০০০ টাকার অধিক অর্ডারে",
+  "type": "percentage", "value_bps": 1000, "max_discount_amount": 50000, "min_order_amount": 300000,
+  "usage_limit": 100, "usage_limit_per_customer": 1, "first_order_only": false, "is_public": true, "is_active": true,
+  "starts_at": "2026-11-01T00:00:00+06:00", "ends_at": "2026-12-31T23:59:59+06:00",
+  "product_ids": [], "category_ids": [14]
+}
+```
+
+Required: `code`, `name_en`, `name_bn`, `type`, and `value` (fixed) or `value_bps` (percentage). `value` only on `fixed`; `value_bps` and `max_discount_amount` only on `percentage` (`422 VALIDATION_FAILED` otherwise). `ends_at` after `starts_at`. Unknown product or category ids are `errors.product_ids` / `errors.category_ids`. Defaults: `min_order_amount` 0, limits null, flags false except `is_active` true.
+
+Response `201` (`data`), the same shape for every admin endpoint:
+
+```json
+{
+  "id": 7, "code": "EID10", "name_en": "10% off up to ৳500", "name_bn": "১০% ছাড়",
+  "description_en": "On orders above ৳3,000", "description_bn": "৩,০০০ টাকার অধিক অর্ডারে",
+  "type": "percentage", "value": null, "value_bps": 1000,
+  "max_discount_amount": {"amount": 50000, "currency": "BDT"}, "min_order_amount": {"amount": 300000, "currency": "BDT"},
+  "usage_limit": 100, "usage_limit_per_customer": 1, "used_count": 0,
+  "first_order_only": false, "is_public": true, "is_active": true, "status": "active",
+  "starts_at": "2026-10-31T18:00:00+00:00", "ends_at": "2026-12-31T17:59:59+00:00",
+  "product_ids": [], "category_ids": [14],
+  "created_at": "2026-11-27T09:30:00+00:00", "updated_at": "2026-11-27T09:30:00+00:00"
+}
+```
+
+`status` is derived: `inactive` (switched off), `expired` (`ends_at` passed), `exhausted` (`used_count >= usage_limit`), `scheduled` (`starts_at` ahead), else `active`. Errors: `VALIDATION_FAILED`, `COUPON_IN_USE` (409), `NOT_FOUND`, `FORBIDDEN`, `UNAUTHENTICATED`.
+
+**Public**: `GET /coupons` (no auth). The storefront offers page: coupons with `is_public`, switched on, inside their window and with uses left, ending soonest first (open-ended last), at most 50. No limits, counts or scope ids. Response `200` (`data`):
+
+```json
+[{
+  "code": "EID10", "name_en": "10% off up to ৳500", "name_bn": "১০% ছাড়",
+  "description_en": "On orders above ৳3,000", "description_bn": "৩,০০০ টাকার অধিক অর্ডারে",
+  "type": "percentage", "value": null, "value_bps": 1000,
+  "max_discount_amount": {"amount": 50000, "currency": "BDT"}, "min_order_amount": {"amount": 300000, "currency": "BDT"},
+  "first_order_only": false, "restricted": true,
+  "starts_at": "2026-10-31T18:00:00+00:00", "ends_at": "2026-12-31T17:59:59+00:00"
+}]
+```
+
+`restricted` is true when the coupon applies only to some products or categories. Applying it is `POST /cart/coupon` (§5.14).
+
+**Redemption** (no endpoint of its own). Inside the place-order transaction, after the order row: `UPDATE coupons SET used_count = used_count + 1 WHERE code = ? AND is_active AND in window AND (usage_limit IS NULL OR used_count < usage_limit)`; no row means the use is gone (`COUPON_USAGE_LIMIT`, or why it stopped applying). The row stays locked to the commit, so orders on one coupon run one after the other; then the person's unreleased redemptions are counted with a locking read against `usage_limit_per_customer` (`COUPON_CUSTOMER_LIMIT`), and a `coupon_redemptions` row is written (order id, customer id, phone, item discount, waived delivery fee). Any failure rolls back the whole order. A cancellation (customer, guest, admin or the unpaid-order sweep) gives the use back inside the cancellation transaction, exactly once: it claims the redemption with `released_at IS NULL` and only then decrements `used_count`.
+
 ## 6. Endpoints to build
 
 Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/guest" = works with a customer token or an `X-Guest-Token`.
@@ -1139,7 +1221,7 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 | GET | `/pages/{slug}` | none | CMS page. |
 | GET | `/notifications`, POST `/notifications/{id}/read` | customer | In-app inbox. |
 | POST | `/devices` | customer | Register a push token. |
-| CRUD | `/admin/coupons`, `/admin/promotions`, `/admin/banners`, `/admin/home-sections`, `/admin/pages` | matching permission | |
+| CRUD | `/admin/promotions` (flash sales, PRM-04), `/admin/banners`, `/admin/home-sections`, `/admin/pages` | matching permission | Coupons are **built**: §5.20. |
 
 ### 6.9 Reporting
 

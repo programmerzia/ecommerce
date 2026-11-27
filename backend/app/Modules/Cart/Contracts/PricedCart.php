@@ -27,6 +27,10 @@ final readonly class PricedCart
         /** COUPON_* code when the stored coupon no longer applies (`couponValid` false). */
         public ?string $couponErrorCode = null,
         public array $notices = [],
+        /** @var array<string, mixed> figures behind a rejected coupon (e.g. `min_order_amount`), from Promotions */
+        public array $couponDetails = [],
+        /** The applied coupon waives delivery (a `free_delivery` coupon). Checkout applies it; the cart only says so. */
+        public bool $couponFreeDelivery = false,
     ) {}
 
     public static function empty(): self

@@ -46,6 +46,8 @@ final readonly class Quote
         public bool $couponValid = true,
         public ?string $couponErrorCode = null,
         public ?string $couponMessage = null,
+        /** @var array<string, mixed> figures behind a rejected coupon (e.g. `min_order_amount`) */
+        public array $couponDetails = [],
     ) {}
 
     public function codAvailable(): bool
@@ -53,12 +55,13 @@ final readonly class Quote
         return $this->codUnavailableReasons === [];
     }
 
-    public function withCoupon(?string $code, bool $valid, ?string $errorCode, ?string $message): self
+    /** @param  array<string, mixed>  $details */
+    public function withCoupon(?string $code, bool $valid, ?string $errorCode, ?string $message, array $details = []): self
     {
         return new self(
             $this->lines, $this->subtotal, $this->discountTotal, $this->deliveryCharge, $this->taxTotal, $this->grandTotal,
             $this->area, $this->paymentMethod, $this->freeDeliveryReason, $this->freeDeliveryThreshold, $this->codLimit,
-            $this->codUnavailableReasons, $this->itemCount, $code, $valid, $errorCode, $message,
+            $this->codUnavailableReasons, $this->itemCount, $code, $valid, $errorCode, $message, $details,
         );
     }
 }

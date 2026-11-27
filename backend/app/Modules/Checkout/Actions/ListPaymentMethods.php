@@ -18,9 +18,9 @@ class ListPaymentMethods
     public function __construct(private CartReader $carts, private BuildQuote $quotes, private OrderPayments $payments) {}
 
     /** @return array{quote: Quote, methods: list<MethodAvailability>} */
-    public function handle(Request $request, int $upazilaId, ?int $customerId): array
+    public function handle(Request $request, int $upazilaId, ?int $customerId, ?string $phone = null): array
     {
-        $quote = $this->quotes->handle($this->carts->forRequest($request), $upazilaId, 'cod', $customerId);
+        $quote = $this->quotes->handle($this->carts->forRequest($request), $upazilaId, 'cod', $customerId, $phone);
 
         $methods = array_map(function ($method) use ($quote) {
             if (! $method->enabled) {

@@ -10,6 +10,7 @@ use App\Modules\Orders\Contracts\OrderStatus;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Contracts\OrderPayments;
 use App\Modules\Payments\Contracts\PaymentStatus;
+use App\Modules\Promotions\Contracts\CouponRedemptions;
 use App\Modules\Shipping\Contracts\OrderShipments;
 use App\Platform\Http\ApiException;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
  *     OrderLifecycle: -> cancelled             (history, audit, OrderCancelled after commit)
  *     OrderShipments: cancel every shipment not yet picked up
  *     StockLedger: expire (sweep) / release    (every active reservation of the order, once)
+ *     CouponRedemptions: give the coupon use back (claims the redemption row, so once)
  *     OrderPayments: pending|initiated -> cancelled
  *   COMMIT
  *
@@ -41,6 +43,7 @@ class CancelOrder implements OrderCancellation
         private StockLedger $stock,
         private OrderPayments $payments,
         private OrderShipments $shipments,
+        private CouponRedemptions $coupons,
     ) {}
 
     public static function isCancellable(OrderStatus $status): bool
@@ -89,6 +92,7 @@ class CancelOrder implements OrderCancellation
                 $this->stock->expire('order', $order->public_id);
             }
             $this->stock->release('order', $order->public_id);   // whatever is still active (all of it, unless expired above)
+            $this->coupons->release($order->id);                 // after the stock: same lock order as place-order
 
             $payment = $this->payments->forOrders([$order->id])[$order->id] ?? null;
             if ($payment !== null && in_array($payment->status, [PaymentStatus::Pending, PaymentStatus::Initiated], true)) {

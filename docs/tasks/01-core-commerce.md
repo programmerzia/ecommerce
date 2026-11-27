@@ -35,7 +35,7 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 | [x] | CRT-01 | Cart tables and resolution | M | Cart found or created from the customer token or `X-Guest-Token` (stored hashed); `CartReader` contract | CAT-08 | |
 | [x] | CRT-02 | Cart endpoints | M | Add, update, remove, clear; every response is the full repriced cart; quantity clamped to available stock with `quantity_adjusted`; `price_changed` flagged; inactive variants removed with a notice | CRT-01, INV-02 | |
 | [x] | CRT-03 | Merge on sign-in | S | `POST /cart/merge` sums quantities, clamps to stock, deletes the guest cart; safe to call twice | CRT-02 | |
-| [x] | CRT-04 | Coupon on cart | S | Apply and remove; discount shown in cart totals through the Promotions contract. Until PRM-02 exists, a null calculator returns zero | CRT-02 | |
+| [x] | CRT-04 | Coupon on cart | S | Apply and remove; discount shown in cart totals through the Promotions contract. Until PRM-02 exists, a null calculator returns zero | CRT-02 | Real coupons since PRM-02: the cart's `coupon` has `error_code` and `free_delivery`; a coupon that stops applying is reported there, never failing the cart. |
 | [x] | CRT-05 | Wishlist | S | List, add, remove; unique per customer and product | CAT-03 | |
 | [x] | CRT-06 | Abandoned cart cleanup | S | Guest carts idle 30 days deleted daily | CRT-01 | |
 

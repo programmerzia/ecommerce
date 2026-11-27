@@ -101,4 +101,40 @@ class EloquentProductCatalog implements ProductCatalog
 
         return $cards;
     }
+
+    public function categoryIdsForProducts(array $productIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $productIds)));
+        if ($ids === []) {
+            return [];
+        }
+
+        $rows = DB::table('product_categories as pc')->join('categories as c', 'c.id', '=', 'pc.category_id')
+            ->whereIn('pc.product_id', $ids)->get(['pc.product_id', 'c.id', 'c.path']);
+
+        $out = [];
+        foreach ($rows as $row) {
+            // `path` is the ids from the root to the row ("1/14/52"); empty on a row written before paths existed.
+            $chain = $row->path === '' ? [(int) $row->id] : array_map('intval', explode('/', $row->path));
+            $out[(int) $row->product_id] = array_values(array_unique(array_merge($out[(int) $row->product_id] ?? [], $chain, [(int) $row->id])));
+        }
+
+        return $out;
+    }
+
+    public function existingProductIds(array $productIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $productIds)));
+
+        return $ids === [] ? [] : DB::table('products')->whereIn('id', $ids)->whereNull('deleted_at')
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    public function existingCategoryIds(array $categoryIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $categoryIds)));
+
+        return $ids === [] ? [] : DB::table('categories')->whereIn('id', $ids)->whereNull('deleted_at')
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
 }

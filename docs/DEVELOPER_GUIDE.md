@@ -264,7 +264,7 @@ class BuildQuote
 
 To react to something that happened elsewhere, listen to that module's event (`App\Modules\Orders\Events\OrderPlaced`). Listeners with side effects implement `ShouldQueue` and set `public bool $afterCommit = true;`.
 
-Contracts return plain data where possible (a readonly DTO or an array), so the consumer does not come to depend on the provider's Eloquent model. Geo returns its model because a zone is small and stable; Catalog returns `VariantSnapshot` DTOs: `app(ProductCatalog::class)->variantsForSale([$variantId, ...])` gives them keyed by variant id (unknown or removed ids are absent; check `->sellable` and `->notSellableReason`). The demo catalogue is loaded with `php artisan db:seed --class='App\Modules\Catalog\Database\Seeders\DemoCatalogSeeder'` (not in `DatabaseSeeder`, refuses production, safe to re-run).
+Contracts return plain data where possible (a readonly DTO or an array), so the consumer does not come to depend on the provider's Eloquent model. Geo returns its model because a zone is small and stable; Catalog returns `VariantSnapshot` DTOs: `app(ProductCatalog::class)->variantsForSale([$variantId, ...])` gives them keyed by variant id (unknown or removed ids are absent; check `->sellable` and `->notSellableReason`). The demo catalogue is loaded with `php artisan db:seed --class='App\Modules\Catalog\Database\Seeders\DemoCatalogSeeder'` (not in `DatabaseSeeder`, refuses production, safe to re-run). The storefront's three demo coupons (`WELCOME200`, `EID10`, `FREESHIP`, public) are loaded the same way with `--class='App\Modules\Promotions\Database\Seeders\DemoCouponSeeder'`.
 
 ---
 

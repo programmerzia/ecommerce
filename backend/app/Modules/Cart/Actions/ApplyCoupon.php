@@ -31,7 +31,7 @@ class ApplyCoupon
             throw new ApiException('CART_EMPTY', __('Add something to your cart before applying a coupon.'), 422);
         }
         if (! $priced->couponValid) {
-            throw new ApiException($priced->couponErrorCode ?? 'COUPON_INVALID', $priced->couponMessage ?? __('This coupon cannot be used.'), 422);
+            throw new ApiException($priced->couponErrorCode ?? 'COUPON_INVALID', $priced->couponMessage ?? __('This coupon cannot be used.'), 422, $priced->couponDetails ?: null);
         }
 
         Cart::query()->whereKey($cart->id)->update(['coupon_code' => $code, 'last_activity_at' => now()]);

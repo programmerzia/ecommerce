@@ -57,6 +57,8 @@ class QuoteResource extends JsonResource
                 'valid' => $q->couponValid,
                 'error_code' => $q->couponErrorCode,
                 'message' => $q->couponMessage,
+                'discount' => $q->discountTotal,
+                'free_delivery' => $q->couponValid && $q->freeDeliveryReason === Quote::FREE_DELIVERY_COUPON,
             ],
             'cod' => [
                 'available' => $q->codAvailable(),

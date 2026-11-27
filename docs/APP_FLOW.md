@@ -326,12 +326,14 @@ sequenceDiagram
     Note over API: idempotent middleware: a retry stops here and replays the stored response
     API->>API: BEGIN
     API->>Cat: current price and snapshot for each cart line
-    API->>Pro: validate coupon, lock usage count, compute discount
+    API->>Pro: validate coupon, compute discount (eligible lines only)
     API->>Geo: zone for upazila -> delivery charge, COD allowed?
     API->>API: total == expected_total ?  else 409 CHECKOUT_TOTAL_CHANGED
     API->>Inv: reserve each line, ascending variant id
     Inv-->>API: 409 OUT_OF_STOCK rolls everything back
     API->>Ord: order + items + address snapshot + vendor order + history
+    API->>Pro: take the coupon use: UPDATE used_count + 1 WHERE used_count < usage_limit, per-phone limit, redemption row
+    Pro-->>API: 422 COUPON_USAGE_LIMIT / COUPON_CUSTOMER_LIMIT rolls everything back
     API->>Pay: payment row (+ first attempt for online methods)
     API->>API: clear cart, COMMIT
     API-->>Q: OrderPlaced (after commit)

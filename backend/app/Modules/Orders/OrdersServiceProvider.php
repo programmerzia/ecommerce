@@ -12,9 +12,11 @@ use App\Modules\Orders\Contracts\OrderHistory;
 use App\Modules\Orders\Contracts\OrderLifecycle;
 use App\Modules\Orders\Contracts\OrderNotificationReader;
 use App\Modules\Orders\Contracts\OrderWriter;
+use App\Modules\Orders\Contracts\PastOrders;
 use App\Modules\Orders\Listeners\AttachGuestOrders;
 use App\Modules\Orders\Listeners\CompleteOrderWhenShipmentsSettle;
 use App\Modules\Orders\Support\EloquentOrderNotificationReader;
+use App\Modules\Orders\Support\EloquentPastOrders;
 use App\Modules\Orders\Support\HistoryRecorder;
 use App\Modules\Orders\Support\OrderFulfilmentReader;
 use App\Modules\Shipping\Events\ShipmentDelivered;
@@ -35,6 +37,7 @@ class OrdersServiceProvider extends ModuleServiceProvider
         $this->app->bind(OrderHistory::class, HistoryRecorder::class);
         $this->app->bind(OrderFulfilment::class, OrderFulfilmentReader::class);
         $this->app->bind(OrderNotificationReader::class, EloquentOrderNotificationReader::class);
+        $this->app->bind(PastOrders::class, EloquentPastOrders::class);
     }
 
     public function boot(): void

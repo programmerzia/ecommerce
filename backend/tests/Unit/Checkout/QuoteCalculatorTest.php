@@ -118,3 +118,26 @@ it('reports why delivery is free, the ETA and the item count', function () {
 it('refuses an empty basket or a non-positive quantity', function (array $lines) {
     quoteFor($lines);
 })->with([[[]], [[[1000, 0]]]])->throws(InvalidArgumentException::class);
+
+it('spreads a scoped coupon discount over the eligible lines only (PRM-02)', function (array $eligible, int $discount, array $shares) {
+    $q = (new QuoteCalculator)->calculate(new QuoteInput(
+        lines: [new QuoteLineInput(quoteVariant(1, 100000), 1), new QuoteLineInput(quoteVariant(2, 33333), 3), new QuoteLineInput(quoteVariant(3, 50000), 1)],
+        area: quoteArea(),
+        paymentMethod: 'cod',
+        couponDiscount: Money::fromPoisha($discount),
+        couponFreeDelivery: false,
+        freeDeliveryThreshold: Money::fromPoisha(NO_THRESHOLD),
+        codLimit: Money::fromPoisha(1500000),
+        vatRateBp: 750,
+        couponEligibleVariantIds: $eligible,
+    ));
+
+    expect(array_map(fn ($l) => $l->discountAmount->poisha, $q->lines))->toBe($shares)
+        ->and($q->discountTotal->poisha)->toBe(array_sum($shares))
+        ->and($q->grandTotal->poisha)->toBe($q->subtotal->poisha - $q->discountTotal->poisha + $q->deliveryCharge->poisha + $q->taxTotal->poisha);
+})->with([
+    'one line' => [[2], 10000, [0, 10000, 0]],
+    'two lines in proportion 2:1' => [[1, 3], 15001, [10001, 0, 5000]],
+    'clamped to the eligible subtotal' => [[3], 99999999, [0, 0, 50000]],
+    'every line (largest remainder)' => [[1, 2, 3], 3, [1, 1, 1]],
+]);

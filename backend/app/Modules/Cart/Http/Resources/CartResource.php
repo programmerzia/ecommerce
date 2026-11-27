@@ -42,8 +42,10 @@ class CartResource extends JsonResource
             'coupon' => $cart->couponCode === null ? null : [
                 'code' => $cart->couponCode,
                 'valid' => $cart->couponValid,
+                'error_code' => $cart->couponErrorCode,
                 'discount' => $cart->discount,
                 'message' => $cart->couponMessage,
+                'free_delivery' => $cart->couponFreeDelivery,
             ],
             'subtotal' => $cart->subtotal,
             'discount_total' => $cart->discount,
