@@ -114,7 +114,7 @@ test("small formatting helpers", () => {
 
 test("errors are classified by code, not message", () => {
   assert.deepEqual(classifyOrderError(new ApiError("NOT_FOUND", "No order matches those details.", 404)), { kind: "not_found" });
-  assert.deepEqual(classifyOrderError(new ApiError("ORDER_NOT_CANCELLABLE", "x", 409, { status: "completed" })), { kind: "not_cancellable" });
+  assert.deepEqual(classifyOrderError(new ApiError("ORDER_NOT_CANCELLABLE", "x", 409, { status: "completed" })), { kind: "not_cancellable", reason: "completed" });
   assert.deepEqual(classifyOrderError(new ApiError("INVALID_STATUS_TRANSITION", "x", 409, { from: "cancelled", to: "confirmed" })), { kind: "invalid_transition", from: "cancelled", to: "confirmed" });
   assert.deepEqual(classifyOrderError(new ApiError("INVALID_STATUS_TRANSITION", "x", 409)), { kind: "invalid_transition", from: null, to: null });
   assert.deepEqual(classifyOrderError(new ApiError("RATE_LIMITED", "x", 429)), { kind: "rate_limited" });

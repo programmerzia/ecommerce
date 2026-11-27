@@ -257,7 +257,7 @@ export default function AdminOrdersPage() {
                   <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">Logistics Dispatch</span>
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 inline-flex items-start gap-1.5">
                     <Truck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>Courier booking is coming with shipping.</span>
+                    <span>Open the details to book or track the parcel.</span>
                   </p>
                 </div>
               </div>

@@ -14,6 +14,7 @@ import {
   Menu,
   X,
   Bell,
+  MessageSquare,
   Search,
   ChevronRight,
   Truck,
@@ -90,6 +91,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     },
     { href: "/admin/products", label: "Products Catalog", labelBn: "প্রোডাক্ট ক্যাটালগ", icon: Package, permission: "catalog.view" },
     { href: "/admin/inventory", label: "Inventory & Stock", labelBn: "ইনভেন্টরি ও স্টক", icon: Boxes, permission: "inventory.view" },
+    { href: "/admin/notifications", label: "SMS Notifications", labelBn: "এসএমএস নোটিফিকেশন", icon: MessageSquare, permission: "notifications.view" },
     { href: "/admin/coupons", label: "Discount Campaigns", labelBn: "ডিসকাউন্ট ক্যাম্পেইন", icon: Tag, permission: "coupons.view" },
   ];
   const currentItem = ALL_NAV_ITEMS.find((item) => item.href !== "/admin" && pathname.startsWith(item.href));
@@ -193,7 +195,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
               </span>
             </div>
             <p className="text-slate-500 dark:text-slate-400 text-[10px]">
-              Courier booking arrives with shipping
+              Parcels are booked by hand on each order
             </p>
           </div>
 

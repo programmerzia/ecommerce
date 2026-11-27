@@ -11,6 +11,7 @@ import type { Language } from "@/types";
 import { api, ApiError, newIdempotencyKey, type Paginated } from "./client";
 import type { Money } from "./money";
 import type { PaymentMethodCode } from "./checkout";
+import type { AdminShipment, CustomerShipment } from "./shipments";
 
 // ---------------------------------------------------------------------------
 // Wire types
@@ -113,8 +114,7 @@ export interface OrderDetail {
   delivery_zone_code: string;
   note?: string | null;
   payment: OrderPayment | null;
-  /** Always [] until Shipping is built. */
-  shipments: unknown[];
+  shipments: CustomerShipment[];
   timeline: TimelineEntry[];
   placed_at: string;
   confirmed_at: string | null;
@@ -159,7 +159,8 @@ export interface OrderNote {
 }
 
 /** Admin detail: the customer `Order` with `note` named `customer_note`, plus history and internal notes. */
-export type AdminOrderDetail = Omit<OrderDetail, "note"> & {
+export type AdminOrderDetail = Omit<OrderDetail, "note" | "shipments"> & {
+  shipments: AdminShipment[];
   customer_note: string | null;
   customer_id: number | null;
   history: OrderHistoryRow[];
@@ -414,7 +415,7 @@ export function humanizeStatus(code: string | null): string {
 
 export type OrderFailure =
   | { kind: "not_found" }
-  | { kind: "not_cancellable" }
+  | { kind: "not_cancellable"; reason: "dispatched" | "completed" | null }
   | { kind: "invalid_transition"; from: string | null; to: string | null }
   | { kind: "forbidden" }
   | { kind: "unauthenticated" }
@@ -433,8 +434,11 @@ export function classifyOrderError(error: unknown): OrderFailure {
       return { kind: "network" };
     case "NOT_FOUND":
       return { kind: "not_found" };
-    case "ORDER_NOT_CANCELLABLE":
-      return { kind: "not_cancellable" };
+    case "ORDER_NOT_CANCELLABLE": {
+      const e = error.errors;
+      const reason = isRecord(e) && e.reason === "dispatched" ? "dispatched" : isRecord(e) && e.status === "completed" ? "completed" : null;
+      return { kind: "not_cancellable", reason };
+    }
     case "INVALID_STATUS_TRANSITION": {
       const e = error.errors;
       return { kind: "invalid_transition", from: isRecord(e) && typeof e.from === "string" ? e.from : null, to: isRecord(e) && typeof e.to === "string" ? e.to : null };
@@ -466,6 +470,12 @@ export function orderFailureText(failure: OrderFailure, language: Language): str
     case "not_found":
       return bn ? "এই তথ্যের সাথে মেলে এমন কোনো অর্ডার পাওয়া যায়নি।" : "No order matches those details.";
     case "not_cancellable":
+      if (failure.reason === "dispatched") {
+        return bn
+          ? "অর্ডারটি ইতিমধ্যে কুরিয়ারের কাছে হস্তান্তর করা হয়েছে, তাই আর বাতিল করা যাবে না। পণ্য পেয়ে রিটার্ন করতে পারবেন।"
+          : "This order has already been handed to the courier, so it can no longer be cancelled. You can refuse or return it on delivery.";
+      }
+      if (failure.reason === "completed") return bn ? "অর্ডারটি সম্পন্ন হয়ে গেছে, তাই বাতিল করা যাবে না।" : "This order is already completed, so it cannot be cancelled.";
       return bn ? "এই অর্ডারটি আর বাতিল করা যাবে না।" : "This order can no longer be cancelled.";
     case "invalid_transition":
       return bn ? "অর্ডারটির অবস্থা ইতিমধ্যে বদলে গেছে। নতুন অবস্থা দেখানো হয়েছে।" : "The order has already changed. The latest status is shown.";

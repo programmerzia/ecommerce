@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { Copy, PhoneCall, Printer, StickyNote, Truck, X } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Copy, PhoneCall, Printer, StickyNote, X } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
 import { useStaff } from "@/context/StaffContext";
 import { useToast } from "@/components/common/ToastProvider";
 import { ErrorState } from "@/components/common/ErrorState";
 import { OrderActions } from "@/components/admin/OrderActions";
+import { ShipmentSection } from "@/components/admin/ShipmentSection";
 import { OrderThumb } from "@/components/orders/OrderThumb";
 import { InvoiceView } from "@/components/tracking/InvoiceView";
 import { formatDate } from "@/lib/formatters";
@@ -65,6 +66,15 @@ export function AdminOrderModal({ orderId, zoneName, onClose, onChanged }: Admin
   useEffect(() => {
     setOrder(null);
     load();
+  }, [load]);
+
+  // Shipment effects on the order (completed, COD paid, restock) land through a queue a moment later: read it now and once more shortly.
+  const laterRead = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (laterRead.current) clearTimeout(laterRead.current); }, []);
+  const refetchSoon = useCallback(() => {
+    load();
+    if (laterRead.current) clearTimeout(laterRead.current);
+    laterRead.current = setTimeout(load, 1500);
   }, [load]);
 
   const accept = (fresh: AdminOrderDetail) => {
@@ -175,10 +185,8 @@ export function AdminOrderModal({ orderId, zoneName, onClose, onChanged }: Admin
                 )}
                 {order.cancel_reason && <p className="text-[11px] text-red-700 dark:text-red-300">Cancelled: {order.cancel_reason}</p>}
 
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block pt-2">Logistics Dispatch</span>
-                <div className="flex items-start gap-2 text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/60 border border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-2.5" data-testid="shipping-placeholder">
-                  <Truck className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                  <span>Courier booking and shipments are coming with shipping. Nothing can be booked from here yet.</span>
+                <div className="pt-2">
+                  <ShipmentSection order={order} onRefetch={refetchSoon} />
                 </div>
               </div>
             </div>

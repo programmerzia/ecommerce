@@ -15,4 +15,6 @@ export * from "./checkout";
 export * from "./orders";
 export * from "./admin-catalog";
 export * from "./admin-inventory";
+export * from "./shipments";
+export * from "./admin-notifications";
 export * from "./errors";

@@ -7,6 +7,7 @@ import { OrderProgressStepper } from "@/components/tracking/OrderProgressStepper
 import { InvoiceView } from "@/components/tracking/InvoiceView";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
 import { OrderThumb } from "@/components/orders/OrderThumb";
+import { ShipmentsPanel } from "@/components/orders/ShipmentsPanel";
 import {
   formatMoney,
   orderItemName,
@@ -43,6 +44,8 @@ export function OrderDetailView({ order, cancel, onOrderChange, onRefresh }: Ord
   return (
     <div className="space-y-6" data-testid="order-detail">
       <OrderProgressStepper order={order} />
+
+      <ShipmentsPanel shipments={order.shipments} />
 
       {order.can_cancel && cancel && (
         <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle text-xs">

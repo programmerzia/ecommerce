@@ -173,44 +173,13 @@ export default function AdminDashboardPage() {
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">Logistics Couriers</h3>
             <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-              COMING WITH SHIPPING
+              MANUAL BOOKING
             </span>
           </div>
 
-          <div className="space-y-3 text-xs">
-            <div className="p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-900 dark:text-slate-200">Steadfast Courier</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold text-[10px]">96.2% On-time</span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Coverage: 64 Districts nationwide hub</p>
-              <div className="text-[10px] text-slate-500 dark:text-slate-500 font-mono pt-1">
-                Rates: ৳60 Dhaka • ৳120 Outside • 1.0% COD
-              </div>
-            </div>
-
-            <div className="p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-900 dark:text-slate-200">Pathao Courier</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold text-[10px]">98.4% On-time</span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Coverage: Dhaka Metro same-day express</p>
-              <div className="text-[10px] text-slate-500 dark:text-slate-500 font-mono pt-1">
-                Rates: ৳65 Dhaka • ৳130 Outside • 1.0% COD
-              </div>
-            </div>
-
-            <div className="p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-900 dark:text-slate-200">REDX Logistics</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold text-[10px]">94.1% On-time</span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Coverage: Sub-district delivery network</p>
-              <div className="text-[10px] text-slate-500 dark:text-slate-500 font-mono pt-1">
-                Rates: ৳60 Dhaka • ৳125 Outside • 1.5% COD
-              </div>
-            </div>
-          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="courier-panel-note">
+            No courier API is connected yet. Parcels are booked in the courier&apos;s own panel and recorded by hand from each order. Courier figures will appear here once the shipments report exists.
+          </p>
         </div>
 
         {/* Quick Recent Orders Table */}

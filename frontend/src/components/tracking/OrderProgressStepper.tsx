@@ -24,6 +24,7 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
 
   const currentStageIndex = orderStageIndex(order.display_status);
   const isCancelled = order.display_status === "Cancelled";
+  const isReturned = order.display_status === "Returned";
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-subtle space-y-6 transition-colors">
@@ -51,6 +52,12 @@ export function OrderProgressStepper({ order }: OrderProgressStepperProps) {
             ? "এই অর্ডারটি বাতিল করা হয়েছে।"
             : "This order has been cancelled."}
           {order.cancel_reason ? ` ${language === "bn" ? "কারণ:" : "Reason:"} ${order.cancel_reason}` : ""}
+        </div>
+      ) : isReturned ? (
+        <div className="bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800/80 text-purple-800 dark:text-purple-300 p-4 rounded-xl text-xs font-semibold" data-testid="order-returned">
+          {language === "bn"
+            ? "পার্সেলটি ডেলিভারি না হয়ে আমাদের কাছে ফেরত এসেছে। সহায়তার জন্য আমাদের সাথে যোগাযোগ করুন।"
+            : "The parcel could not be delivered and has come back to us. Please contact us if you would like it sent again."}
         </div>
       ) : (
         /* 5-Step Stepper */
