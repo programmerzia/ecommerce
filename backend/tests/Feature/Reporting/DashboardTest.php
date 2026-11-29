@@ -87,7 +87,8 @@ it('counts a stock-out and leaves removed variants out of the stock alerts', fun
     DB::table('inventories')->where('variant_id', $b)->update(['low_stock_threshold' => 4]);
 
     $data = dashboard()->assertOk()->json('data.inventory');
-    expect($data)->toBe(['low_stock_variants' => 1, 'out_of_stock_variants' => 1]);
+    // `a` has no threshold of its own: the store default (5) applies (INV-06), so an empty variant is also low.
+    expect($data)->toBe(['low_stock_variants' => 2, 'out_of_stock_variants' => 1]);
 
     DB::table('product_variants')->where('id', $a)->update(['deleted_at' => now()]);
     Cache::flush();

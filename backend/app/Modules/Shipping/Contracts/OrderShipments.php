@@ -36,4 +36,12 @@ interface OrderShipments
 
     /** True when the order has at least one live shipment and every live (not cancelled) one is delivered or returned to the merchant. */
     public function allSettled(int $orderId): bool;
+
+    /**
+     * Ids of the orders that have a shipment (any status), or only those booked with the courier `$courierCode`.
+     * For the admin order list filters `has_shipment` and `courier`.
+     *
+     * @return list<int>
+     */
+    public function orderIdsWithShipments(?string $courierCode = null): array;
 }

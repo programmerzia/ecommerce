@@ -25,3 +25,6 @@ Schedule::command('cart:prune-guest')->daily();
 // INV-04: lapsed online-payment reservations are released and their unpaid orders cancelled. withoutOverlapping is
 // belt and braces: the command is safe to overlap anyway.
 Schedule::command('inventory:expire-reservations')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+// NTF-04: inbox messages older than 90 days are deleted.
+Schedule::command('notifications:prune-inbox')->daily();

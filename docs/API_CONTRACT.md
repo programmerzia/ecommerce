@@ -84,6 +84,7 @@ Add a row here before throwing a new code.
 
 | Code | Status | When |
 |---|---|---|
+| `NOTIFICATION_NOT_RESENDABLE` | 409 | Resend of a notification that is not `failed` (a sent message would text the customer twice). |
 | `VALIDATION_FAILED` | 422 | A field failed validation. See `errors`. |
 | `UNAUTHENTICATED` | 401 | Sign in again. |
 | `FORBIDDEN` | 403 | The staff member lacks the permission. |
@@ -104,6 +105,15 @@ Add a row here before throwing a new code.
 | `ACCOUNT_UNAVAILABLE` | 403 | The customer is blocked or deleted. |
 | `INVALID_CREDENTIALS` | 401 | Staff login failed. |
 | `LOCATION_NOT_SERVICEABLE` | 422 | No active delivery zone for that upazila. |
+
+**Engagement and addresses (implemented)**
+
+| Code | Status | When |
+|---|---|---|
+| `REVIEW_NOT_ELIGIBLE` | 422 | `POST /order-items/{id}/review` for a line that is not in a completed (delivered) order of the signed-in customer, or does not exist. |
+| `REVIEW_ALREADY_EXISTS` | 409 | That order line already has a review (edit it with `PUT /reviews/{id}`). |
+| `TICKET_CLOSED` | 422 | A message to a closed support ticket (customer), or a staff reply to one (set the status back first). |
+| `ADDRESS_LIMIT_REACHED` | 422 | The customer already has 10 saved addresses. |
 
 **Catalog (implemented)**
 
@@ -154,7 +164,7 @@ Product and variant invariants (selling above regular, duplicate SKU, duplicate 
 |---|---|---|
 | `CART_EMPTY` | 422 | Calculate, payment methods or place-order with nothing buyable in the cart (no cart, no token, or every line sold out). |
 | `LOCATION_NOT_SERVICEABLE` | 422 | The `upazila_id` is unknown or inactive, or its zone is inactive (same code as Geo). |
-| `COD_NOT_AVAILABLE` | 422 | Place-order with `cod` when the quote refuses it. `errors.reasons`: list of `zone_not_supported`, `product_not_eligible`, `order_value_above_limit` (grand total above the `cod_limit` setting); `errors.cod_limit`: Money. |
+| `COD_NOT_AVAILABLE` | 422 | Place-order with `cod` when the quote refuses it. `errors.reasons`: list of `zone_not_supported`, `product_not_eligible`, `order_value_above_limit` (grand total above the `cod_limit` setting), `order_value_below_minimum` (**new**: grand total below the `cod_min_order` setting when it is above 0); `errors.cod_limit`, `errors.cod_min_order`: Money. |
 | `PAYMENT_METHOD_UNAVAILABLE` | 422 | **New.** Place-order with a method that is switched off in `config/payments.php` or has no provider driver. Today every online method (`bkash`, `nagad`, `card`): launch is COD only. `errors.payment_method`. |
 | `CHECKOUT_TOTAL_CHANGED` | 409 | The server's grand total differs from `expected_total` (a price, the stock-clamped quantity, a delivery fee or a setting changed). `errors.expected_total` echoes what was sent and `errors.quote` is the full new quote (the same shape as `POST /checkout/calculate` `data`). Show it and ask the customer to confirm; resend with the new total and a **new** `Idempotency-Key`. Nothing was written. (The error envelope has no `data`, so the quote travels in `errors`; this replaces "`data` carries the new quote".) |
 | `OUT_OF_STOCK` | 409 | Place-order: a line could not be reserved (someone bought the stock between the quote and the order). `errors.lines` as above. Nothing was written: no order, no reservation, no payment, the cart is unchanged. |
@@ -195,19 +205,33 @@ Every coupon rejection has its own code. Where they surface: `POST /cart/coupon`
 | Code | Status | When |
 |---|---|---|
 | `LAST_SUPER_ADMIN` | 409 | Deactivating, or taking the `super-admin` role from, the only active super admin. Make someone else a super admin first. |
+| `ROLE_PROTECTED` | 409 | Editing `super-admin`, renaming a built-in role, or deleting `admin` / `super-admin`. |
+| `ROLE_IN_USE` | 409 | Deleting a role that staff still hold. `errors.staff_count` says how many. |
 | `CANNOT_CHANGE_OWN_ACCESS` | 409 | A staff member tried to change their own roles or deactivate themselves. |
 | `FORBIDDEN` | 403 | Also: granting or removing `super-admin` (or creating a member with it) without being a super admin. |
 | `PHONE_BLOCKED` | 403 | `POST /checkout/place-order` with `payment_method: cod`, and the customer's phone or the delivery contact's phone is on the COD blocklist. Nothing is written (no order, reservation or coupon use); the cart is untouched. Like every refusal it is replayed for the same `Idempotency-Key`. |
 | `RISK_REVIEW_NOT_PENDING` | 409 | `POST /admin/orders/{id}/risk/clear` on an order that is not flagged, or was already cleared. |
+
+**Returns and refunds (implemented: RET-01..03, PAY-08)**
+
+| Code | Status | When |
+|---|---|---|
+| `ORDER_NOT_DELIVERED` | 422 | **New.** A return for an order with no delivered shipment. `errors.status` is the order status. |
+| `RETURN_WINDOW_CLOSED` | 422 | More than `return_window_days` (setting, 7) have passed since the delivery. `errors.return_eligible_until`. |
+| `RETURN_QUANTITY_EXCEEDED` | 422 | A line asks for more than delivered minus what the order's other returns hold (open returns: requested units; received ones: received units; rejected and cancelled hold nothing). `errors.items: [{ order_item_id, requested, returnable }]`. Checked under a lock on the order row, so two parallel requests cannot both take the last unit. |
+| `INVALID_STATUS_TRANSITION` | 409 | A return move its map does not allow (APP_FLOW §7.4), e.g. receive before approve, cancel after receive, refund a return that is not `received`. `errors: { from, to }`. |
+| `PAYMENT_NOT_COLLECTED` | 409 | **New.** A refund on a payment that was never collected (`pending` COD, `failed`, `cancelled`) or is already fully `refunded`. `errors.status`. |
+| `REFUND_EXCEEDS_PAYMENT` | 422 | The refund would take the payment's refunded total above its amount. `errors: { amount, paid, refunded, refundable }` (Money). Enforced by one conditional `UPDATE payments SET refunded_amount = refunded_amount + :a WHERE ... AND refunded_amount + :a <= amount`. |
+| `REFUND_EXCEEDS_RETURN` | 422 | **New.** `POST /admin/returns/{id}/refund` with an `amount` above the return's `refund_total` (or a return worth 0). `errors: { amount, refund_total }`. |
+| `REFUND_METHOD_UNAVAILABLE` | 422 | **New.** `method: original` for a payment without a refund-capable gateway (every COD payment). Record a manual refund (`bkash`, `nagad`, `bank`, `cash`). |
+| `VALIDATION_FAILED` | 422 | Also: an `order_item_id` that is not in the order (`errors["items.N.order_item_id"]`), received units above the requested quantity. |
 
 **Reserved for the modules to come**
 
 | Code | Status | Module |
 |---|---|---|
 | `PAYMENT_INIT_FAILED`, `PAYMENT_NOT_VERIFIED`, `PAYMENT_ALREADY_COMPLETED` | 422 / 409 | Payments |
-| `REFUND_EXCEEDS_PAYMENT` | 422 | Payments |
 | `COURIER_BOOKING_FAILED` | 422 | Shipping |
-| `RETURN_WINDOW_CLOSED`, `RETURN_QUANTITY_EXCEEDED` | 422 | Returns |
 | `REVIEW_NOT_ELIGIBLE` | 422 | Engagement |
 
 ---
@@ -397,7 +421,7 @@ Every write is audited (`brand.created`, `brand.updated`, `brand.deleted`, `cate
 | GET | `/admin/settings` | `settings.view` | Every known setting with its current value and default. |
 | PUT | `/admin/settings` | `settings.update` | Bulk update: `{ "settings": { "<key>": value, ... } }`. Only known keys; unknown keys and wrong types return `422`. Money is sent as integer poisha. Each changed key is audited (`setting.updated`). |
 
-Keys, types and defaults (from CONTEXT §6): `free_delivery_threshold` money 200000, `cod_limit` money 1500000, `return_window_days` int 7, `cod_review_threshold` money 1000000 (ORD-07: a COD order with a total above it is flagged for manual review; not decided by the business, CONTEXT §6 #5), `vat_rate_bp` int 0 (basis points), `store_name` string, `store_phone`, `store_email`, `store_address` string (empty by default).
+Keys, types and defaults (from CONTEXT §6): `free_delivery_threshold` money 200000, `cod_limit` money 1500000, `return_window_days` int 7, `cod_review_threshold` money 1000000 (ORD-07: a COD order with a total above it is flagged for manual review; not decided by the business, CONTEXT §6 #5), `vat_rate_bp` int 0 (basis points), `vat_inclusive` bool true (prices include VAT; CONTEXT §6 #4), `vat_bin` string (the seller's BIN for invoices), `cod_min_order` money 0 (COD refused below it; 0 = no minimum), `refund_delivery_charge_on_full_return` bool false (RET-03), `store_name` string, `store_phone`, `store_email`, `store_address` string (empty by default).
 
 ```json
 { "key": "free_delivery_threshold", "group": "shipping", "type": "money",
@@ -742,9 +766,9 @@ How the quote is computed (`Checkout\Support\QuoteCalculator`, one pure class):
 - Lines are the cart's buyable lines (`quantity > 0`, already clamped to available stock and the per-line limit). `line_total = unit_price x quantity`; `subtotal = sum(line_total)`.
 - `discount_total` comes from Promotions (`DiscountCalculator`, §5.20), at most the subtotal of the eligible lines, spread over those lines in proportion (`lines[].discount_amount`, largest remainder so the shares add up exactly). Eligible = every line, or for a coupon scoped to products or categories only the lines in scope; the other lines get 0. So `sum(lines[].discount_amount) = discount_total` always.
 - `delivery_charge` is the zone fee of the upazila (Geo), or 0 when `subtotal >= free_delivery_threshold` (setting, ৳2,000 by default; compared with the subtotal **before** discount, as the setting describes) or the coupon gives free delivery. `free_delivery.reason` is `threshold` or `coupon`.
-- `tax_total = sum(lines[].tax_amount)`, each `(line_total - discount_amount) x vat_rate_bp` (setting, 0 by default), rounded half up; VAT is added on top and not charged on delivery. It stays 0 until the owner decides VAT treatment (CONTEXT §6 #4).
-- `grand_total = subtotal - discount_total + delivery_charge + tax_total`.
-- COD is refused, in this order, when the zone has no COD (`zone_not_supported`), a product does not allow it (`product_not_eligible`, the Catalog `cod_allowed` flag), or `grand_total > cod_limit` (setting, ৳15,000; `order_value_above_limit`).
+- VAT (decided as a setting, CONTEXT §6 #4): per line, `taxable = line_total - discount_amount`; not charged on delivery. With `vat_inclusive` on (the default: Bangladeshi retail prices include VAT) `tax_amount = round_half_up(taxable x vat_rate_bp / (10000 + vat_rate_bp))`, the VAT **contained** in the price; with it off `tax_amount = round_half_up(taxable x vat_rate_bp / 10000)`, added on top. `tax_total = sum(lines[].tax_amount)`. `vat_rate_bp` is 0 by default, so the tax is 0 until the owner sets a rate. The quote returns `tax_inclusive` and `vat_rate_bp` so the invoice prints "VAT (included)" or "VAT".
+- `grand_total = subtotal - discount_total + delivery_charge + (tax_inclusive ? 0 : tax_total)`.
+- COD is refused, in this order, when the zone has no COD (`zone_not_supported`), a product does not allow it (`product_not_eligible`, the Catalog `cod_allowed` flag), `grand_total > cod_limit` (setting, ৳15,000; `order_value_above_limit`), or `grand_total < cod_min_order` (setting, 0 = no minimum; `order_value_below_minimum`). `cod.min_order` is returned next to `cod.limit`.
 
 `POST /checkout/calculate` `{ "upazila_id": 10001, "payment_method": "cod" }`, response `200` (`data`):
 
@@ -762,7 +786,7 @@ How the quote is computed (`Checkout\Support\QuoteCalculator`, one pure class):
   "subtotal": {"amount": 100000, "currency": "BDT"},
   "discount_total": {"amount": 0, "currency": "BDT"},
   "delivery_charge": {"amount": 6000, "currency": "BDT"},
-  "tax_total": {"amount": 0, "currency": "BDT"},
+  "tax_total": {"amount": 0, "currency": "BDT"}, "tax_inclusive": true, "vat_rate_bp": 0,
   "grand_total": {"amount": 106000, "currency": "BDT"},
   "free_delivery": { "applied": false, "reason": null, "threshold": {"amount": 200000, "currency": "BDT"} },
   "delivery": {
@@ -772,7 +796,7 @@ How the quote is computed (`Checkout\Support\QuoteCalculator`, one pure class):
     "eta_days": { "min": 1, "max": 2 }
   },
   "coupon": null,
-  "cod": { "available": true, "reasons": [], "limit": {"amount": 1500000, "currency": "BDT"} }
+  "cod": { "available": true, "reasons": [], "limit": {"amount": 1500000, "currency": "BDT"}, "min_order": {"amount": 0, "currency": "BDT"} }
 }
 ```
 
@@ -910,14 +934,17 @@ Cancellation (one server-side Action for the customer, the guest and the admin):
   },
   "subtotal": {"amount": 100000, "currency": "BDT"}, "discount_total": {"amount": 0, "currency": "BDT"},
   "delivery_charge": {"amount": 6000, "currency": "BDT"}, "tax_total": {"amount": 0, "currency": "BDT"},
-  "grand_total": {"amount": 106000, "currency": "BDT"},
+  "tax_inclusive": true, "vat_rate_bp": 0, "grand_total": {"amount": 106000, "currency": "BDT"},
   "coupon_code": null, "delivery_zone_code": "inside_dhaka", "note": "Call before coming",
   "payment": { "id": "01M8E0ZK5W2R8H3V1N6Q4T7YBE", "method": "cod", "status": "pending", "amount": {"amount": 106000, "currency": "BDT"}, "redirect_url": null },
   "shipments": [],
   "timeline": [{ "display_status": "Pending Confirmation", "occurred_at": "2026-11-27T08:10:00+00:00", "note": "Order placed" }],
   "placed_at": "2026-11-27T08:10:00+00:00", "confirmed_at": null, "cancelled_at": null, "cancel_reason": null,
-  "can_cancel": true
+  "can_cancel": true,
+  "return_eligible_until": null
 }
+
+**Added with RET-01 / PAY-08** on the order detail (customer and admin): `tax_inclusive` and `vat_rate_bp` (frozen at placement; a past order never reads the live setting), `return_eligible_until` (delivery time + `return_window_days`, ISO 8601; null while nothing is delivered), and per item `returnable_quantity` (units that can still be returned now; 0 when not delivered or the window has closed). The admin detail also has `refunds: [RefundView]` (shape in §5.27). `payment_status` becomes `partially_refunded` / `refunded` as refunds complete; `display_status` is `Returned` once a return is `received` or `refunded`, and `Refunded` once the payment is fully refunded.
 ```
 
 (The ids above are illustrative.) After cancelling, `status` is `cancelled`, `display_status` `Cancelled`, `payment.status` `cancelled`, `cancel_reason` the reason, `can_cancel` false, and `timeline` gains `{ "display_status": "Cancelled", ..., "note": "<reason>" }`. `shipments` lists the order's parcels, oldest first (`[]` until one is booked; shape in §5.19). The cancel response `message` is "Order cancelled".
@@ -991,6 +1018,7 @@ Notifications (NTF-01, NTF-03). SMS only for now, sent through `SmsGateway` (the
 |---|---|---|---|
 | GET | `/admin/notification-templates` | `notifications.view` | All templates, ordered by event. |
 | PATCH | `/admin/notification-templates/{id}` | `notifications.manage` | Any of `body_en`, `body_bn` (1-320 chars), `is_active`. A placeholder not allowed for the event is `422`. Audited as `notification_template.updated`. |
+| POST | `/admin/notification-logs/{id}/resend` | `notifications.manage` | Re-queues a `failed` row (`409 NOTIFICATION_NOT_RESENDABLE` otherwise). Audited as `notification.resent`. |
 | GET | `/admin/notification-logs` | `notifications.view` | Newest first. Filters: `status` (`queued`, `sent`, `failed`), `event`, `channel`, `recipient` (phone prefix), `per_page`. Paginated envelope. |
 
 Events (`event`): `order.placed`, `order.confirmed`, `order.cancelled` and `shipment.dispatched`, `shipment.out_for_delivery`, `shipment.delivered`, `shipment.returned` (all live; shipment events dedupe per shipment and event). Placeholders: orders `{store} {store_phone} {name} {order_number} {total}`; shipments add `{courier} {tracking_number} {tracking_url}`. `{total}` renders as `Tk1,450` (the taka sign is not a GSM character).
@@ -1009,10 +1037,65 @@ GET /api/v1/admin/notification-logs?status=failed
 { "success": true, "message": "OK", "data": [
   { "id": 41, "channel": "sms", "event": "order.placed", "recipient": "8801711223344", "locale": "bn",
     "body": "Shobuj Shop: আপনার অর্ডার ORD-… পেয়েছি (মোট Tk1,450)। শীঘ্রই নিশ্চিত করব। ধন্যবাদ!",
-    "status": "failed", "provider_message_id": null, "cost": null, "error": "provider down",
+    "status": "failed", "driver": "onecodesoft", "provider_message_id": null, "cost": null, "error": "provider down",
     "sent_at": null, "created_at": "2026-11-28T09:01:12.000000Z" }
 ], "meta": { "current_page": 1, "per_page": 20, "total": 1, "last_page": 1 } }
 ```
+
+### 5.18a Admin: SMS provider settings (NTF-02, NTF-05 reduced)
+
+The admin chooses the SMS driver and credentials; env (`SMS_*`, `backend/.env.example`) is only the default until the first save. Permission `sms.configure` (roles `admin`, `super-admin`) for all three. The token is encrypted at rest and never returned: only `has_token`. Drivers: `log` (default, writes to the log), `null`, `onecodesoft`, `ssl_wireless`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/sms-settings` | The current configuration. |
+| PUT | `/admin/sms-settings` | Any of `driver`, `base_url` (https only; required for `onecodesoft`), `sender_id` (max 30), `sid` (SSL Wireless sender id), `api_token` (blank keeps the stored one), `clear_token` (bool, removes it), `sending_enabled` (master switch: off blocks every message, OTP included), `daily_limit` (int, 0 = unlimited; at the limit non-OTP messages fail with "Daily SMS limit of N reached" while OTP still sends). Audited as `sms_settings.updated` with `token_changed` only. |
+| POST | `/admin/sms-settings/test` | Body `{ phone, message? }`. Sends synchronously through the saved driver (ignores the switch and limit), throttled 10 per minute, audited. Always `200` with the outcome; `422` for a bad phone. |
+
+```json
+GET /api/v1/admin/sms-settings
+{ "success": true, "message": "OK", "data": {
+  "driver": "onecodesoft", "drivers": ["log", "null", "onecodesoft", "ssl_wireless"],
+  "base_url": "https://bulk.example.com", "sender_id": "SHOP", "sid": "", "has_token": true,
+  "sending_enabled": true, "daily_limit": 500, "sent_today": 42 } }
+
+POST /api/v1/admin/sms-settings/test   { "phone": "01711223344" }
+{ "success": true, "message": "OK", "data": { "status": "sent", "provider_ref": "m-123", "error": null } }
+```
+
+Delivery rules: only timeouts and 5xx are retried (3 tries, 30 s then 120 s); a provider rejection is final so a message is never charged twice. The driver, provider reference and error are stored on the `notification_logs` row. `sent_today` counts messages the app sent today (cache counter).
+
+### 5.18b Customer notification inbox (NTF-04)
+
+In-app copy of every order and shipment message for a signed-in customer's own orders (never guest orders). All routes `auth:customer`. Ids are ULIDs (`public_id`). Rows older than 90 days are deleted daily (`notifications:prune-inbox`).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/notifications` | Newest first. `unread=1`, `per_page` (max 50). Paginated envelope; `meta.unread_count` is the customer's total unread. |
+| POST | `/notifications/{id}/read` | Returns the row; `404` for another customer's id. |
+| POST | `/notifications/read-all` | `{ "data": { "updated": 3 } }`. |
+
+```json
+{ "id": "01JD...", "type": "order.placed", "title_en": "Order received", "title_bn": "অর্ডার পেয়েছি",
+  "body_en": "Shobuj Shop: We received your order ORD-... (total Tk1,450). ...", "body_bn": "...",
+  "order_public_id": "01JC...", "read_at": null, "created_at": "2026-11-29T09:01:12.000000Z" }
+```
+
+### 5.18c Public store settings
+
+`GET /settings/public`, no auth, cached (forgotten whenever a setting changes). An allow-list: nothing else is exposed. Money is `{ amount, currency }`.
+
+```json
+{ "success": true, "message": "OK", "data": {
+  "store_name": "Shobuj Shop", "store_name_bn": "সবুজ শপ", "store_phone": "", "store_email": "",
+  "store_address": "", "store_address_bn": "", "whatsapp_number": "",
+  "facebook_url": "", "instagram_url": "", "youtube_url": "", "tiktok_url": "",
+  "topbar_message_en": "", "topbar_message_bn": "", "store_logo_url": "",
+  "free_delivery_threshold": { "amount": 200000, "currency": "BDT" }, "cod_limit": { "amount": 1500000, "currency": "BDT" },
+  "return_window_days": 7, "vat_rate_bp": 0, "vat_inclusive": true, "vat_bin": "" } }
+```
+
+The new keys are editable in `PUT /admin/settings` (group `store`; URLs must be valid links).
 
 ### 5.19 Admin: shipments (manual courier booking)
 
@@ -1159,7 +1242,7 @@ FND-05. Staff are addressed by their numeric `id`. The password hash never leave
 | PATCH | `/admin/staff/{id}` | `staff.manage` | Any of `name`, `email`, `phone`, `password`. A new password revokes the member's tokens (signed out everywhere). Audited `staff.updated` (`password_changed: true`, never the value). Roles and status are not changed here. |
 | PUT | `/admin/staff/{id}/roles` | `roles.manage` | `{ roles: [role names] }` replaces the member's roles (`[]` removes all). The member's tokens stay valid; permissions follow the roles at once. Audited `staff.roles_changed` with `{ roles }` before and after; sending the same roles writes nothing. |
 | POST | `/admin/staff/{id}/deactivate`, `/activate` | `staff.manage` | Deactivating revokes every token and blocks login (`INVALID_CREDENTIALS`). Idempotent; audited `staff.deactivated` / `staff.activated` only when the state changes. |
-| GET | `/admin/roles` | `staff.view` | `[{ name, permissions: [..] }]` for the role picker. `super-admin` lists every permission. |
+| GET | `/admin/roles` | `staff.view` | `[{ name, permissions: [..] }]` for the role picker. Extended in §5.43 (`id`, `is_built_in`, `staff_count`) with role create, update and delete. `super-admin` lists every permission. |
 
 Rules (all in one transaction, super admins locked): nobody changes their own roles or deactivates themselves (`409 CANNOT_CHANGE_OWN_ACCESS`); only a super admin grants or removes `super-admin` (`403 FORBIDDEN`); the last active super admin cannot be deactivated or lose the role (`409 LAST_SUPER_ADMIN`). Only `super-admin` holds `staff.manage` and `roles.manage` by default; `admin` can read staff.
 
@@ -1320,6 +1403,47 @@ Definitions: `orders.pending` = `pending_payment` + `pending_confirmation`; `ord
 
 ---
 
+### 5.24a Admin: reports and exports
+
+RPT-02, RPT-03, RPT-04. All `GET`, all cached for 60 seconds per parameter set (plain arrays; money is `{ "amount": poisha, "currency": "BDT" }`, shares and changes are integer basis points, `null` when the base is 0).
+
+**Filters.** `from`, `to` (`Y-m-d`, Asia/Dhaka days, both inclusive; default the last 30 days; `to` before `from` or more than 366 days answers `422`). Every report answers `period: { from, to, days, timezone }`. Revenue is the dashboard's rule: orders that are not cancelled, by placed time, grand total.
+
+| Path | Permission | Extra filters |
+|---|---|---|
+| `GET /admin/dashboard` | `reports.view` | `from`, `to`: adds `period` and `comparison` (below) to the dashboard of 5.24 |
+| `GET /admin/reports/sales` | `reports.view` | `group=day\|week\|month` (default `day`; weeks start Monday) |
+| `GET /admin/reports/products` | `reports.view` | `group_by=product\|variant`, `category_id` (sub-categories included), `brand_id`, `sort=units\|revenue\|margin` (default `revenue`), `limit` 1 to 100 (default 10) |
+| `GET /admin/reports/categories`, `/brands` | `reports.view` | none |
+| `GET /admin/reports/customers` | `reports.view` | `limit` (top customers, default 10) |
+| `GET /admin/reports/orders`, `/cod`, `/coupons` | `reports.view` | none |
+| `GET /admin/reports/inventory` | `reports.view` | `slow_days` 1 to 365 (default 30), `limit` list length (default 50) |
+| `GET /admin/exports/{type}` | `reports.export` | `type` = `sales`, `products`, `customers`, `orders`, `inventory`, `cod`, `coupons`; the filters of the matching report |
+
+**Dashboard comparison** (added to the 5.24 body; the old fields are unchanged): `period`, and `comparison: { previous_period: {from,to,days,timezone}, revenue: {value: Money, previous: Money, change_bp}, orders: {value, previous, change_bp}, average_order_value: {value: Money, previous: Money, change_bp}, new_customers: {value, previous, change_bp} }` against the period of equal length right before. `new_customers` = registrations.
+
+**Sales** `data`: `{ period, group, series: [ { date, orders, cancelled_orders, gross_sales, discounts, delivery_charges, tax, refunds, refund_count, net_sales, total_revenue, average_order_value } ], totals: { same keys } }`. One row per bucket, empty ones are zeros; `date` is the first day of the bucket. `gross_sales` = item subtotal, `net_sales` = gross - discounts - refunds, `total_revenue` = grand totals, `refunds` = completed refunds by completion day, `cancelled_orders` = cancelled orders by placed day (not in `orders`).
+
+**Products** `data`: `{ period, group_by, sort, limit, items: [ { product_id, variant_id (null per product), sku, name_en, name_bn, variant_label_en, variant_label_bn, units, revenue, cost, gross_margin, margin_bp, units_without_cost } ], no_sales: [ { id, name_en, name_bn, category_id, brand_id } ] }`. From the order item snapshots: `revenue` = line total - item discount, `cost` = `purchase_cost` x units (items without a recorded cost add 0 and are counted in `units_without_cost`). `no_sales`: up to 50 active products published before the period ended that sold nothing in it.
+
+**Categories / brands** `data`: `{ period, total_revenue, rows: [ { id (null = no brand), name_en, name_bn, products_sold, units, revenue, cost, gross_margin, share_bp } ] }` by the product's primary category or brand, biggest first.
+
+**Customers** `data`: `{ period, orders, customers, new_customers, returning_customers, new_share_bp, orders_per_customer ("1.50"), guest_orders, guest_share_bp, registrations, top_customers: [ { phone, name, is_guest, orders, spend, average_order_value, last_order_at, is_new } ] }`. A customer is a phone number; new = first not-cancelled order ever is inside the period.
+
+**Orders** `data`: `{ period, total, by_status: { status: count }, by_payment_method: [ {method, orders, revenue} ], by_zone: [ {code, orders, revenue} ], by_district: [ {district_id, name_en, name_bn, orders, revenue} ], cancellation_reasons: [ {reason, count} ] (cancelled in the period, top 20), timings: { confirmed|dispatched|delivered: { average_minutes, orders } } }`. Orders are those placed in the period (`by_status` counts every status; `revenue` skips cancelled). Timings run from placed time to confirmation, the first shipment pick-up and the first delivery.
+
+**Inventory** `data`: `{ period, valuation: { units_on_hand, at_cost, at_selling_price, units_without_cost }, low_stock: { count, items: [ {variant_id, product_id, sku, name_en, name_bn, on_hand, reserved, available, low_stock_threshold} ] }, out_of_stock: {count, items}, slow_movers: { days, count, items: [ ... + last_sold_at, value_at_cost ] }, movements: [ { type, movements, units_in, units_out, reserved_change } ] }`. Live variants, summed over locations; low and out of stock use the dashboard's definitions; slow movers have stock and no sale for `slow_days` (most stock first); `movements` are ledger totals in the period.
+
+**COD** `data`: `{ period, totals, by_courier: [ {courier, ...} ], by_zone: [ {zone, ...} ] }`, each with `shipments, delivered, returned, in_flight, cancelled, success_bp, return_bp, cod_collected, cod_settled, cod_outstanding, cod_returned, cod_at_risk`. Shipments booked in the period; `cod_collected` = COD amount of delivered parcels, `cod_settled` = of those in a settled COD settlement, `cod_outstanding` = collected - settled, rates over delivered + returned.
+
+**Coupons** `data`: `{ period, totals: { redemptions, discount, delivery_discount }, coupons: [ { code, name_en, name_bn, type, redemptions, released, discount, delivery_discount } ] }` for redemptions made in the period; released ones (order cancelled) are counted apart and not in the sums.
+
+**Exports.** `GET /admin/exports/{type}` streams `text/csv; charset=UTF-8` (a byte order mark first, so Excel shows Bangla), `Content-Disposition: attachment; filename="{type}-{from}-to-{to}.csv"`, chunked, at most 50,000 data rows, money as plain decimals (`1450.00`), text starting with `= + @` or a non-numeric `-` gets a leading `'`. Each export writes an audit row `report.exported`. `orders` has one row per order placed in the period (all statuses) with customer, phone, address, zone, totals, coupon, payment method and status, courier, consignment and shipment status. Unknown type: `404`; no `reports.export`: `403`. Validation errors answer the usual JSON envelope before any streaming starts.
+
+Roles: `reports.view` and `reports.export` go to admin and accounts-manager (super-admin passes every check). Re-run `RolesAndPermissionsSeeder` on an existing database.
+
+---
+
 ### 5.25 COD risk check and phone blocklist (ORD-07, reduced scope)
 
 Only a value limit and a phone blocklist. No scoring from order history and no OTP confirmation yet (CONTEXT §6 #5 stays open).
@@ -1355,6 +1479,249 @@ Row: `{ "id": 4, "phone": "01711223344", "reason": "Refused three parcels", "cre
 
 ---
 
+### 5.40 Saved addresses and sessions (FND-04, FND-07)
+
+All `auth:customer`, always scoped to the signed-in customer (another customer's id is `404`).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/addresses` | Default first, then newest. `data` is a list (at most 10). |
+| POST | `/addresses` | Body below. `201`. The first address becomes the default; `is_default: true` makes this one the default and clears the other. Over 10: `422 ADDRESS_LIMIT_REACHED`. |
+| PUT | `/addresses/{id}` | Same body (full replace). The default cannot be switched off here: make another address the default instead. |
+| DELETE | `/addresses/{id}` | Deleting the default promotes the most recently saved remaining address. |
+| POST | `/addresses/{id}/default` | Makes it the only default. |
+
+```json
+// body
+{ "label": "home", "recipient_name": "Rahim Uddin", "phone": "01712345678",
+  "division_id": 3, "district_id": 18, "upazila_id": 301,
+  "address_line": "House 12, Road 7", "landmark": "Near the mosque", "is_default": false }
+// data
+{ "id": "01J...", "label": "home", "recipient_name": "Rahim Uddin", "phone": "01712345678",
+  "division": { "id": 3, "name_en": "Dhaka", "name_bn": "ঢাকা" },
+  "district": { "id": 18, "name_en": "Dhaka", "name_bn": "ঢাকা" },
+  "upazila":  { "id": 301, "name_en": "Dhanmondi", "name_bn": "ধানমন্ডি" },
+  "address_line": "House 12, Road 7", "landmark": "Near the mosque", "is_default": true,
+  "serviceable": true, "delivery_zone": { "code": "inside_dhaka", "name_en": "Inside Dhaka", "name_bn": "ঢাকার ভিতরে" },
+  "created_at": "2026-11-29T10:00:00+00:00" }
+```
+
+`label` is `home`, `office` or `other`. `upazila_id` is checked through Geo: unknown or switched off is `422 LOCATION_NOT_SERVICEABLE`; a `district_id` or `division_id` that is not the upazila's own is `422 VALIDATION_FAILED` on that field. If an area is switched off after the address was saved, the list still returns it with `serviceable: false`, `delivery_zone: null` and null names. Checkout is unchanged: it still takes an inline address (send the saved one's ids and text).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/auth/sessions` | The customer's unexpired Sanctum tokens, most recently used first: `{ id, device, created_at, last_used_at, expires_at, current }`. `device` is the `device_name` given at sign-in (the user agent is not stored). |
+| DELETE | `/auth/sessions/{id}` | Signs that session out (`id` is the numeric id above). Another customer's id is `404`. |
+| POST | `/auth/sessions/revoke-others` | Signs out every session but the current one: `data: { "revoked": 2 }`. |
+
+Account deletion (`DELETE /auth/account`) is **not built**.
+
+### 5.41 Product reviews (ENG-01, ENG-02)
+
+**Public:** `GET /products/{slug}/reviews?sort=newest|highest|lowest&rating=1..5&page=&per_page=` (default 20, max 50). Approved reviews of an active product only; unknown or inactive slug is `404`. Besides the usual pagination keys, `meta` carries the summary of **all** approved reviews (not just the filtered page):
+
+```json
+{ "meta": { "current_page": 1, "per_page": 20, "total": 2, "last_page": 1,
+            "average": 3.5, "rating_count": 2, "breakdown": { "5": 1, "4": 0, "3": 0, "2": 1, "1": 0 } },
+  "data": [ { "id": "01J...", "rating": 5, "title": "Great", "body": "Works well.", "reviewer": "Rahim U.",
+              "verified_purchase": true,
+              "images": [ { "url": "https://.../review/2026/11/x.jpg", "thumbnail_url": "https://.../x_thumb.jpg" } ],
+              "reply": { "body_en": "Thank you!", "body_bn": "ধন্যবাদ!", "replied_at": "2026-11-29T10:00:00+00:00" },
+              "created_at": "2026-11-29T09:00:00+00:00" } ] }
+```
+
+`reviewer` is the first name plus the first letter of the last name ("Rahim U."; one word stays as is; no name is "Customer"). `reply` is null without a seller reply. `products.rating_avg` / `rating_count` (and the `rating` object on product cards and detail) are recomputed from approved reviews, in the same transaction, on every change of an approved state.
+
+**Customer** (`auth:customer`; another customer's review is `404`):
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/reviews/eligible` | Delivered order lines (order `completed`) not yet reviewed, newest order first: `{ order_item_id, order_number, product: { id, slug, name_en, name_bn }, variant_label_en, variant_label_bn, image_url, ordered_at }`. |
+| GET | `/reviews` | The customer's own reviews, newest first, with `status`. |
+| POST | `/order-items/{id}/review` | `{ rating 1..5, title? (150), body (3..2000), image_ids? (max 5 upload ids) }`. `{id}` is the `order_items.id` the order endpoints return in `items[].id`. `201`. Not delivered or not theirs: `422 REVIEW_NOT_ELIGIBLE`; second review of the line: `409 REVIEW_ALREADY_EXISTS`. |
+| PUT | `/reviews/{id}` | Same body. Leaving `image_ids` out keeps the photos; sending it replaces them. |
+| DELETE | `/reviews/{id}` | Removes the review and its photos. The line can be reviewed again. |
+
+Images are `POST /uploads` ids with `purpose = review`; they must be the customer's own and not yet used (`422` on `images` otherwise). The review resource (`MyReview`) is the public shape plus `status` (`pending`, `approved`, `rejected`, `hidden`), `order_item_id`, `product: { id, slug, name_en, name_bn }`, `updated_at`.
+
+A new review is `pending`, or `approved` at once when setting `reviews_auto_approve` is on (default off). Editing: `approved` goes back to `pending` (stays `approved` under auto-approve), `rejected` becomes `pending` again, `hidden` stays hidden.
+
+**Admin** (`reviews.view` reads, `reviews.moderate` writes; both are on `admin`, `product-manager` also has them):
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/reviews` | Filters `status`, `rating`, `product` (numeric product id), `q` (title or body), `page`, `per_page`. `meta.counts` is `{ pending, approved, rejected, hidden }` over all reviews. Items: `{ id, rating, title, body, status, verified_purchase, product: { id, slug, name_en, name_bn }, customer: { id, name }, images, reply, moderated_by: { id, name } or null, moderated_at, created_at, updated_at }`. |
+| POST | `/admin/reviews/{id}/approve`, `/reject`, `/hide` | No body. Returns the review. Audited `review.approved` etc.; asking for the state it already has changes nothing. |
+| POST | `/admin/reviews/{id}/reply` | `{ reply_en?, reply_bn? }` (at least one, 2000 each): the public seller reply; sending again replaces it. |
+| POST | `/admin/reviews/bulk` | `{ ids: [review ids] (1..100), action: approve|reject|hide }` gives `data: { "updated": n }`. |
+
+### 5.42 Support tickets and the contact form (ENG-03)
+
+Categories: `order`, `payment`, `delivery`, `return`, `product`, `other`; every ticket returns `category: { code, en, bn }`. Statuses: `open`, `pending_customer`, `resolved`, `closed`. Priorities (staff only): `low`, `normal`, `high`, `urgent`.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/support/tickets` | guest or customer | `{ subject (3..200), category, message (5..5000), order_public_id?, name, phone, attachments? }`. A guest must send `name` and `phone` and cannot send `attachments`; a customer's own name and phone are used. `order_public_id` must be an order of the customer, or placed with the phone given (else `422` on that field). `attachments`: up to 3 `POST /uploads` ids with `purpose = support` (customers only). Throttled (5 per minute per customer or IP, `429 RATE_LIMITED`). `201` returns the ticket with its first message; the message names the `ticket_number` (`TKT-` and 8 characters). |
+| GET | `/support/tickets/lookup?number=&phone=` | none | A guest reads a ticket with its number and phone. Not found or wrong phone is `404`. Throttled (10 per minute per IP). |
+| GET | `/support/tickets` | customer | Own tickets, newest activity first, paginated. |
+| GET | `/support/tickets/{id}` | customer | The ticket with `messages` (internal notes never included). |
+| POST | `/support/tickets/{id}/messages` | customer | `{ message (2..5000), attachments? }`. Sets the status to `open`. A closed ticket is `422 TICKET_CLOSED`. |
+| POST | `/support/tickets/{id}/close` | customer | Idempotent. |
+
+```json
+{ "id": "01J...", "ticket_number": "TKT-7KQ2M9XD", "subject": "Where is my parcel?",
+  "category": { "code": "delivery", "en": "Delivery", "bn": "ডেলিভারি" }, "status": "open",
+  "order": { "id": "01J...", "order_number": "ORD-20261129-AB12CD" },
+  "last_message_at": "...", "closed_at": null, "created_at": "...",
+  "messages": [ { "id": 1, "from": "customer", "body": "...", "attachments": [ { "url": "...", "thumbnail_url": "..." } ], "created_at": "..." },
+                { "id": 2, "from": "support", "body": "...", "attachments": [], "created_at": "..." } ] }
+```
+
+**Admin** (`support.view` reads, `support.reply` writes; on `admin` and `customer-support`):
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/support/tickets` | Filters `status`, `category`, `assignee` (staff id, or `none`), `q` (ticket number, subject, name, phone), `page`, `per_page`. `meta.counts` is `{ open, pending_customer, resolved, closed }`. Items: `{ id, ticket_number, subject, category, status, priority, customer: { id, name, phone, is_guest }, order, assigned_to: { id, name } or null, last_message_at, closed_at, created_at }`. |
+| GET | `/admin/support/tickets/{id}` | The same plus `messages: [{ id, author_type (customer|staff), author_id, author_name, is_internal, body, attachments, created_at }]`, internal notes included. |
+| POST | `/admin/support/tickets/{id}/reply` | `{ body }`. `201`, returns the ticket. Sets `pending_customer` and sends the SMS template `support_reply` (`{store}`, `{name}`, `{ticket_number}`) through Notifications after the save; an SMS failure never fails the reply. A closed ticket is `422 TICKET_CLOSED`. |
+| POST | `/admin/support/tickets/{id}/note` | `{ body }`. An internal note: never shown to the customer, no SMS, status unchanged. |
+| PATCH | `/admin/support/tickets/{id}` | Any of `assigned_to` (staff id or null), `status`, `priority`. Closing stamps `closed_at`, leaving `closed` clears it. Audited `support.updated`. |
+
+### 5.26 Returns (RET-01, RET-02, RET-03)
+
+State machine: APP_FLOW §7.4. Every move is a compare-and-set with an `expectedFrom` guard, writes an order history row (`machine = return`, note = the return number) and an audit row, and dispatches its event after commit (`ReturnRequested`, `ReturnApproved`, `ReturnRejected`, `ReturnCancelled`, `ReturnReceived`, `ReturnRefunded`).
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/returns/reasons` | none | `[{ code, label_en, label_bn }]`: `damaged`, `defective`, `wrong_item`, `wrong_size`, `not_as_described`. |
+| POST ⟳ | `/orders/{id}/returns` | customer | Body below. `201` with the return. Rules in order: order is the caller's (`404`), delivered (`ORDER_NOT_DELIVERED`), within the window (`RETURN_WINDOW_CLOSED`), each line within what is returnable (`RETURN_QUANTITY_EXCEEDED`). |
+| POST ⟳ | `/orders/returns` | guest | The same body plus `order_number` and `phone` (the tracking proof; a wrong pair is a generic `404`). 10/min per IP. Guests cannot attach `images` (uploads need an account). |
+| GET | `/returns`, `/returns/{id}` | customer | Own returns, newest first (paginated) / one. |
+| GET | `/admin/returns` | `returns.view` | Filters `status`, `q` (return number, order number, or 4+ digits of the phone), `date_from`, `date_to` (`Y-m-d`, created), `page`, `per_page`. Rows: `{ id, return_number, status, order: { id, order_number }, customer_id, customer_phone, item_count, refund_total, refund_method, created_at, received_at, refunded_at }`. |
+| GET | `/admin/returns/{id}` | `returns.view` | The customer shape plus `customer_id`, `customer_phone`, `reviewed_by(_name)`, `received_by(_name)`, `refunds: [RefundView]`, `next_statuses`. |
+| POST | `/admin/returns/{id}/approve` | `returns.manage` | `{ note? }`. requested -> approved. |
+| POST | `/admin/returns/{id}/reject` | `returns.manage` | `{ reason }` (required, shown to the customer as `review_note`). requested -> rejected; the units become returnable again. |
+| POST | `/admin/returns/{id}/cancel` | `returns.manage` | `{ note? }`. requested / approved / pickup_arranged -> cancelled. |
+| POST ⟳ | `/admin/returns/{id}/receive` | `returns.manage` | `{ items: [{ id (return item id), resellable_quantity, damaged_quantity }], note? }`; an item left out received 0; at least one unit in total; per item at most the requested quantity. approved / pickup_arranged -> received. Resellable units go back to stock (`StockLedger::restock`, a `return` movement referenced `return` / return public id); damaged units are recorded (`damage` movement, `note = "damaged: n ..."`, no counter change); `order_items.returned_quantity` += received. The refund is recomputed on the received units. |
+| POST ⟳ | `/admin/returns/{id}/refund` | `payments.refund` | `{ method, reference?, amount?, note? }`: `method` one of `bkash`, `nagad`, `bank`, `cash` (manual) or `original` (the payment's gateway; refused for COD with `REFUND_METHOD_UNAVAILABLE`); `reference` required for `bkash`, `nagad`, `bank`; `amount` (poisha) defaults to `refund_total` and cannot exceed it (`REFUND_EXCEEDS_RETURN`). A manual refund completes at once and the return moves received -> refunded; a gateway refund stays `pending` and the return moves when it completes. `201` with the admin return. |
+
+`POST /orders/{id}/returns` body:
+
+```json
+{ "items": [{ "order_item_id": 812, "quantity": 1, "reason_code": "damaged", "note": "Box was crushed" }],
+  "images": ["return/2026/11/01jf....jpg"],
+  "refund_method": "bkash", "refund_account_number": "01711223344",
+  "refund_account_name": null, "refund_bank_name": null }
+```
+
+`images`: up to 5 paths of the caller's own unattached uploads with purpose `return` (`POST /uploads`). `refund_method`: `bkash`, `nagad` (account = a Bangladeshi mobile number, stored as `8801XXXXXXXXX`) or `bank` (`refund_account_name` and `refund_bank_name` required).
+
+Response (`data`, customer shape):
+
+```json
+{ "id": "01JF...", "return_number": "RET-7K3M9Q2X", "status": "requested",
+  "order": { "id": "01JE...", "order_number": "ORD-4H8N2P6R" },
+  "items": [{ "id": 31, "order_item_id": 812, "sku": "TS-RED-M", "name_en": "T-shirt", "name_bn": "টি-শার্ট",
+              "variant_label_en": "Red / M", "variant_label_bn": "লাল / M", "quantity": 1,
+              "reason_code": "damaged", "reason_en": "Damaged on arrival", "reason_bn": "পৌঁছানোর সময় ক্ষতিগ্রস্ত", "note": "Box was crushed",
+              "received_quantity": 0, "resellable_quantity": 0, "damaged_quantity": 0,
+              "refund_amount": { "amount": 100000, "currency": "BDT" } }],
+  "images": [{ "path": "return/2026/11/01jf....jpg", "url": "https://...", "thumbnail_url": "https://..." }],
+  "refund_preference": { "method": "bkash", "account_number": "8801711223344", "account_name": null, "bank_name": null },
+  "items_refund_total": { "amount": 100000, "currency": "BDT" }, "delivery_refund": { "amount": 0, "currency": "BDT" },
+  "refund_total": { "amount": 100000, "currency": "BDT" },
+  "review_note": null, "created_at": "2026-11-29T10:00:00+00:00", "reviewed_at": null, "received_at": null,
+  "refunded_at": null, "cancelled_at": null }
+```
+
+**Refund amount** (server-computed from the order item snapshot, `Returns\Support\RefundCalculator`): for a line with quantity `Q`, paid `P = line_total - discount_amount + (tax_inclusive ? 0 : tax_amount)`, units `a .. a+q` (where `a` is what earlier returns already brought back) are worth `floor(P x (a+q) / Q) - floor(P x a / Q)`, so a line's units always add up to exactly what was paid for it. The figure is an estimate at request and final at receive (on the received units). **Delivery charge:** not refunded, unless the setting `refund_delivery_charge_on_full_return` (default false) is on and, with this return, every unit of the order is back for `damaged` or `wrong_item` and no other return carried it already; then `delivery_refund` is the order's delivery charge.
+
+### 5.27 Refunds (PAY-08)
+
+There is no online gateway yet: COD money is given back by hand (bKash, Nagad, bank transfer or cash) and staff record it here. The code is gateway-ready: `method: original` on a payment whose provider has a driver creates a `pending` refund, a queued job calls `PaymentGateway::refund()` after commit and moves it to `completed` (payment settled, `RefundCompleted`) or `failed` (the amount is given back to the refundable balance).
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST ⟳ | `/admin/payments/{id}/refunds` | `payments.refund` | `{ amount (poisha, required), method, reference?, note? }`, rules as for the return refund. `201` with a RefundView. Errors: `PAYMENT_NOT_COLLECTED`, `REFUND_EXCEEDS_PAYMENT`, `REFUND_METHOD_UNAVAILABLE`, `NOT_FOUND`. |
+| GET | `/admin/refunds` | `payments.view` | Newest first. Filters `status` (`pending`, `completed`, `failed`), `method`, `q` (order number or phone), `date_from`, `date_to` (created). Rows: RefundView plus `staff_name`, `order: { id, order_number, customer_name, customer_phone }`, `return_id` (return public id or null). |
+
+RefundView:
+
+```json
+{ "id": "01JG...", "payment_id": "01JE...", "amount": { "amount": 100000, "currency": "BDT" }, "method": "bkash",
+  "status": "completed", "reference": "TRX123ABC", "note": "Sent to customer", "staff_id": 4,
+  "completed_at": "2026-11-29T12:00:00+00:00", "created_at": "2026-11-29T12:00:00+00:00" }
+```
+
+A manual refund: one conditional update of `payments.refunded_amount` (never above the amount, a DB CHECK backs it), a `refunds` row `completed`, a `refund_transactions` row (`provider = manual`, the method and reference in `request_payload`), and the payment moves `paid -> partially_refunded`, or `-> refunded` once completed refunds equal the amount (history row `machine = payment`, audit `refund.created` and `payment.status_changed`), in one `DB::transaction(..., 3)`. `RefundCompleted` is dispatched after commit.
+
+### 5.43 Admin tools: sort, bulk actions, imports and exports
+
+Built together so the admin lists and screens need no extra round trips. Every endpoint is behind a staff token; the permission is checked in the FormRequest (or `can:`) and `403 FORBIDDEN` follows without it. Every write is audited.
+
+**Sorting (all admin lists).** `?sort=` takes a comma list (at most three) of whitelisted keys, `-` in front for descending: `?sort=-grand_total,order_number`. An unknown key is `422 VALIDATION_FAILED` on `errors.sort`; a stable tie-break on the id is always added. Without `sort` each list keeps its old order.
+
+| List | Whitelist | Default |
+|---|---|---|
+| `GET /admin/orders` | `placed_at`, `order_number`, `grand_total`, `status`, `customer_name` | `-placed_at` |
+| `GET /admin/products` | `id`, `created_at`, `updated_at`, `name_en`, `status`, `min_price`, `sold_count` | `-id` |
+| `GET /admin/inventory` | `variant_id`, `on_hand`, `reserved`, `available`, `low_stock_threshold` | `variant_id` |
+| `GET /admin/customers` | `created_at`, `name`, `last_login_at`, `phone` | `-created_at` |
+| `GET /admin/coupons` | `created_at`, `code`, `used_count`, `starts_at`, `ends_at`, `name_en` | `-created_at` |
+| `GET /admin/staff` | `name`, `email`, `created_at`, `last_login_at` | `name` |
+| `GET /admin/banners` | `sort_order`, `placement`, `title_en`, `starts_at`, `ends_at`, `created_at` | placement, sort order |
+| `GET /admin/pages` | `id`, `slug`, `title_en`, `updated_at`, `created_at` | `id` |
+| `GET /admin/home-sections` | `sort_order`, `type`, `created_at` | `sort_order` |
+| `GET /admin/blocked-phones` | `created_at`, `phone` | `-created_at` |
+| `GET /admin/shipments` | `booked_at`, `status`, `cod_amount`, `delivered_at`, `consignment_id` | `-booked_at` |
+| `GET /admin/stock-movements` | `created_at`, `on_hand_delta`, `type` | `-created_at` |
+| `GET /admin/coupons/{id}/redemptions` | `created_at`, `discount_amount` | `-created_at` |
+
+**Bulk shape.** Every bulk endpoint answers `200` with the same body, each item tried on its own (a failure never stops the others):
+
+```json
+{ "success": true, "message": "Bulk action finished", "data": {
+  "action": "confirm", "total": 3, "succeeded": 2, "failed": 1,
+  "results": [
+    { "id": "01J...", "success": true, "message": "Done" },
+    { "id": "01J...", "success": false, "message": "...", "code": "INVALID_STATUS_TRANSITION" }
+  ] } }
+```
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/admin/shipments` | `shipments.view` | Paginated. Filters: `status`, `courier` (code, e.g. `manual`), `zone` (delivery zone code), `date_from`, `date_to` (booked, `Y-m-d`), `q` (consignment id contains, order number starts with, customer phone or name), `cod_unsettled=1` (delivered COD shipments not in any `cod_settlement_items` row), `sort`. `meta.counts` = `{ status: n }` for every status under the same filters **except** `status` (so tabs add up). Row: `{ id, order: { id, order_number, status, customer_name, customer_phone, delivery_zone_code }, courier, courier_name, consignment_id, tracking_url, status, cod_amount, cod_settled, booked_at, picked_up_at, delivered_at }`. |
+| POST | `/admin/shipments/bulk` | `shipments.manage` | `{ ids: [shipment ids, max 100], action: pickup-requested\|picked-up\|in-transit\|out-for-delivery, note? }`. Each shipment goes through `TransitionShipment` (stock commit, events, audit): an illegal move is that item's `INVALID_STATUS_TRANSITION`; a shipment already there succeeds with "Shipment already in that status". Delivered, returned and cancel stay one by one (SHP-10 is the status half only: booking and labels for many orders wait for SHP-05). |
+| POST | `/admin/orders/bulk` | `orders.manage` (`orders.cancel` for cancel) | `{ ids: [order ids, max 100], action: confirm\|process\|cancel, note?, reason (required for cancel) }`. The same actions as the one-by-one endpoints: the item errors are theirs (`INVALID_STATUS_TRANSITION`, `ORDER_NOT_CANCELLABLE`, `NOT_FOUND`). |
+| GET | `/admin/orders` | `orders.view` | New filters: `district_id`, `courier` (code), `has_shipment` (bool), `coupon_code`, `min_total`, `max_total` (poisha), plus `sort`. |
+| GET | `/admin/coupons/{id}/redemptions` | `coupons.view` | Paginated. Filter `state=active\|released` (released = the order was cancelled and the use given back). Row: `{ id, order_id, order_number, customer_phone, discount_amount, delivery_discount, state, redeemed_at, released_at }`. |
+| POST | `/admin/coupons/{id}/duplicate` | `coupons.manage` | `201`, `{ code? }`. A copy with the same terms and scopes, **inactive**, `used_count` 0. Default code `<CODE>-COPY` (then `-COPY2` ...). Audited `coupon.duplicated`. |
+| POST | `/admin/coupons/bulk-generate` | `coupons.manage` | `201`. The fields of a coupon without `code`, plus `prefix` (2-20 of `A-Z 0-9 _ -`) and `count` (1-500). Codes `PREFIX-XXXXXXXX` (8 characters, no 0/O/1/I), unique. Body of `data` is the list of created coupons. One audit row `coupon.bulk_generated`. |
+| GET | `/admin/stock-movements` | `inventory.view` | The ledger across variants, paginated. Filters: `type`, `variant_id`, `sku` (contains, also matches product names), `staff_id`, `date_from`, `date_to`, `sort`. Row: the variant ledger row plus `variant_id`, `sku`, `product_name_en/bn`, `variant_label_en/bn`, `staff_name`. |
+| POST ⟳ | `/admin/inventory/bulk-adjust` | `inventory.adjust` | `{ items: [{ variant_id, quantity, reason }] }` (max 200; `quantity` is a signed change, never 0). Each through the adjust action. Result `id` = variant id; a decrease below what is reserved is `OUT_OF_STOCK`. |
+| POST ⟳ | `/admin/inventory/import` | `inventory.adjust` | `multipart/form-data`: `file` (CSV with `sku,quantity`, UTF-8, max 2000 rows), `mode` = `set` (on hand becomes the quantity) or `add` (the quantity is added, may be negative), `dry_run` (bool). Answer: `{ dry_run, mode, total, valid, unchanged, invalid, applied, rows: [{ row, sku, quantity, variant_id, current, new, status: ok\|unchanged\|applied\|error, code, message }] }`. A dry run writes nothing; a real run applies each valid row (own transaction, ledger and audit row) and reports the rest. Use a new `Idempotency-Key` for the real run after a dry run. |
+| GET | `/admin/inventory` | `inventory.view` | Unchanged, plus `sort`. **Low stock** now uses the setting `low_stock_default_threshold` (int, default 5) for a variant without its own threshold: a row has `effective_low_stock_threshold`, `is_low_stock` = available at or below it, and `?low_stock=1`, the dashboard and `StockAlerts` agree. |
+| GET | `/admin/permissions` | `staff.view` | `[{ module, label_en, label_bn, permissions: [{ name, label_en, label_bn }] }]` grouped by area. |
+| GET | `/admin/roles` | `staff.view` | `[{ id, name, is_built_in, staff_count, permissions }]`. |
+| POST | `/admin/roles` | `roles.manage` | `201`, `{ name (a-z 0-9 -, unique, not super-admin), permissions: [names] }`. Audited `role.created`. |
+| PUT | `/admin/roles/{id}` | `roles.manage` | `{ name, permissions }` replaces both. A built-in role keeps its name (`409 ROLE_PROTECTED`); `super-admin` cannot be changed (`409 ROLE_PROTECTED`); you cannot edit a role you hold (`403 FORBIDDEN`); a permission you do not hold yourself cannot be added (`403 FORBIDDEN`, `errors.permission`). Audited `role.updated`. |
+| DELETE | `/admin/roles/{id}` | `roles.manage` | `409 ROLE_IN_USE` while staff hold it, `409 ROLE_PROTECTED` for `admin` and `super-admin`, `403` for your own role. Audited `role.deleted`. |
+| GET | `/admin/customers/{id}/addresses` | `customers.view` | The customer's saved addresses (the shape of §5.40). |
+| GET | `/admin/products` | `catalog.view` | New filters: `stock=in\|low\|out` (some variant in that state: out = available 0, low = available above 0 and at or below its threshold, in = above), `min_price`, `max_price` (poisha, the product's price range reaches that far), `featured` (bool), plus `sort`. |
+| POST | `/admin/products/bulk` | `catalog.manage` | `{ ids (max 100), action: activate\|deactivate\|delete\|set_category\|set_brand, category_id?, brand_id? }`. `deactivate` archives. `set_brand` with `brand_id: null` removes the brand. Each through the single-product action, so a delete of a product with stock is that item's `VARIANT_HAS_STOCK`. Result `id` = product id. |
+| POST | `/admin/products/{id}/duplicate` | `catalog.manage` | `201`, the new product (admin shape): draft, slug `<slug>-copy` (`-copy-2` ...), SKUs `<sku>-COPY` (`-COPY2` ...), same texts, SEO, categories, brand, attributes and prices, zero stock, not featured, **no images** (files belong to one product). |
+| GET | `/admin/products/export` | `catalog.view` | CSV download, UTF-8 with a BOM, one row per variant, the list filters (`q`, `status`, `category_id`, `brand_id`, `stock`, prices, `featured`, `sort`) apply. Columns: `sku, slug, name_en, name_bn, category_slug, brand_slug, regular_price, selling_price, purchase_cost, status`; prices are taka with two decimals (the one place money is not poisha: it is a spreadsheet). |
+| POST | `/admin/products/import` | `catalog.manage` | `multipart/form-data`: `file` (the export's columns, max 1000 rows, only `sku` is mandatory), `dry_run` (bool). SKU exists: the variant's prices and the product's names, category, brand and status change (filled columns only). SKU is new: a product with that one variant is created (draft unless `status`); it needs `name_en`, `name_bn`, `category_slug`, `regular_price`, `selling_price`. Stock never changes. Answer: `{ dry_run, total, valid, invalid, to_create, to_update, applied, rows: [{ row, sku, action: create\|update, variant_id, status: ok\|applied\|error, message }] }`. |
+| GET | `/sitemap` | none | CMS-03 (reduced). `{ products, categories, brands, pages: [{ slug, updated_at }], generated_at }` of the public items only (active products, categories and brands, published pages). Cached ten minutes. |
+
+**Product SEO.** `meta_title_en`, `meta_title_bn`, `meta_description_en`, `meta_description_bn` on `POST/PATCH /admin/products` and in the admin and public product JSON. The old `meta_title` / `meta_description` of `GET /products/{slug}` stay (they equal the English text); the admin form no longer takes them.
+
+**Delivery zones** (`GET`, `PATCH /admin/delivery-zones/{id}`): each zone exposes and accepts `base_fee` (poisha), `eta_min_days` / `eta_max_days` (shown as `eta_days: { min, max }`), `cod_available` and `is_active`. A PATCH with only one end of the estimate is judged against the stored other end. There is no per-zone free-delivery override or weight tier (SHP-03 reduced); the store-wide `free_delivery_threshold` setting applies.
+
+**Customers.** `AdminCustomerResource` (list, detail, block, unblock) gains `orders_count`, `total_spent` (money, cancelled orders excluded) and `last_order_at`, read through Orders' `CustomerOrders` contract (one query per page).
+
+---
+
 ## 6. Endpoints to build
 
 Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/guest" = works with a customer token or an `X-Guest-Token`.
@@ -1363,12 +1730,9 @@ Paths follow SRS §8 unless noted. ⟳ = requires `Idempotency-Key`. "customer/g
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET POST | `/addresses` | customer | Saved addresses. |
-| PUT DELETE | `/addresses/{id}` | customer | |
-| GET | `/auth/sessions`, DELETE `/auth/sessions/{id}` | customer | List and revoke tokens (SRS §1.4 "view login sessions"). |
 | DELETE | `/auth/account` | customer | Request deletion: anonymise the profile, keep orders. |
 
-Staff management (FND-05, §5.21) and admin customers (FND-12, §5.22) are **built**.
+Saved addresses and sessions are **built** (§5.40). Staff management (FND-05, §5.21) and admin customers (FND-12, §5.22) are **built**.
 
 ### 6.2 Catalog
 
@@ -1406,7 +1770,6 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 | GET POST | `/payments/return/{provider}` | none | Browser return from the gateway. Verifies, then redirects to the storefront result page. |
 | POST | `/payments/webhooks/{provider}` | provider signature | Stored in the inbox, acknowledged with 200, processed on the queue. |
 | GET | `/admin/payments` | `payments.view` | |
-| POST ⟳ | `/admin/payments/{id}/refunds` | `payments.refund` | `{ amount, reason, method }`. Audited. |
 
 ### 6.7 Shipping
 
@@ -1415,7 +1778,6 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/admin/couriers` | `shipments.view` | Enabled couriers with rates. |
-| GET | `/admin/shipments` | `shipments.view` | A list across orders with status and courier filters (not built: staff reach shipments from the order). |
 | POST ⟳ | `/admin/orders/{id}/shipments` with an API courier | `shipments.manage` | SHP-05: the same endpoint, `courier` = an API courier; books on the `couriers` queue and returns the consignment id and tracking URL from the courier. |
 | GET | `/admin/shipments/{id}/label` | `shipments.view` | PDF label. |
 | POST | `/shipping/webhooks/{courier}` | courier signature | Inbox, then queue. |
@@ -1423,27 +1785,15 @@ The public `GET /products`, `GET /products/{slug}`, `q` search and `GET /product
 
 ### 6.8 Returns, reviews, support, content
 
+Reviews and support tickets are **built** (§5.41, §5.42).
+
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST ⟳ | `/orders/{id}/returns` | customer | `{ items: [{ order_item_id, quantity }], reason_code, description, images[] }`. |
-| GET | `/returns`, `/returns/{id}` | customer | |
-| POST | `/admin/returns/{id}/approve`, `/reject`, `/receive` | `returns.manage` | `receive` records condition per item and restocks. |
-| GET | `/products/{slug}/reviews` | none | Approved only, with rating histogram. |
-| POST | `/order-items/{id}/review` | customer | Only for delivered items; one per item. |
-| PUT DELETE | `/reviews/{id}` | customer | Own review. |
-| POST | `/admin/reviews/{id}/approve`, `/reject`, `/hide` | `reviews.moderate` | |
-| GET POST | `/support/tickets`, POST `/support/tickets/{id}/messages` | customer | |
-| GET POST | `/admin/support/tickets...` | `support.view` / `support.reply` | |
-| GET | `/notifications`, POST `/notifications/{id}/read` | customer | In-app inbox. |
+| POST | `/admin/returns/{id}/arrange-pickup` | `returns.manage` | RET-04: book the reverse pickup (approved -> pickup_arranged). Returns and refunds themselves are **built**: §5.26, §5.27. |
+| GET | `/notifications`, POST `/notifications/{id}/read` | customer | In-app inbox: **built**, §5.18b. |
 | POST | `/devices` | customer | Register a push token. |
 | CRUD | `/admin/promotions` (flash sales, PRM-04) | matching permission | Coupons are **built**: §5.20. Banners, home sections, pages and `GET /home` are **built**: §5.23. |
 
 ### 6.9 Reporting
 
-The dashboard (RPT-01) is **built**: §5.24.
-
-| Method | Path | Permission |
-|---|---|---|
-| GET | `/admin/reports/sales`, `/orders`, `/inventory`, `/cod` | `reports.view` |
-
-Exports are generated by a queued job and downloaded from a signed URL.
+The dashboard (RPT-01), the reports (RPT-02, RPT-03) and the CSV exports (RPT-04) are **built**: §5.24 and §5.24a. Not built: scheduled e-mailed reports, vendor reports.

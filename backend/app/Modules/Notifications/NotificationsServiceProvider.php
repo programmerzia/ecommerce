@@ -3,6 +3,7 @@
 namespace App\Modules\Notifications;
 
 use App\Modules\Notifications\Actions\QueueNotification;
+use App\Modules\Notifications\Console\PruneInboxCommand;
 use App\Modules\Notifications\Contracts\Notify;
 use App\Modules\Notifications\Listeners\SendOrderMessage;
 use App\Modules\Notifications\Listeners\SendShipmentMessage;
@@ -26,6 +27,10 @@ class NotificationsServiceProvider extends ModuleServiceProvider
     public function boot(): void
     {
         parent::boot();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([PruneInboxCommand::class]);
+        }
 
         Event::listen(OrderPlaced::class, [SendOrderMessage::class, 'onPlaced']);
         Event::listen(OrderConfirmed::class, [SendOrderMessage::class, 'onConfirmed']);

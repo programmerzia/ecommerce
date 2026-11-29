@@ -2,12 +2,18 @@
 
 namespace App\Modules\Orders\Queries;
 
+use App\Modules\Orders\Http\Requests\ListAdminOrdersRequest;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderAddress;
 use App\Modules\Orders\Models\OrderRiskCheck;
 use App\Modules\Payments\Contracts\OrderPayments;
+use App\Modules\Payments\Contracts\PaymentRefunds;
 use App\Modules\Payments\Contracts\PaymentStatus;
+use App\Modules\Returns\Contracts\ReturnEligibility;
 use App\Modules\Shipping\Contracts\OrderShipments;
 use App\Platform\Http\ApiException;
+use App\Platform\Http\Sorting;
+use App\Platform\Money\Money;
 use App\Platform\Support\BdPhone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +27,12 @@ use Illuminate\Support\Collection;
  */
 class OrderQueries
 {
-    public function __construct(private OrderPayments $payments, private OrderShipments $shipments) {}
+    public function __construct(
+        private OrderPayments $payments,
+        private OrderShipments $shipments,
+        private ReturnEligibility $returns,
+        private PaymentRefunds $refunds,
+    ) {}
 
     /** @throws ApiException NOT_FOUND when the order does not exist or is not this customer's */
     public function ownedBy(int $customerId, string $publicId): Order
@@ -47,7 +58,7 @@ class OrderQueries
             throw new ApiException('NOT_FOUND', __('No order matches those details.'), 404);
         }
 
-        return $this->withShipments($this->withPayments(collect([$order])))->first();
+        return $this->withReturns($this->withShipments($this->withPayments(collect([$order])))->first());
     }
 
     /** @return LengthAwarePaginator<int, Order> */
@@ -66,12 +77,12 @@ class OrderQueries
     }
 
     /**
-     * @param  array{status?: string, payment_method?: string, payment_status?: string, zone?: string, date_from?: string, date_to?: string, q?: string, needs_review?: bool}  $filters
+     * @param  array{status?: string, payment_method?: string, payment_status?: string, zone?: string, date_from?: string, date_to?: string, q?: string, needs_review?: bool, district_id?: int, courier?: string, has_shipment?: bool, coupon_code?: string, min_total?: int, max_total?: int, sort?: string}  $filters
      * @return LengthAwarePaginator<int, Order>
      */
     public function adminPage(array $filters, int $perPage): LengthAwarePaginator
     {
-        $page = Order::query()
+        $query = Order::query()
             ->with(['history:id,order_id,machine,from_status,to_status,note,created_at', 'risk'])
             ->withSum('items as item_count', 'quantity')
             ->when($filters['needs_review'] ?? null, fn (Builder $q) => $q->whereIn('id', OrderRiskCheck::query()->needingReview()->select('order_id')))
@@ -82,8 +93,16 @@ class OrderQueries
             ->when($filters['date_from'] ?? null, fn (Builder $q, string $v) => $q->where('placed_at', '>=', $v.' 00:00:00'))
             ->when($filters['date_to'] ?? null, fn (Builder $q, string $v) => $q->where('placed_at', '<=', $v.' 23:59:59'))
             ->when($filters['q'] ?? null, fn (Builder $q, string $v) => $this->search($q, $v))
-            ->orderByDesc('placed_at')->orderByDesc('id')
-            ->paginate($perPage, [...$this->summaryColumns(), 'customer_name', 'customer_phone', 'delivery_zone_code', 'channel']);
+            ->when($filters['district_id'] ?? null, fn (Builder $q, int $v) => $q->whereIn('id', OrderAddress::query()->where('district_id', $v)->select('order_id')))
+            ->when($filters['courier'] ?? null, fn (Builder $q, string $v) => $q->whereIn('id', $this->shipments->orderIdsWithShipments($v)))
+            ->when(array_key_exists('has_shipment', $filters), fn (Builder $q) => $filters['has_shipment']
+                ? $q->whereIn('id', $this->shipments->orderIdsWithShipments())
+                : $q->whereNotIn('id', $this->shipments->orderIdsWithShipments()))
+            ->when($filters['coupon_code'] ?? null, fn (Builder $q, string $v) => $q->where('coupon_code', strtoupper(trim($v))))
+            ->when(isset($filters['min_total']), fn (Builder $q) => $q->where('grand_total', '>=', Money::fromPoisha((int) $filters['min_total'])->toDecimal()))
+            ->when(isset($filters['max_total']), fn (Builder $q) => $q->where('grand_total', '<=', Money::fromPoisha((int) $filters['max_total'])->toDecimal()));
+        Sorting::apply($query, $filters['sort'] ?? null, ListAdminOrdersRequest::SORTS, '-placed_at');
+        $page = $query->paginate($perPage, [...$this->summaryColumns(), 'customer_name', 'customer_phone', 'delivery_zone_code', 'channel']);
 
         $this->withPayments($page->getCollection());
 
@@ -124,7 +143,19 @@ class OrderQueries
             throw new ApiException('NOT_FOUND', __('Order not found.'), 404);
         }
 
-        return $this->withShipments($this->withPayments(collect([$order])))->first();
+        return $this->withReturns($this->withShipments($this->withPayments(collect([$order])))->first());
+    }
+
+    /**
+     * The detail views' return window (`returnWindow`, from Returns' contract: `return_eligible_until` and each line's
+     * `returnable_quantity`) and refunds (`refunds`, a list of Payments' RefundView).
+     */
+    private function withReturns(Order $order): Order
+    {
+        $order->setRelation('returnWindow', $this->returns->forOrder($order->id));
+        $order->setRelation('refunds', $this->refunds->forOrders([$order->id])[$order->id] ?? []);
+
+        return $order;
     }
 
     /** @return list<string> */

@@ -7,7 +7,9 @@ use App\Modules\Inventory\Console\BackfillStockCounters;
 use App\Modules\Inventory\Console\ExpireReservations;
 use App\Modules\Inventory\Contracts\StockAlerts;
 use App\Modules\Inventory\Contracts\StockLedger;
+use App\Modules\Inventory\Contracts\StockReports;
 use App\Modules\Inventory\Listeners\CreateStockCounter;
+use App\Modules\Inventory\Queries\StockReportQueries;
 use App\Modules\Inventory\Support\DatabaseStockAlerts;
 use App\Modules\Inventory\Support\DatabaseStockLedger;
 use App\Platform\Modules\ModuleServiceProvider;
@@ -19,6 +21,7 @@ class InventoryServiceProvider extends ModuleServiceProvider
     {
         $this->app->bind(StockLedger::class, DatabaseStockLedger::class);
         $this->app->bind(StockAlerts::class, DatabaseStockAlerts::class);   // RPT-01
+        $this->app->bind(StockReports::class, StockReportQueries::class);   // RPT-03
     }
 
     public function boot(): void

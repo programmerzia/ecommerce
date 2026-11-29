@@ -2,6 +2,7 @@
 
 namespace App\Modules\Notifications\Listeners;
 
+use App\Modules\Notifications\Actions\WriteInboxEntry;
 use App\Modules\Notifications\Contracts\Notify;
 use App\Modules\Notifications\Support\MoneyText;
 use App\Modules\Notifications\Support\NotificationEvents;
@@ -22,34 +23,37 @@ class SendOrderMessage implements ShouldQueue
 
     public string $queue = 'notifications';
 
-    public function __construct(private Notify $notify, private OrderNotificationReader $orders) {}
+    public function __construct(private Notify $notify, private OrderNotificationReader $orders, private WriteInboxEntry $inbox) {}
 
     public function onPlaced(OrderPlaced $event): void
     {
-        $this->send(NotificationEvents::ORDER_PLACED, $event->orderId);
+        $this->send(NotificationEvents::ORDER_PLACED, $event->orderId, $event->orderPublicId);
     }
 
     public function onConfirmed(OrderConfirmed $event): void
     {
-        $this->send(NotificationEvents::ORDER_CONFIRMED, $event->orderId);
+        $this->send(NotificationEvents::ORDER_CONFIRMED, $event->orderId, $event->orderPublicId);
     }
 
     public function onCancelled(OrderCancelled $event): void
     {
-        $this->send(NotificationEvents::ORDER_CANCELLED, $event->orderId);
+        $this->send(NotificationEvents::ORDER_CANCELLED, $event->orderId, $event->orderPublicId);
     }
 
-    private function send(string $notification, int $orderId): void
+    private function send(string $notification, int $orderId, string $orderPublicId): void
     {
         $order = $this->orders->find($orderId);
         if ($order === null) {
             return;
         }
 
-        $this->notify->send($notification, $order->customerPhone, [
+        $variables = [
             'name' => $order->customerName,
             'order_number' => $order->orderNumber,
             'total' => MoneyText::format($order->grandTotal),
-        ], $order->customerId, "order:{$orderId}");
+        ];
+
+        $this->notify->send($notification, $order->customerPhone, $variables, $order->customerId, "order:{$orderId}");
+        $this->inbox->handle($notification, $order->customerId, $orderPublicId, $variables, "order:{$orderId}");
     }
 }

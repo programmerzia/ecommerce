@@ -2,46 +2,58 @@
 
 namespace App\Modules\Catalog\Http\Controllers\Admin;
 
+use App\Modules\Catalog\Actions\BulkProducts;
 use App\Modules\Catalog\Actions\CreateProduct;
 use App\Modules\Catalog\Actions\DeleteProduct;
+use App\Modules\Catalog\Actions\DuplicateProduct;
+use App\Modules\Catalog\Actions\ExportProducts;
+use App\Modules\Catalog\Actions\ImportProducts;
 use App\Modules\Catalog\Actions\UpdateProduct;
-use App\Modules\Catalog\Enums\ProductStatus;
+use App\Modules\Catalog\Http\Requests\BulkProductsRequest;
+use App\Modules\Catalog\Http\Requests\ImportProductsRequest;
+use App\Modules\Catalog\Http\Requests\ListAdminProductsRequest;
 use App\Modules\Catalog\Http\Requests\StoreProductRequest;
 use App\Modules\Catalog\Http\Requests\UpdateProductRequest;
 use App\Modules\Catalog\Http\Resources\AdminProductResource;
-use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Queries\AdminProductQuery;
 use App\Platform\Http\ApiResponse;
 use App\Platform\Http\Pagination;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductController
 {
-    public function index(Request $request): JsonResponse
+    public function index(ListAdminProductsRequest $request): JsonResponse
     {
-        $filters = $request->validate([
-            'q' => ['sometimes', 'string', 'max:100'],
-            'status' => ['sometimes', Rule::enum(ProductStatus::class)],
-            'category_id' => ['sometimes', 'integer', 'exists:categories,id'],   // includes its descendants
-            'brand_id' => ['sometimes', 'integer'],
-        ]);
-
-        $products = Product::query()
+        $products = AdminProductQuery::build($request->validated())
             ->with(Product::adminRelations())
-            ->when($filters['q'] ?? null, fn ($query, $q) => $query->where(fn ($w) => $w
-                ->where('name_en', 'like', "%{$q}%")
-                ->orWhere('name_bn', 'like', "%{$q}%")
-                ->orWhere('slug', 'like', "%{$q}%")
-                ->orWhereHas('variants', fn ($v) => $v->where('sku', 'like', "%{$q}%"))))
-            ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
-            ->when($filters['category_id'] ?? null, fn ($query, $id) => $query->inCategoryTree(Category::withTrashed()->findOrFail($id)))
-            ->when($filters['brand_id'] ?? null, fn ($query, $id) => $query->where('brand_id', $id))
-            ->latest('id')
             ->paginate(Pagination::perPage($request));
 
         return ApiResponse::paginated($products, AdminProductResource::class);
+    }
+
+    public function export(ListAdminProductsRequest $request, ExportProducts $action): StreamedResponse
+    {
+        return $action->handle($request->validated());
+    }
+
+    public function import(ImportProductsRequest $request, ImportProducts $action): JsonResponse
+    {
+        $dryRun = $request->boolean('dry_run');
+        $report = $action->handle($request->file('file')->getRealPath(), $dryRun);
+
+        return ApiResponse::success($report, $dryRun ? __('Import checked, nothing was changed') : __('Import finished'));
+    }
+
+    public function bulk(BulkProductsRequest $request, BulkProducts $action): JsonResponse
+    {
+        return ApiResponse::success($action->handle($request->validated()), __('Bulk action finished'));
+    }
+
+    public function duplicate(Product $product, DuplicateProduct $action): JsonResponse
+    {
+        return ApiResponse::created(AdminProductResource::make($action->handle($product)), __('Product duplicated'));
     }
 
     public function store(StoreProductRequest $request, CreateProduct $action): JsonResponse

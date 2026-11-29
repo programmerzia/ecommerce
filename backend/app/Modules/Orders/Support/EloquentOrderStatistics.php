@@ -34,6 +34,17 @@ class EloquentOrderStatistics implements OrderStatistics
         return ['orders' => (int) $row->orders, 'amount' => Money::fromDecimal((string) $row->amount)];
     }
 
+    public function salesBetween(DateTimeInterface $from, DateTimeInterface $to): array
+    {
+        $row = Order::query()->toBase()
+            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->where('placed_at', '>=', $from)->where('placed_at', '<', $to)
+            ->selectRaw('count(*) as orders, coalesce(sum(grand_total), 0) as amount')
+            ->first();
+
+        return ['orders' => (int) $row->orders, 'amount' => Money::fromDecimal((string) $row->amount)];
+    }
+
     public function needingReview(): int
     {
         return OrderRiskCheck::query()->needingReview()->count();

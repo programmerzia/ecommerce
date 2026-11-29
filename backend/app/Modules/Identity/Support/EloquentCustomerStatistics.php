@@ -17,4 +17,9 @@ class EloquentCustomerStatistics implements CustomerStatistics
     {
         return Customer::query()->where('created_at', '>=', $since)->count();
     }
+
+    public function registeredBetween(DateTimeInterface $from, DateTimeInterface $to): int
+    {
+        return Customer::query()->where('created_at', '>=', $from)->where('created_at', '<', $to)->count();
+    }
 }

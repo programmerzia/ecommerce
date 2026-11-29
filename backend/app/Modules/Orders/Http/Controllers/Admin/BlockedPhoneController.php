@@ -12,6 +12,7 @@ use App\Modules\Orders\Http\Resources\BlockedPhoneResource;
 use App\Modules\Orders\Models\BlockedPhone;
 use App\Platform\Http\ApiResponse;
 use App\Platform\Http\Pagination;
+use App\Platform\Http\Sorting;
 use Illuminate\Http\JsonResponse;
 
 /** ORD-07 (reduced scope): the COD phone blocklist. Read with `orders.view`, written with `orders.manage`. */
@@ -29,7 +30,7 @@ class BlockedPhoneController
                     $w->orWhere('phone', 'like', '%'.ltrim($digits, '0').'%');
                 }
             }))
-            ->orderByDesc('id')
+            ->tap(fn ($query) => Sorting::apply($query, $request->validated('sort'), ListBlockedPhonesRequest::SORTS, '-created_at'))
             ->paginate(Pagination::perPage($request));
 
         return ApiResponse::paginated($rows, BlockedPhoneResource::class);

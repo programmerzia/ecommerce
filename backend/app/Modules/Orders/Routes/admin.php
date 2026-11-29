@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('orders')->group(function () {
     Route::get('/', [OrderController::class, 'index'])->middleware('can:orders.view');
+    Route::post('bulk', [OrderController::class, 'bulk']);   // confirm|process: orders.manage, cancel: orders.cancel (FormRequest)
     Route::get('{id}', [OrderController::class, 'show'])->whereUlid('id')->middleware('can:orders.view');
     Route::post('{id}/confirm', [OrderController::class, 'confirm'])->whereUlid('id')->middleware('can:orders.manage');
     Route::post('{id}/process', [OrderController::class, 'process'])->whereUlid('id')->middleware('can:orders.manage');

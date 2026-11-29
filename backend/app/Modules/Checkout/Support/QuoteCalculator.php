@@ -14,9 +14,12 @@ use InvalidArgumentException;
  *               coupon), spread over those lines in proportion to their totals (largest remainder, so the shares
  *               add up to the discount exactly); a line outside the coupon's scope gets 0
  *   delivery  = 0 when the coupon gives free delivery or subtotal >= free_delivery_threshold, else the zone fee
- *   tax       = per line: (line total - line discount) x vat_rate_bp, rounded half up to the poisha
- *   grand     = subtotal - discount + delivery + tax
- *   COD       = unavailable when the zone has no COD, a product does not allow it, or grand > cod_limit
+ *   taxable   = per line: line total - line discount
+ *   tax       = exclusive (vat_inclusive off): taxable x rate / 10000, rounded half up to the poisha, added on top
+ *               inclusive (vat_inclusive on):  taxable x rate / (10000 + rate), rounded half up, already in the price
+ *   grand     = subtotal - discount + delivery + (inclusive ? 0 : tax)
+ *   COD       = unavailable when the zone has no COD, a product does not allow it, grand > cod_limit,
+ *               or grand < cod_min_order (when that is above zero)
  */
 final class QuoteCalculator
 {
@@ -51,7 +54,7 @@ final class QuoteCalculator
         $tax = Money::zero();
         foreach ($in->lines as $i => $line) {
             $lineDiscount = Money::fromPoisha($shares[$i]);
-            $lineTax = $totals[$i]->minus($lineDiscount)->percentage($in->vatRateBp);
+            $lineTax = $this->lineTax($totals[$i]->minus($lineDiscount), $in->vatRateBp, $in->vatInclusive);
             $tax = $tax->plus($lineTax);
             $lines[] = new QuoteLine($line->variant, $line->quantity, $line->variant->unitPrice, $totals[$i], $lineDiscount, $lineTax);
         }
@@ -63,7 +66,10 @@ final class QuoteCalculator
         };
         $delivery = $freeReason === null ? $in->area->baseFee : Money::zero();
 
-        $grand = $subtotal->minus($discount)->plus($delivery)->plus($tax);
+        $grand = $subtotal->minus($discount)->plus($delivery);
+        if (! $in->vatInclusive) {
+            $grand = $grand->plus($tax);
+        }
 
         $cod = [];
         if (! $in->area->codAvailable) {
@@ -77,6 +83,9 @@ final class QuoteCalculator
         }
         if ($grand->greaterThan($in->codLimit)) {
             $cod[] = Quote::COD_ORDER_VALUE;
+        }
+        if ($in->codMinOrder !== null && ! $in->codMinOrder->isZero() && $in->codMinOrder->greaterThan($grand)) {
+            $cod[] = Quote::COD_MIN_ORDER;
         }
 
         return new Quote(
@@ -93,7 +102,31 @@ final class QuoteCalculator
             codLimit: $in->codLimit,
             codUnavailableReasons: $cod,
             itemCount: $itemCount,
+            taxInclusive: $in->vatInclusive,
+            vatRateBp: $in->vatRateBp,
+            codMinOrder: $in->codMinOrder,
         );
+    }
+
+    /**
+     * The VAT of one line. Exclusive: taxable x rate / 10000. Inclusive: the VAT contained in a VAT-inclusive
+     * amount, taxable x rate / (10000 + rate). Both rounded half up to the poisha, in exact integer maths.
+     */
+    public function lineTax(Money $taxable, int $rateBp, bool $inclusive): Money
+    {
+        if ($rateBp <= 0 || $taxable->poisha <= 0) {
+            return Money::zero();
+        }
+        if (! $inclusive) {
+            return $taxable->percentage($rateBp);
+        }
+
+        $numerator = bcmul((string) $taxable->poisha, (string) $rateBp, 0);
+        $denominator = (string) (10000 + $rateBp);
+        $quotient = (int) bcdiv($numerator, $denominator, 0);
+        $remainder = (int) bcmod($numerator, $denominator, 0);
+
+        return Money::fromPoisha(2 * $remainder >= 10000 + $rateBp ? $quotient + 1 : $quotient);
     }
 
     /**

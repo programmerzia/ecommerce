@@ -20,9 +20,13 @@ final readonly class QuoteInput
         public Money $freeDeliveryThreshold,
         /** Setting `cod_limit`: largest grand total payable by COD. */
         public Money $codLimit,
-        /** Setting `vat_rate_bp`: VAT in basis points, added on top of each line after its discount. */
+        /** Setting `vat_rate_bp`: VAT in basis points, on each line after its discount. */
         public int $vatRateBp,
         /** Variant ids the coupon discount belongs to (a scoped coupon); null = every line. */
         public ?array $couponEligibleVariantIds = null,
+        /** Setting `vat_inclusive`: prices already contain the VAT (it is reported, not added). */
+        public bool $vatInclusive = false,
+        /** Setting `cod_min_order`: smallest grand total payable by COD; null or zero = no minimum. */
+        public ?Money $codMinOrder = null,
     ) {}
 }

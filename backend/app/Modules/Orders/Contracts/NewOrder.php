@@ -34,5 +34,8 @@ final readonly class NewOrder
         public Actor $actor,
         /** `EnsureIdempotency::fingerprint()` of the placing request; unique per order. Null for orders not placed over HTTP. */
         public ?string $idempotencyKeyHash = null,
+        /** The VAT mode and rate the quote used, frozen on the order (an invoice never reads the live setting). */
+        public bool $taxInclusive = false,
+        public int $vatRateBp = 0,
     ) {}
 }

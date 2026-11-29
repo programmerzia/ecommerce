@@ -106,6 +106,7 @@ class PlaceOrder
                 throw new ApiException('COD_NOT_AVAILABLE', __('Cash on delivery is not available for this order.'), 422, [
                     'reasons' => $quote->codUnavailableReasons,
                     'cod_limit' => $quote->codLimit,
+                    'cod_min_order' => $quote->codMinOrder ?? Money::zero(),
                 ]);
             }
 
@@ -173,6 +174,8 @@ class PlaceOrder
             deliveryCharge: $quote->deliveryCharge,
             taxTotal: $quote->taxTotal,
             grandTotal: $quote->grandTotal,
+            taxInclusive: $quote->taxInclusive,
+            vatRateBp: $quote->vatRateBp,
             couponCode: $quote->couponCode,
             deliveryZoneCode: $area->zoneCode,
             channel: $data['channel'],

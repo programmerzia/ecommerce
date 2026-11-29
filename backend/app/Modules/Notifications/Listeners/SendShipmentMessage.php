@@ -2,6 +2,7 @@
 
 namespace App\Modules\Notifications\Listeners;
 
+use App\Modules\Notifications\Actions\WriteInboxEntry;
 use App\Modules\Notifications\Contracts\Notify;
 use App\Modules\Notifications\Support\MoneyText;
 use App\Modules\Notifications\Support\NotificationEvents;
@@ -23,7 +24,7 @@ class SendShipmentMessage implements ShouldQueue
 
     public string $queue = 'notifications';
 
-    public function __construct(private Notify $notify, private OrderNotificationReader $orders) {}
+    public function __construct(private Notify $notify, private OrderNotificationReader $orders, private WriteInboxEntry $inbox) {}
 
     public function onDispatched(ShipmentEvent $event): void
     {
@@ -54,13 +55,16 @@ class SendShipmentMessage implements ShouldQueue
 
         $number = $event->trackingNumber;
 
-        $this->notify->send($notification, $order->customerPhone, [
+        $variables = [
             'name' => $order->customerName,
             'order_number' => $order->orderNumber,
             'total' => MoneyText::format($order->grandTotal),
             'courier' => $event->courier,
             'tracking_number' => $number,
             'tracking_url' => $event->trackingUrl ?: $number,
-        ], $order->customerId, 'shipment:'.$event->shipmentId);
+        ];
+
+        $this->notify->send($notification, $order->customerPhone, $variables, $order->customerId, 'shipment:'.$event->shipmentId);
+        $this->inbox->handle($notification, $order->customerId, $event->orderPublicId, $variables, 'shipment:'.$event->shipmentId);
     }
 }

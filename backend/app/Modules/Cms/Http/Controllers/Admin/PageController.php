@@ -12,6 +12,7 @@ use App\Modules\Cms\Http\Resources\PageResource;
 use App\Modules\Cms\Models\Page;
 use App\Platform\Http\ApiResponse;
 use App\Platform\Http\Pagination;
+use App\Platform\Http\Sorting;
 use Illuminate\Http\JsonResponse;
 
 class PageController
@@ -26,7 +27,7 @@ class PageController
                 ->orWhere('title_en', 'like', '%'.addcslashes($v, '%_\\').'%')
                 ->orWhere('title_bn', 'like', '%'.addcslashes($v, '%_\\').'%')))
             ->when(array_key_exists('is_published', $filters), fn ($q) => $q->where('is_published', $filters['is_published']))
-            ->orderBy('id')
+            ->tap(fn ($q) => isset($filters['sort']) ? Sorting::apply($q, $filters['sort'], ListCmsRequest::PAGE_SORTS, 'id', 'id') : $q->orderBy('id'))
             ->paginate(Pagination::perPage($request));
 
         return ApiResponse::paginated($pages, PageResource::class);

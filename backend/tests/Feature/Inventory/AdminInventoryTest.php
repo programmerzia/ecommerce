@@ -67,7 +67,7 @@ describe('list', function () {
             'variant_label_en' => 'V0', 'variant_label_bn' => 'ভি0', 'on_hand' => 10, 'reserved' => 4, 'available' => 6,
             'low_stock_threshold' => 6, 'is_low_stock' => true, 'is_out_of_stock' => false,
         ])->and($rows[0])->toHaveKeys(['product_id', 'thumbnail_url'])
-            ->and($rows[1])->toMatchArray(['variant_id' => $b, 'on_hand' => 0, 'available' => 0, 'low_stock_threshold' => null, 'is_low_stock' => false, 'is_out_of_stock' => true]);
+            ->and($rows[1])->toMatchArray(['variant_id' => $b, 'on_hand' => 0, 'available' => 0, 'low_stock_threshold' => null, 'effective_low_stock_threshold' => 5, 'is_low_stock' => true, 'is_out_of_stock' => true]);   // no threshold of its own: the store default (5) applies (INV-06)
     });
 
     it('filters by text, low stock and out of stock, and paginates', function () {
@@ -77,7 +77,7 @@ describe('list', function () {
         expect(collect($this->getJson(INV.'?q=INV-1')->json('data'))->pluck('variant_id')->all())->toBe([$b])
             ->and(collect($this->getJson(INV.'?q='.urlencode('স্টক'))->json('data'))->pluck('variant_id')->all())->toBe([$a, $b, $c])
             ->and(collect($this->getJson(INV.'?q=zzz')->json('data')))->toBeEmpty()
-            ->and(collect($this->getJson(INV.'?low_stock=1')->json('data'))->pluck('variant_id')->all())->toBe([$c])
+            ->and(collect($this->getJson(INV.'?low_stock=1')->json('data'))->pluck('variant_id')->all())->toBe([$b, $c])   // b: 0 <= the store default of 5
             ->and(collect($this->getJson(INV.'?out_of_stock=1')->json('data'))->pluck('variant_id')->all())->toBe([$b]);
 
         $page = $this->getJson(INV.'?per_page=2&page=2')->assertOk()->json();

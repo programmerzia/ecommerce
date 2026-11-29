@@ -6,7 +6,9 @@ use App\Modules\Orders\Actions\CancelOrder;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderAddress;
 use App\Modules\Orders\Models\OrderItem;
+use App\Modules\Payments\Contracts\RefundView;
 use App\Modules\Payments\Contracts\StartedPayment;
+use App\Modules\Returns\Contracts\ReturnWindow;
 use App\Modules\Shipping\Contracts\ShipmentEventView;
 use App\Modules\Shipping\Contracts\ShipmentView;
 use App\Platform\Media\Media;
@@ -73,6 +75,9 @@ final class OrderPresenter
     /** @return list<array<string, mixed>> frozen lines with prices */
     public static function items(Order $order): array
     {
+        /** @var ReturnWindow|null $window */
+        $window = $order->relationLoaded('returnWindow') ? $order->getRelation('returnWindow') : null;
+
         return $order->getRelation('items')->map(fn (OrderItem $i) => [
             'id' => $i->id,
             'product_id' => $i->product_id,
@@ -89,7 +94,26 @@ final class OrderPresenter
             'discount_amount' => $i->discount_amount,
             'tax_amount' => $i->tax_amount,
             'line_total' => $i->line_total,
+            // RET-01: units that can still be returned now (0 when not delivered or the window has closed).
+            'returnable_quantity' => $window?->returnable[$i->id] ?? 0,
         ])->all();
+    }
+
+    /** RET-01: delivery time + `return_window_days`; null while nothing is delivered. */
+    public static function returnEligibleUntil(Order $order): ?string
+    {
+        /** @var ReturnWindow|null $window */
+        $window = $order->relationLoaded('returnWindow') ? $order->getRelation('returnWindow') : null;
+
+        return $window?->eligibleUntil?->toIso8601String();
+    }
+
+    /** @return list<array<string, mixed>> PAY-08 refunds of the order, oldest first */
+    public static function refunds(Order $order): array
+    {
+        $refunds = $order->relationLoaded('refunds') ? $order->getRelation('refunds') : [];
+
+        return array_map(fn (RefundView $r) => $r->toArray(), $refunds);
     }
 
     /** @return array<string, mixed> */
@@ -117,6 +141,9 @@ final class OrderPresenter
             'discount_total' => $order->discount_total,
             'delivery_charge' => $order->delivery_charge,
             'tax_total' => $order->tax_total,
+            // Frozen at placement: true = the prices contained the VAT (invoice prints "VAT (included)"), false = added on top.
+            'tax_inclusive' => $order->tax_inclusive,
+            'vat_rate_bp' => $order->vat_rate_bp,
             'grand_total' => $order->grand_total,
         ];
     }

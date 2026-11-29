@@ -22,6 +22,7 @@ use App\Modules\Shipping\Events\ShipmentReturned;
 use App\Platform\Money\Money;
 use App\Platform\Settings\Settings;
 use App\Platform\Sms\SmsGateway;
+use App\Platform\Sms\SmsResult;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
@@ -34,12 +35,14 @@ class RecordingSmsGateway implements SmsGateway
 
     public ?Throwable $fail = null;
 
-    public function send(string $phone, string $message): void
+    public function send(string $phone, string $message, bool $otp = false): SmsResult
     {
         if ($this->fail) {
             throw $this->fail;
         }
         $this->sent[] = [$phone, $message];
+
+        return SmsResult::sent('recording', 'ref-1');
     }
 }
 
@@ -157,7 +160,7 @@ describe('admin endpoints', function () {
         actingAsStaff('admin');
 
         $this->getJson('/api/v1/admin/notification-templates')->assertOk()
-            ->assertJsonCount(7, 'data')
+            ->assertJsonCount(8, 'data')
             ->assertJsonPath('data.0.channel', 'sms')
             ->assertJsonPath('data.0.placeholders.0', 'store');
     });

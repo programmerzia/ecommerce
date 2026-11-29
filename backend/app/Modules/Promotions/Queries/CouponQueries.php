@@ -3,7 +3,9 @@
 namespace App\Modules\Promotions\Queries;
 
 use App\Modules\Promotions\Enums\CouponStatus;
+use App\Modules\Promotions\Http\Requests\ListCouponsRequest;
 use App\Modules\Promotions\Models\Coupon;
+use App\Platform\Http\Sorting;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -16,7 +18,7 @@ final class CouponQueries
     {
         $now = now();
 
-        return Coupon::query()->with('scopes:id,coupon_id,scope_type,scope_id')
+        return Coupon::query()->withUsageStats()->with('scopes:id,coupon_id,scope_type,scope_id')
             ->when($filters['q'] ?? null, function ($query, $q) {
                 $like = '%'.addcslashes($q, '\\%_').'%';
                 $query->where(fn ($w) => $w->where('code', 'like', $like)->orWhere('name_en', 'like', $like)->orWhere('name_bn', 'like', $like));
@@ -24,7 +26,7 @@ final class CouponQueries
             ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('type', $type))
             ->when(isset($filters['status']), fn ($query) => $query->withStatus(CouponStatus::from($filters['status']), $now))
             ->when(array_key_exists('is_public', $filters), fn ($query) => $query->where('is_public', (bool) $filters['is_public']))
-            ->latest('id')
+            ->tap(fn ($query) => Sorting::apply($query, $filters['sort'] ?? null, ListCouponsRequest::SORTS, '-created_at'))
             ->paginate($perPage);
     }
 

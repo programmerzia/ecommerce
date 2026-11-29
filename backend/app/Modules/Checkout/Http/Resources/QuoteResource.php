@@ -5,6 +5,7 @@ namespace App\Modules\Checkout\Http\Resources;
 use App\Modules\Checkout\Support\Quote;
 use App\Modules\Checkout\Support\QuoteLine;
 use App\Platform\Media\Media;
+use App\Platform\Money\Money;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -40,6 +41,8 @@ class QuoteResource extends JsonResource
             'discount_total' => $q->discountTotal,
             'delivery_charge' => $q->deliveryCharge,
             'tax_total' => $q->taxTotal,
+            'tax_inclusive' => $q->taxInclusive,
+            'vat_rate_bp' => $q->vatRateBp,
             'grand_total' => $q->grandTotal,
             'free_delivery' => [
                 'applied' => $q->freeDeliveryReason !== null,
@@ -64,6 +67,7 @@ class QuoteResource extends JsonResource
                 'available' => $q->codAvailable(),
                 'reasons' => $q->codUnavailableReasons,
                 'limit' => $q->codLimit,
+                'min_order' => $q->codMinOrder ?? Money::zero(),
             ],
         ];
     }

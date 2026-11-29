@@ -2,7 +2,10 @@
 
 require_once __DIR__.'/../Shipping/ShippingHelpers.php';
 
+use App\Modules\Geo\Models\Upazila;
 use App\Modules\Identity\Models\Customer;
+use App\Modules\Identity\Models\CustomerAddress;
+use App\Modules\Identity\Models\Staff;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -172,5 +175,64 @@ describe('permission', function () {
 
         actingAsCustomer();
         $this->getJson('/api/v1/admin/customers')->assertUnauthorized();
+    });
+});
+
+describe('order totals, sort and addresses', function () {
+    it('puts orders_count, total_spent and last_order_at on every customer row and on block and unblock', function () {
+        [$v] = stockedVariants([20]);
+        [$buyer, $headers] = customerWithToken('8801711000001');
+        $first = placedOrder($headers, [$v => 1]);
+        $second = placedOrder($headers, [$v => 2]);
+        cancelAsOwner($headers, $second['id'])->assertOk();
+        $idle = makeCustomer('8801711000002', ['name' => 'No Orders']);
+        actingAsStaff('super-admin');
+
+        $rows = collect($this->getJson('/api/v1/admin/customers')->assertOk()->json('data'))->keyBy('id');
+        expect($rows[$buyer->public_id])->toMatchArray(['orders_count' => 2, 'total_spent' => $first['grand_total']])
+            ->and($rows[$buyer->public_id]['last_order_at'])->not->toBeNull()
+            ->and($rows[$idle->public_id])->toMatchArray(['orders_count' => 0, 'total_spent' => ['amount' => 0, 'currency' => 'BDT'], 'last_order_at' => null]);
+
+        $blocked = $this->postJson("/api/v1/admin/customers/{$buyer->public_id}/block", ['reason' => 'Fraud'])->assertOk()->json('data');
+        expect($blocked)->toMatchArray(['status' => 'blocked', 'orders_count' => 2, 'total_spent' => $first['grand_total']]);
+        expect($this->postJson("/api/v1/admin/customers/{$buyer->public_id}/unblock")->json('data.orders_count'))->toBe(2)
+            ->and($this->getJson("/api/v1/admin/customers/{$buyer->public_id}")->json('data'))->toMatchArray(['orders_count' => 2])
+            ->and($this->getJson("/api/v1/admin/customers/{$buyer->public_id}")->json('data.stats.orders'))->toBe(2);
+    });
+
+    it('sorts customers by a whitelisted column', function () {
+        actingAsStaff('super-admin');
+        makeCustomer('8801711000001', ['name' => 'Zed']);
+        makeCustomer('8801711000002', ['name' => 'Amir']);
+        $names = fn (string $qs) => array_column($this->getJson('/api/v1/admin/customers'.$qs)->assertOk()->json('data'), 'name');
+
+        expect($names('?sort=name'))->toBe(['Amir', 'Zed'])->and($names('?sort=-name'))->toBe(['Zed', 'Amir']);
+        $this->getJson('/api/v1/admin/customers?sort=email')->assertStatus(422)->assertJsonValidationErrors('sort', 'errors');
+    });
+
+    it('sorts staff', function () {
+        actingAsStaff('super-admin');
+        Staff::create(['name' => 'Aaron', 'email' => 'aaron@example.test', 'password' => 'secret-password']);
+        $names = fn (string $qs) => array_column($this->getJson('/api/v1/admin/staff'.$qs)->assertOk()->json('data'), 'name');
+
+        expect($names('?sort=name')[0])->toBe('Aaron')->and($names('?sort=-name')[0])->toBe('Test Staff')
+            ->and(array_search('Aaron', $names('?sort=-email'), true))->toBeGreaterThan(array_search('Test Staff', $names('?sort=-email'), true));
+        $this->getJson('/api/v1/admin/staff?sort=password')->assertStatus(422);
+    });
+
+    it('lists a customer\'s saved addresses for staff with customers.view', function () {
+        $customer = makeCustomer('8801711000001', ['name' => 'With Address']);
+        $u = Upazila::with('district')->find(upazila());
+        CustomerAddress::query()->create([
+            'customer_id' => $customer->id, 'label' => 'home', 'recipient_name' => 'With Address', 'phone' => '8801711000001', 'division_id' => $u->district->division_id,
+            'district_id' => $u->district_id, 'upazila_id' => $u->id, 'address_line' => 'Road 1, House 2', 'is_default' => true,
+        ]);
+        actingAsStaff('customer-support');
+
+        $rows = $this->getJson("/api/v1/admin/customers/{$customer->public_id}/addresses")->assertOk()->json('data');
+        expect($rows)->toHaveCount(1)->and($rows[0])->toMatchArray(['label' => 'home', 'address_line' => 'Road 1, House 2'])->and($rows[0]['upazila']['name_en'])->toBe('Dhanmondi');
+
+        actingAsStaff('delivery-manager');
+        $this->getJson("/api/v1/admin/customers/{$customer->public_id}/addresses")->assertForbidden();
     });
 });

@@ -27,4 +27,12 @@ interface CustomerOrders
      * @return array{orders: int, cancelled: int, spent: Money, last_order_at: CarbonInterface|null}
      */
     public function summary(int $customerId): array;
+
+    /**
+     * `summary()` for many customers in one query (the admin customer list). A customer with no order gets the empty summary.
+     *
+     * @param  list<int>  $customerIds
+     * @return array<int, array{orders: int, cancelled: int, spent: Money, last_order_at: CarbonInterface|null}>
+     */
+    public function summaries(array $customerIds): array;
 }

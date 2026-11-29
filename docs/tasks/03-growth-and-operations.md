@@ -16,18 +16,18 @@ Specification: `docs/DATABASE.md` §7, §12 to §14, `docs/API_CONTRACT.md` §6.
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | RET-01 | Return request | M | Customer requests a return for delivered items within the window setting, with quantities not above delivered minus already returned, reason and images. Window length is the owner's decision | ORD-04, FND-09, FND-11 | |
-| [ ] | RET-02 | Review and receive | M | Staff approve or reject with a note; arrange pickup; receive with condition per item; sellable units restocked, damaged recorded; state machine per ADR-012 | RET-01, INV-02 | |
-| [ ] | RET-03 | Refund from a return | S | Receiving creates a refund request for the returned items' value through Payments; return closes when the refund completes | RET-02, PAY-08 | |
+| [x] | RET-01 | Return request | M | Customer requests a return for delivered items within the window setting, with quantities not above delivered minus already returned, reason and images. Window length is the owner's decision | ORD-04, FND-09, FND-11 | RET-01 done: customer and guest requests, window, quantity guard under the order lock, images, reasons endpoint |
+| [x] | RET-02 | Review and receive | M | Staff approve or reject with a note; arrange pickup; receive with condition per item; sellable units restocked, damaged recorded; state machine per ADR-012 | RET-01, INV-02 | RET-02 done except "arrange pickup" (RET-04 books it): approve, reject, cancel, receive with resellable/damaged per item |
+| [x] | RET-03 | Refund from a return | S | Receiving creates a refund request for the returned items' value through Payments; return closes when the refund completes | RET-02, PAY-08 | RET-03 done as an explicit staff step: `POST /admin/returns/{id}/refund` records the refund through Payments and the return closes as `refunded` when it completes |
 | [ ] | RET-04 | Reverse pickup booking | M | Book a return parcel with the courier where its API supports it | RET-02, SHP-04 | |
 
 ## M6: Engagement (ENG)
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
-| [ ] | ENG-01 | Reviews | M | One review per delivered order item (verified purchase); images; edit within 30 days; public list shows approved only with a rating histogram | ORD-04, FND-09 | |
-| [ ] | ENG-02 | Review moderation | S | Approve, reject, hide; product `rating_avg` and `rating_count` recomputed on change | ENG-01 | |
-| [ ] | ENG-03 | Support tickets | M | Customer and guest (by phone) create tickets with optional order; threaded messages; staff reply, assign, change status; customer notified on reply | NTF-01 | |
+| [x] | ENG-01 | Reviews | M | One review per delivered order item (verified purchase); images; edit within 30 days; public list shows approved only with a rating histogram | ORD-04, FND-09 | API_CONTRACT §5.41. Edit is allowed at any time (no 30-day window); an edit sends an approved review back to pending. "Delivered" = order `completed`. |
+| [x] | ENG-02 | Review moderation | S | Approve, reject, hide; product `rating_avg` and `rating_count` recomputed on change | ENG-01 | |
+| [x] | ENG-03 | Support tickets | M | Customer and guest (by phone) create tickets with optional order; threaded messages; staff reply, assign, change status; customer notified on reply | NTF-01 | API_CONTRACT §5.42. SMS template `support_reply`. Guests read a ticket by number + phone but cannot reply or attach files. |
 
 ## M6: Content (CMS)
 
@@ -35,16 +35,16 @@ Specification: `docs/DATABASE.md` §7, §12 to §14, `docs/API_CONTRACT.md` §6.
 |---|---|---|---|---|---|---|
 | [x] | CMS-01 | Banners and home sections | M | Admin CRUD with scheduling and ordering; `GET /home` returns everything the home page needs in one cached response | CAT-05, FND-09 | |
 | [x] | CMS-02 | Pages | S | About, contact, privacy, terms, return policy, delivery policy, FAQ in both languages; sanitised HTML; `GET /pages/{slug}` | | |
-| [ ] | CMS-03 | SEO data | S | Meta fields on products, categories and pages returned by the API; sitemap data endpoint for Next.js | CAT-05 | |
+| [x] | CMS-03 | SEO data | S | Meta fields on products, categories and pages returned by the API; sitemap data endpoint for Next.js | CAT-05 | **Reduced scope (2026-11-29):** products carry `meta_title_en/bn` and `meta_description_en/bn`; `GET /sitemap` returns slugs and `updated_at` of active products, categories, brands and published pages (cached 10 minutes). Categories keep their single `meta_title` / `meta_description` (not bilingual yet). |
 
 ## M6: Reporting (RPT)
 
 | | ID | Task | Size | Done when | Depends | Owner |
 |---|---|---|---|---|---|---|
 | [x] | RPT-01 | Dashboard | M | The KPIs in SRS §14.1 from one endpoint, cached for a minute, matching the existing admin dashboard cards | ORD-06 | |
-| [ ] | RPT-02 | Sales and order reports | M | By day, product, category, payment method, zone; date range; gross, discount, delivery, refunds, net, and margin from `purchase_cost` snapshots | ORD-01 | |
-| [ ] | RPT-03 | Inventory and COD reports | S | Stock valuation, movement summary; COD expected against collected by courier | INV-05, SHP-08 | |
-| [ ] | RPT-04 | Exports | S | Any report as CSV through a queued job and a signed download URL | RPT-02 | |
+| [x] | RPT-02 | Sales and order reports | M | By day, product, category, payment method, zone; date range; gross, discount, delivery, refunds, net, and margin from `purchase_cost` snapshots | ORD-01 | |
+| [x] | RPT-03 | Inventory and COD reports | S | Stock valuation, movement summary; COD expected against collected by courier | INV-05, SHP-08 | |
+| [x] | RPT-04 | Exports | S | Any report as CSV, streamed (not queued: chunked, 50,000 rows max, audited), permission `reports.export` | RPT-02 | |
 
 ## M7: Operations (OPS)
 

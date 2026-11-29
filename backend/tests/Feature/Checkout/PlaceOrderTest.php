@@ -136,7 +136,7 @@ describe('place-order: the happy paths', function () {
 
     it('keeps the totals invariant in poisha, with a coupon discount, VAT and the delivery fee', function () {
         [$a, $b, $c] = stockedVariants([9, 9, 9]);
-        Settings::set('vat_rate_bp', 750);
+        Settings::setMany(['vat_rate_bp' => 750, 'vat_inclusive' => false]);
         Settings::set('free_delivery_threshold', 99999999);
         DB::table('product_variants')->where('id', $b)->update(['selling_price' => '333.33']);
         DB::table('coupons')->insert(['code' => 'SAVE', 'name_en' => 'Save', 'name_bn' => 'সেভ', 'type' => 'fixed', 'value' => '100.01', 'created_at' => now(), 'updated_at' => now()]);   // the use is taken at place-order
@@ -278,6 +278,11 @@ describe('place-order: refusals that change nothing', function () {
             public function restock(int $v, int $q, RestockReason $r, ?string $t = null, ?string $i = null, ?int $s = null, ?string $n = null): StockLevel
             {
                 return $this->inner->restock($v, $q, $r, $t, $i, $s, $n);
+            }
+
+            public function recordDamage(int $v, int $q, string $t, string $i, ?int $s = null, ?string $n = null): StockLevel
+            {
+                return $this->inner->recordDamage($v, $q, $t, $i, $s, $n);
             }
 
             public function adjust(int $v, int $d, string $r, ?int $s = null): StockLevel

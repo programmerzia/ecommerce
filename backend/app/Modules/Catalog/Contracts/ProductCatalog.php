@@ -71,4 +71,12 @@ interface ProductCatalog
      * @return list<int>
      */
     public function existingCategoryIds(array $categoryIds): array;
+
+    /**
+     * Live (not removed) variant ids by exact SKU, for CSV imports: SKUs that match nothing are absent. One query.
+     *
+     * @param  list<string>  $skus
+     * @return array<string, int> sku => variant id
+     */
+    public function variantIdsBySku(array $skus): array;
 }

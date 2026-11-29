@@ -14,7 +14,7 @@ class NotificationLog extends Model
 
     protected $fillable = [
         'channel', 'event', 'recipient', 'customer_id', 'locale', 'body', 'status', 'provider_message_id', 'cost', 'error',
-        'dedupe_key', 'sent_at',
+        'dedupe_key', 'sent_at', 'driver',
     ];
 
     protected function casts(): array

@@ -75,3 +75,21 @@ it('stops roles without the permission from changing fees', function () {
     $this->patchJson("/api/v1/admin/delivery-zones/{$zone->id}", ['base_fee' => 1])->assertStatus(403);
     $this->getJson('/api/v1/admin/delivery-zones')->assertStatus(403);
 });
+
+it('shows and accepts every delivery fee rule of a zone', function () {
+    actingAsStaff('delivery-manager');
+    $zone = DeliveryZone::where('code', 'outside_dhaka')->first();
+
+    $listed = collect($this->getJson('/api/v1/admin/delivery-zones')->assertOk()->json('data'))->firstWhere('code', 'outside_dhaka');
+    expect($listed)->toHaveKeys(['base_fee', 'eta_days', 'cod_available', 'is_active']);
+
+    $this->patchJson("/api/v1/admin/delivery-zones/{$zone->id}", ['base_fee' => 13000, 'cod_available' => false, 'eta_min_days' => 3, 'eta_max_days' => 6])
+        ->assertOk()->assertJsonPath('data.base_fee.amount', 13000)->assertJsonPath('data.cod_available', false)->assertJsonPath('data.eta_days', ['min' => 3, 'max' => 6]);
+    expect($zone->refresh()->cod_available)->toBeFalse();
+
+    // A PATCH with one end of the estimate is judged against the stored other end.
+    $this->patchJson("/api/v1/admin/delivery-zones/{$zone->id}", ['eta_max_days' => 2])->assertStatus(422)->assertJsonValidationErrors('eta_max_days', 'errors');
+    $this->patchJson("/api/v1/admin/delivery-zones/{$zone->id}", ['eta_min_days' => 9])->assertStatus(422)->assertJsonValidationErrors('eta_min_days', 'errors');
+    $this->patchJson("/api/v1/admin/delivery-zones/{$zone->id}", ['eta_min_days' => 2])->assertOk();
+    $this->patchJson("/api/v1/admin/delivery-zones/{$zone->id}", ['eta_max_days' => 8])->assertOk()->assertJsonPath('data.eta_days', ['min' => 2, 'max' => 8]);
+});

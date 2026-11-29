@@ -3,8 +3,12 @@
 namespace App\Modules\Payments;
 
 use App\Modules\Payments\Contracts\OrderPayments;
+use App\Modules\Payments\Contracts\PaymentRefunds;
+use App\Modules\Payments\Contracts\PaymentReports;
 use App\Modules\Payments\Contracts\PaymentStatistics;
 use App\Modules\Payments\Listeners\SettleCodOnShipmentOutcome;
+use App\Modules\Payments\Queries\PaymentReportQueries;
+use App\Modules\Payments\Support\EloquentPaymentRefunds;
 use App\Modules\Payments\Support\EloquentPaymentStatistics;
 use App\Modules\Payments\Support\PaymentService;
 use App\Modules\Shipping\Events\ShipmentDelivered;
@@ -18,6 +22,8 @@ class PaymentsServiceProvider extends ModuleServiceProvider
     {
         $this->app->bind(OrderPayments::class, PaymentService::class);
         $this->app->bind(PaymentStatistics::class, EloquentPaymentStatistics::class);   // RPT-01
+        $this->app->bind(PaymentReports::class, PaymentReportQueries::class);   // RPT-02
+        $this->app->bind(PaymentRefunds::class, EloquentPaymentRefunds::class);   // PAY-08
     }
 
     public function boot(): void

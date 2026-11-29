@@ -19,7 +19,7 @@ class Order extends Model
 
     protected $fillable = [
         'public_id', 'order_number', 'idempotency_key_hash', 'customer_id', 'customer_name', 'customer_phone', 'customer_email', 'status',
-        'payment_method', 'subtotal', 'discount_total', 'delivery_charge', 'tax_total', 'grand_total', 'coupon_code',
+        'payment_method', 'subtotal', 'discount_total', 'delivery_charge', 'tax_total', 'grand_total', 'tax_inclusive', 'vat_rate_bp', 'coupon_code',
         'delivery_zone_code', 'channel', 'customer_note', 'placed_at', 'confirmed_at', 'cancelled_at', 'cancel_reason',
     ];
 
@@ -32,6 +32,8 @@ class Order extends Model
             'delivery_charge' => MoneyCast::class,
             'tax_total' => MoneyCast::class,
             'grand_total' => MoneyCast::class,
+            'tax_inclusive' => 'boolean',
+            'vat_rate_bp' => 'integer',
             'placed_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',

@@ -147,6 +147,25 @@ final class DatabaseStockLedger implements StockLedger
         }, self::ATTEMPTS);
     }
 
+    public function recordDamage(int $variantId, int $quantity, string $referenceType, string $referenceId, ?int $staffId = null, ?string $note = null): StockLevel
+    {
+        $this->checkQuantity($quantity);
+        $this->checkReference($referenceType, $referenceId);
+
+        return DB::transaction(function () use ($variantId, $quantity, $referenceType, $referenceId, $staffId, $note) {
+            $locationId = $this->locationId(create: true);
+            $this->ensureCounters([$variantId]);
+            $level = $this->counters($variantId, $locationId);
+
+            DB::table('stock_movements')->insert($this->movement(StockMovementType::Damage, $level, $locationId, 0, 0, [
+                'reference_type' => $referenceType, 'reference_id' => $referenceId, 'staff_id' => $staffId,
+                'note' => mb_substr('damaged: '.$quantity.($note === null || $note === '' ? '' : ' - '.$note), 0, 500),
+            ]));
+
+            return $level;
+        }, self::ATTEMPTS);
+    }
+
     public function adjust(int $variantId, int $delta, string $reason, ?int $staffId = null): StockLevel
     {
         $reason = trim($reason);

@@ -22,6 +22,8 @@ final class NotificationEvents
 
     public const SHIPMENT_RETURNED = 'shipment.returned';
 
+    public const SUPPORT_REPLY = 'support_reply';
+
     private const ORDER = ['store', 'store_phone', 'name', 'order_number', 'total'];
 
     private const SHIPMENT = ['store', 'store_phone', 'name', 'order_number', 'total', 'courier', 'tracking_number', 'tracking_url'];
@@ -37,6 +39,7 @@ final class NotificationEvents
             self::SHIPMENT_OUT_FOR_DELIVERY => self::SHIPMENT,
             self::SHIPMENT_DELIVERED => self::SHIPMENT,
             self::SHIPMENT_RETURNED => self::SHIPMENT,
+            self::SUPPORT_REPLY => ['store', 'store_phone', 'name', 'ticket_number'],
         ];
     }
 

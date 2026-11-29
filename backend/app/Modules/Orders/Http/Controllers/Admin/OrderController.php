@@ -3,12 +3,14 @@
 namespace App\Modules\Orders\Http\Controllers\Admin;
 
 use App\Modules\Orders\Actions\AddOrderNote;
+use App\Modules\Orders\Actions\BulkAdvanceOrders;
 use App\Modules\Orders\Actions\CancelOrder;
 use App\Modules\Orders\Actions\ClearOrderReview;
 use App\Modules\Orders\Actions\StaffAdvanceOrder;
 use App\Modules\Orders\Contracts\Actor;
 use App\Modules\Orders\Http\Requests\AddOrderNoteRequest;
 use App\Modules\Orders\Http\Requests\AdminCancelOrderRequest;
+use App\Modules\Orders\Http\Requests\BulkOrdersRequest;
 use App\Modules\Orders\Http\Requests\ClearOrderReviewRequest;
 use App\Modules\Orders\Http\Requests\ListAdminOrdersRequest;
 use App\Modules\Orders\Http\Requests\TransitionOrderRequest;
@@ -24,9 +26,14 @@ class OrderController
 {
     public function index(ListAdminOrdersRequest $request, OrderQueries $orders): JsonResponse
     {
-        $filters = $request->safe()->only(['status', 'payment_method', 'payment_status', 'zone', 'date_from', 'date_to', 'q', 'needs_review']);
+        $filters = $request->safe()->only(['status', 'payment_method', 'payment_status', 'zone', 'date_from', 'date_to', 'q', 'needs_review', 'district_id', 'courier', 'has_shipment', 'coupon_code', 'min_total', 'max_total', 'sort']);
 
         return ApiResponse::paginated($orders->adminPage($filters, Pagination::perPage($request)), AdminOrderRowResource::class);
+    }
+
+    public function bulk(BulkOrdersRequest $request, BulkAdvanceOrders $action): JsonResponse
+    {
+        return ApiResponse::success($action->handle($request->input('action'), $request->input('ids'), $request->user()->id, $request->input('note'), $request->input('reason')), __('Bulk action finished'));
     }
 
     public function show(string $id, OrderQueries $orders): JsonResponse

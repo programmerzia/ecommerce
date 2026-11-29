@@ -35,4 +35,31 @@ class EloquentCustomerOrders implements CustomerOrders
             'last_order_at' => $row->last_order_at === null ? null : Carbon::parse($row->last_order_at, 'UTC'),
         ];
     }
+
+    public function summaries(array $customerIds): array
+    {
+        $out = [];
+        foreach ($customerIds as $id) {
+            $out[$id] = ['orders' => 0, 'cancelled' => 0, 'spent' => Money::zero(), 'last_order_at' => null];
+        }
+        if ($customerIds === []) {
+            return $out;
+        }
+
+        $cancelled = OrderStatus::Cancelled->value;
+        $rows = Order::query()->toBase()->whereIn('customer_id', $customerIds)->groupBy('customer_id')
+            ->selectRaw('customer_id, count(*) as orders, coalesce(sum(status = ?), 0) as cancelled, '
+                .'coalesce(sum(case when status != ? then grand_total else 0 end), 0) as spent, max(placed_at) as last_order_at', [$cancelled, $cancelled])
+            ->get();
+        foreach ($rows as $row) {
+            $out[(int) $row->customer_id] = [
+                'orders' => (int) $row->orders,
+                'cancelled' => (int) $row->cancelled,
+                'spent' => Money::fromDecimal((string) $row->spent),
+                'last_order_at' => $row->last_order_at === null ? null : Carbon::parse($row->last_order_at, 'UTC'),
+            ];
+        }
+
+        return $out;
+    }
 }

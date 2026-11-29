@@ -2,7 +2,9 @@
 
 namespace App\Modules\Notifications\Http\Controllers\Admin;
 
+use App\Modules\Notifications\Actions\ResendNotification;
 use App\Modules\Notifications\Http\Requests\ListNotificationLogsRequest;
+use App\Modules\Notifications\Http\Requests\ResendNotificationRequest;
 use App\Modules\Notifications\Http\Resources\NotificationLogResource;
 use App\Modules\Notifications\Models\NotificationLog;
 use App\Platform\Http\ApiResponse;
@@ -22,5 +24,10 @@ class NotificationLogController
             ->paginate(Pagination::perPage($request));
 
         return ApiResponse::paginated($logs, NotificationLogResource::class);
+    }
+
+    public function resend(ResendNotificationRequest $request, NotificationLog $log, ResendNotification $action): JsonResponse
+    {
+        return ApiResponse::success(NotificationLogResource::make($action->handle($log)), __('Message queued again'));
     }
 }

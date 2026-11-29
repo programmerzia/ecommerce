@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Route;
 Route::post('orders/{id}/shipments', [ShipmentController::class, 'store'])->whereUlid('id')->middleware(['can:shipments.manage', 'idempotent']);
 
 Route::prefix('shipments')->group(function () {
+    Route::get('/', [ShipmentController::class, 'index'])->middleware('can:shipments.view');
+    Route::post('bulk', [ShipmentController::class, 'bulk'])->middleware('can:shipments.manage');
+
     Route::get('{id}', [ShipmentController::class, 'show'])->whereUlid('id')->middleware('can:shipments.view');
 
     // SHP-11 manual moves, one endpoint per target status.

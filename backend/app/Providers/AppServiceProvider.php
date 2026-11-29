@@ -4,24 +4,20 @@ namespace App\Providers;
 
 use App\Platform\Console\MakeModuleCommand;
 use App\Platform\Console\MakeModuleCrudCommand;
-use App\Platform\Sms\LogSmsGateway;
+use App\Platform\Sms\GuardedSmsGateway;
 use App\Platform\Sms\SmsGateway;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use InvalidArgumentException;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(SmsGateway::class, fn () => match (config('platform.sms.driver')) {
-            'log' => new LogSmsGateway,
-            // 'ssl_wireless' => new SslWirelessSmsGateway(...),  // task NTF-02
-            default => throw new InvalidArgumentException('Unknown SMS_DRIVER ['.config('platform.sms.driver').']'),
-        });
+        // The admin picks the driver and credentials (Settings > SMS); env is the default until then.
+        $this->app->bind(SmsGateway::class, GuardedSmsGateway::class);
     }
 
     public function boot(): void

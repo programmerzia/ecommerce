@@ -30,14 +30,14 @@ it('quotes a guest cart: lines, totals, delivery, ETA and COD', function () {
         ->and($data['delivery']['base_fee']['amount'])->toBe(12000)
         ->and($data['delivery']['eta_days'])->toBe(['min' => 3, 'max' => 5])
         ->and($data['coupon'])->toBeNull()
-        ->and($data['cod'])->toBe(['available' => true, 'reasons' => [], 'limit' => ['amount' => 1500000, 'currency' => 'BDT']])
+        ->and($data['cod'])->toBe(['available' => true, 'reasons' => [], 'limit' => ['amount' => 1500000, 'currency' => 'BDT'], 'min_order' => ['amount' => 0, 'currency' => 'BDT']])
         ->and($data['item_count'])->toBe(2);
 });
 
 it('charges the zone fee below the threshold and adds VAT from the setting, per line', function () {
     [$a] = stockedVariants([5]);
     addLine(asGuest(), $a, 1);
-    Settings::set('vat_rate_bp', 1500);
+    Settings::setMany(['vat_rate_bp' => 1500, 'vat_inclusive' => false]);   // VAT added on top (the inclusive mode: VatAndCodRulesTest)
 
     $data = quote(asGuest(), upazila('Savar'))->assertOk()->json('data');
 
@@ -92,6 +92,7 @@ it('makes COD unavailable with a reason: order value, zone, product flag, disabl
     expect($cod['available'])->toBeFalse()->and($cod['reason'])->toBe($reason);
 })->with([
     'above the COD limit' => [fn () => Settings::set('cod_limit', 105999), 'order_value_above_limit'],
+    'below the COD minimum' => [fn () => Settings::set('cod_min_order', 106001), 'order_value_below_minimum'],
     'zone without COD' => [fn () => DB::table('delivery_zones')->update(['cod_available' => false]), 'zone_not_supported'],
     'product without COD' => [fn () => DB::table('products')->update(['cod_allowed' => false]), 'product_not_eligible'],
     'COD switched off' => [fn () => config(['payments.methods.cod.enabled' => false]), 'method_disabled'],

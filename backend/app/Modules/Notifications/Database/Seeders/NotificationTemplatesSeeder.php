@@ -54,6 +54,10 @@ class NotificationTemplatesSeeder extends Seeder
                 '{store}: Order {order_number} could not be delivered and is coming back to us. We will contact you.',
                 '{store}: অর্ডার {order_number} পৌঁছানো যায়নি, আমাদের কাছে ফিরে আসছে। আমরা যোগাযোগ করব।',
             ],
+            E::SUPPORT_REPLY => [
+                '{store}: We replied to your support request {ticket_number}. Please open your account to read it.',
+                '{store}: আপনার সাপোর্ট অনুরোধ {ticket_number}-এর উত্তর দিয়েছি। পড়তে আপনার অ্যাকাউন্ট দেখুন।',
+            ],
         ];
     }
 }

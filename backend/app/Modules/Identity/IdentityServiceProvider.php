@@ -2,10 +2,12 @@
 
 namespace App\Modules\Identity;
 
+use App\Modules\Identity\Contracts\CustomerDirectory;
 use App\Modules\Identity\Contracts\CustomerLocales;
 use App\Modules\Identity\Contracts\CustomerStatistics;
 use App\Modules\Identity\Contracts\StaffDirectory;
 use App\Modules\Identity\Models\Staff;
+use App\Modules\Identity\Support\EloquentCustomerDirectory;
 use App\Modules\Identity\Support\EloquentCustomerLocales;
 use App\Modules\Identity\Support\EloquentCustomerStatistics;
 use App\Modules\Identity\Support\EloquentStaffDirectory;
@@ -19,6 +21,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
     {
         $this->app->bind(StaffDirectory::class, EloquentStaffDirectory::class);
         $this->app->bind(CustomerLocales::class, EloquentCustomerLocales::class);
+        $this->app->bind(CustomerDirectory::class, EloquentCustomerDirectory::class);   // ENG-01
         $this->app->bind(CustomerStatistics::class, EloquentCustomerStatistics::class);   // RPT-01
     }
 

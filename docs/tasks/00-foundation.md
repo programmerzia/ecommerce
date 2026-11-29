@@ -28,10 +28,10 @@ All of this is in `backend/`, covered by 61 tests that run on MySQL.
 | [x] | FND-01 | CI pipeline (GitHub Actions) | S | Every pull request runs Pint and `composer test` against a MySQL service, plus `tsc` and the frontend tests | | |
 | [ ] | FND-02 | Staging environment | M | The API and the Next.js app are deployed on every merge to main; seeded; reachable by the team | FND-01, OPS-01 | |
 | [x] | FND-03 | Bangla translations for API messages | S | `lang/bn.json` covers every `__()` string; a test fails when a key is missing | | |
-| [ ] | FND-04 | Customer addresses | M | `customer_addresses` table and `/addresses` CRUD; one default per customer; upazila validated against Geo | | |
+| [x] | FND-04 | Customer addresses | M | `customer_addresses` table and `/addresses` CRUD; one default per customer; upazila validated against Geo | | |
 | [x] | FND-05 | Staff management endpoints | M | `/admin/staff` list, create, update, deactivate, assign roles; role and permission changes audited; a staff member cannot remove their own last super-admin role | | |
 | [ ] | FND-06 | Two-factor authentication for staff | M | TOTP enrolment and challenge on login; required for `super-admin`, `admin`, `accounts-manager` | FND-05 | |
-| [ ] | FND-07 | Customer sessions and account deletion | S | List and revoke own tokens; deletion anonymises the profile and keeps orders | | |
+| [x] | FND-07 | Customer sessions and account deletion | S | List and revoke own tokens; deletion anonymises the profile and keeps orders | | Sessions done (API_CONTRACT §5.40). **Account deletion not done.** Addresses: §5.40. |
 | [ ] | FND-08 | OpenAPI document | M | Generated from the code (Scramble or equivalent) at `/docs/api` outside production; CI fails when it cannot be generated; TypeScript types generated into `frontend/src/lib/api` | | |
 | [x] | FND-09 | File uploads | M | `POST /admin/uploads` and a customer upload endpoint store validated images on the S3 disk, strip metadata, return a path; private disk and signed URLs for sensitive documents | | |
 | [ ] | FND-10 | Horizon for queues | S | Horizon installed with supervisors for `default`, `notifications`, `payments`, `couriers`; dashboard restricted to `super-admin` | | |

@@ -16,6 +16,10 @@ Route::get('audit-logs', [AuditLogController::class, 'index'])->middleware('can:
 
 // FND-05 staff management. List, create, update and the role change check their permission in the FormRequest.
 Route::get('roles', [RoleController::class, 'index'])->middleware('can:staff.view');
+Route::get('permissions', [RoleController::class, 'permissions'])->middleware('can:staff.view');
+Route::post('roles', [RoleController::class, 'store']);   // roles.manage is checked in the FormRequest
+Route::put('roles/{role}', [RoleController::class, 'update'])->whereNumber('role');
+Route::delete('roles/{role}', [RoleController::class, 'destroy'])->whereNumber('role')->middleware('can:roles.manage');
 Route::get('staff', [StaffController::class, 'index']);
 Route::post('staff', [StaffController::class, 'store']);
 Route::get('staff/{staff}', [StaffController::class, 'show'])->whereNumber('staff')->middleware('can:staff.view');
@@ -28,5 +32,6 @@ Route::post('staff/{staff}/deactivate', [StaffController::class, 'deactivate'])-
 Route::get('customers', [CustomerController::class, 'index']);
 Route::get('customers/{customer:public_id}', [CustomerController::class, 'show'])->whereUlid('customer')->middleware('can:customers.view');
 Route::get('customers/{customer:public_id}/orders', [CustomerController::class, 'orders'])->whereUlid('customer')->middleware('can:customers.view');
+Route::get('customers/{customer:public_id}/addresses', [CustomerController::class, 'addresses'])->whereUlid('customer')->middleware('can:customers.view');
 Route::post('customers/{customer:public_id}/block', [CustomerController::class, 'block'])->whereUlid('customer');
 Route::post('customers/{customer:public_id}/unblock', [CustomerController::class, 'unblock'])->whereUlid('customer');

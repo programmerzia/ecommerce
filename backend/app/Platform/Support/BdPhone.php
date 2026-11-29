@@ -13,7 +13,8 @@ final class BdPhone
     /** Returns the canonical form, or null when the input is not a valid BD mobile number. */
     public static function normalize(?string $input): ?string
     {
-        $digits = preg_replace('/\D+/', '', (string) $input);
+        $latin = strtr((string) $input, ['০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9']);
+        $digits = preg_replace('/\D+/', '', $latin);
 
         $candidate = match (true) {
             strlen($digits) === 11 && str_starts_with($digits, '01') => '88'.$digits,

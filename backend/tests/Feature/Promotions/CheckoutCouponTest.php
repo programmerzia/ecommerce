@@ -23,7 +23,7 @@ function assertQuoteInvariant(array $q): void
 describe('quote', function () {
     it('shows a percentage discount, spread over the lines, with VAT after the discount', function () {
         [$a, $b] = stockedVariants([9, 9]);
-        Settings::set('vat_rate_bp', 750);
+        Settings::setMany(['vat_rate_bp' => 750, 'vat_inclusive' => false]);
         Settings::set('free_delivery_threshold', 99999999);
         setSellingPrice($b, '333.33');
         makeCoupon(['code' => 'EID10', 'type' => 'percentage', 'value' => null, 'value_bps' => 1000, 'max_discount_amount' => 50000]);
@@ -96,7 +96,7 @@ describe('quote', function () {
 describe('place-order', function () {
     it('takes a use, writes the redemption and freezes the discount on the order', function () {
         [$a, $b] = stockedVariants([9, 9]);
-        Settings::set('vat_rate_bp', 500);
+        Settings::setMany(['vat_rate_bp' => 500, 'vat_inclusive' => false]);
         makeCoupon(['code' => 'SAVE200', 'usage_limit' => 10]);
         addLine(asGuest(), $a, 1);
         addLine(asGuest(), $b, 2);

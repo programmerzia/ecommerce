@@ -148,6 +148,8 @@ class CreateOrder implements OrderWriter
                     'delivery_charge' => $d->deliveryCharge,
                     'tax_total' => $d->taxTotal,
                     'grand_total' => $d->grandTotal,
+                    'tax_inclusive' => $d->taxInclusive,
+                    'vat_rate_bp' => $d->vatRateBp,
                     'coupon_code' => $d->couponCode,
                     'delivery_zone_code' => $d->deliveryZoneCode,
                     'channel' => $d->channel,
@@ -221,7 +223,8 @@ class CreateOrder implements OrderWriter
             $tax = $tax->plus($item->taxAmount);
         }
 
-        $grand = $d->subtotal->minus($d->discountTotal)->plus($d->deliveryCharge)->plus($d->taxTotal);
+        // VAT-inclusive prices already contain the tax: it is reported, not added.
+        $grand = $d->subtotal->minus($d->discountTotal)->plus($d->deliveryCharge)->plus($d->taxInclusive ? Money::zero() : $d->taxTotal);
         if (! $subtotal->equals($d->subtotal) || ! $discount->equals($d->discountTotal) || ! $tax->equals($d->taxTotal) || ! $grand->equals($d->grandTotal)) {
             throw new LogicException('Order totals do not add up.');
         }

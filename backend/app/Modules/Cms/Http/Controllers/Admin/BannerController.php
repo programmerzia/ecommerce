@@ -12,6 +12,7 @@ use App\Modules\Cms\Http\Resources\BannerResource;
 use App\Modules\Cms\Models\Banner;
 use App\Platform\Http\ApiResponse;
 use App\Platform\Http\Pagination;
+use App\Platform\Http\Sorting;
 use Illuminate\Http\JsonResponse;
 
 class BannerController
@@ -31,7 +32,9 @@ class BannerController
                 'scheduled' => $q->where('is_active', true)->where('starts_at', '>', now()),
                 'expired' => $q->where('is_active', true)->where('ends_at', '<=', now()),
             })
-            ->orderBy('placement')->orderBy('sort_order')->orderBy('id')
+            ->tap(fn ($q) => isset($filters['sort'])
+                ? Sorting::apply($q, $filters['sort'], ListCmsRequest::BANNER_SORTS, 'sort_order', 'id')
+                : $q->orderBy('placement')->orderBy('sort_order')->orderBy('id'))
             ->paginate(Pagination::perPage($request));
 
         return ApiResponse::paginated($banners, BannerResource::class);

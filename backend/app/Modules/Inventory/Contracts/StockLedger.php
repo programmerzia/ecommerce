@@ -89,6 +89,13 @@ interface StockLedger
     public function restock(int $variantId, int $quantity, RestockReason $reason, ?string $referenceType = null, ?string $referenceId = null, ?int $staffId = null, ?string $note = null): StockLevel;
 
     /**
+     * Records units that came back damaged (a customer return, RET-02): a `damage` movement that changes no
+     * counter (on_hand_delta 0, reserved_delta 0; the units never re-enter sellable stock). The quantity is
+     * written in the note as `damaged: <n>`. Not idempotent by itself: the caller's state transition guards it.
+     */
+    public function recordDamage(int $variantId, int $quantity, string $referenceType, string $referenceId, ?int $staffId = null, ?string $note = null): StockLevel;
+
+    /**
      * Manual count correction: on_hand += delta (delta != 0). A decrease never goes below what is
      * reserved (`WHERE on_hand - reserved >= |delta|`). Requires a reason; writes an `adjustment`
      * movement and an `inventory.adjusted` audit row. Permission checks belong to the endpoint (INV-05).

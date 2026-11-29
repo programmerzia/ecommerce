@@ -128,10 +128,10 @@ From SRS §18. Each has a safe default so development is not blocked, and each b
 | 1 | Payment provider: an aggregator, direct bKash and Nagad, or both | Fake gateway driver for development | PAY-03 |
 | 2 | First courier: Steadfast or Pathao | None; booking is manual | SHP-04 |
 | 3 | SMS provider and monthly budget | SMS written to the log | NTF-02 |
-| 4 | VAT: are prices VAT-inclusive, and must invoices show it | Tax stored as zero | CHK-03, ORD-08 |
+| 4 | VAT: are prices VAT-inclusive, and must invoices show it | **Decided as a setting, default inclusive** (2026-11-29): `vat_inclusive` (true: prices contain the VAT, the invoice prints "VAT (included)" and the total does not change; false: VAT added on top), `vat_rate_bp` (0 until the owner sets the rate), `vat_bin` (the seller's BIN on invoices). Each order freezes the mode and rate. | CHK-03, ORD-08 |
 | 5 | COD: maximum order value, and above what value an OTP confirmation is required | ৳15,000 limit (CONTEXT §4); confirmation by staff | ORD-07 |
 | 6 | Return window and what is returnable | 7 days, damaged, defective or incorrect items | RET-01 |
-| 7 | Refund timeline and methods for COD orders | Manual refund recorded by accounts | PAY-08 |
+| 7 | Refund timeline and methods for COD orders | Manual refund recorded by accounts (bKash, Nagad, bank or cash, with the transaction reference; PAY-08 built). The delivery charge is not refunded unless `refund_delivery_charge_on_full_return` is on and the whole order comes back damaged or wrong | PAY-08 |
 | 8 | Delivery fees by weight, and the free-delivery threshold | Zone fee only; threshold ৳2,000 as shown on the storefront | SHP-03 |
 | 9 | One warehouse or several at launch | One (`MAIN`); the schema supports several | INV-01 |
 | 10 | Search engine (ADR-020) | To be chosen | CAT-07 |

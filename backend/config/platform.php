@@ -8,8 +8,15 @@ return [
     'business_timezone' => env('BUSINESS_TIMEZONE', 'Asia/Dhaka'),
 
     'sms' => [
-        // log | <provider> - add a driver in App\Platform\Sms and map it in AppServiceProvider.
+        // Defaults only: once an admin saves Settings > SMS, the sms_settings row wins (see SmsConfig).
+        // driver: log | null | onecodesoft | ssl_wireless
         'driver' => env('SMS_DRIVER', 'log'),
+        'base_url' => env('SMS_BASE_URL', ''),
+        'sender_id' => env('SMS_SENDER_ID', ''),
+        'sid' => env('SMS_SID', ''),
+        'api_token' => env('SMS_API_TOKEN', ''),
+        'sending_enabled' => (bool) env('SMS_SENDING_ENABLED', true),
+        'daily_limit' => (int) env('SMS_DAILY_LIMIT', 0),
     ],
 
     'otp' => [
@@ -43,8 +50,8 @@ return [
         // Sniffed MIME type => stored extension. SVG is deliberately absent.
         'mimes' => ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'],
         'purposes' => [
-            'staff' => ['product', 'brand', 'category', 'banner', 'review', 'return'],
-            'customer' => ['review', 'return'],
+            'staff' => ['product', 'brand', 'category', 'banner', 'review', 'return', 'support'],
+            'customer' => ['review', 'return', 'support'],
         ],
         // Stored images are scaled down so the long edge is at most this many pixels (never up),
         // and a thumbnail with this long edge is written next to each one as {name}_thumb.{ext}.

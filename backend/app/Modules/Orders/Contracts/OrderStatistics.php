@@ -26,6 +26,13 @@ interface OrderStatistics
      */
     public function sales(?DateTimeInterface $since = null): array;
 
+    /**
+     * Same as `sales` for a closed period: placed at or after `$from` and before `$to` (RPT-02 comparisons).
+     *
+     * @return array{orders: int, amount: Money}
+     */
+    public function salesBetween(DateTimeInterface $from, DateTimeInterface $to): array;
+
     /** Orders a risk check flagged for manual review (ORD-07) that nobody has cleared yet. */
     public function needingReview(): int;
 }

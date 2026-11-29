@@ -51,6 +51,14 @@ class Coupon extends Model
         return $this->hasMany(CouponRedemption::class);
     }
 
+    /** Adds `redeemed_count` and `redeemed_discount` (the redemptions not given back yet) as attributes. */
+    public function scopeWithUsageStats(Builder $query): Builder
+    {
+        $live = fn ($q) => $q->whereNull('released_at');
+
+        return $query->withCount(['redemptions as redeemed_count' => $live])->withSum(['redemptions as redeemed_discount' => $live], 'discount_amount');
+    }
+
     /** Switched on, inside the window and with uses left at `$now`: what a customer could apply. */
     public function scopeUsableAt(Builder $query, CarbonInterface $now): Builder
     {

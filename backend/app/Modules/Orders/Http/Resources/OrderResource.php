@@ -38,6 +38,7 @@ class OrderResource extends JsonResource
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'cancel_reason' => $this->cancel_reason,
             'can_cancel' => OrderPresenter::canCancel($this->resource),
+            'return_eligible_until' => OrderPresenter::returnEligibleUntil($this->resource),
         ];
     }
 }

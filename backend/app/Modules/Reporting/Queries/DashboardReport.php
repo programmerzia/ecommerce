@@ -7,7 +7,10 @@ use App\Modules\Identity\Contracts\CustomerStatistics;
 use App\Modules\Inventory\Contracts\StockAlerts;
 use App\Modules\Orders\Contracts\OrderStatistics;
 use App\Modules\Payments\Contracts\PaymentStatistics;
+use App\Modules\Reporting\Support\ReportRange;
+use App\Modules\Reporting\Support\Reports;
 use App\Modules\Shipping\Contracts\DeliveryStatistics;
+use App\Platform\Money\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 
@@ -26,11 +29,14 @@ final class DashboardReport
     public const PERFORMANCE_DAYS = 30;
 
     /** @return array<string, mixed> */
-    public static function get(): array
+    public static function get(?ReportRange $range = null): array
     {
-        return Cache::remember(self::CACHE_KEY, self::TTL_SECONDS,
+        // The default (last 30 days) keeps the plain key; an explicit range gets its own.
+        $key = $range === null ? self::CACHE_KEY : self::CACHE_KEY.':'.$range->key();
+
+        return Cache::remember($key, self::TTL_SECONDS,
             // Plain arrays only: the cache refuses to unserialize objects such as Money.
-            fn () => json_decode(json_encode(self::build(), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR));
+            fn () => json_decode(json_encode(self::build($range ?? ReportRange::make()), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR));
     }
 
     public static function forget(): void
@@ -39,7 +45,7 @@ final class DashboardReport
     }
 
     /** @return array<string, mixed> */
-    private static function build(): array
+    private static function build(ReportRange $range): array
     {
         $now = CarbonImmutable::now();
         $zone = (string) config('platform.business_timezone');
@@ -62,6 +68,8 @@ final class DashboardReport
         return [
             'generated_at' => $now->toIso8601String(),
             'timezone' => $zone,
+            'period' => $range->toArray(),
+            'comparison' => self::comparison($range),
             'sales' => [
                 'today' => ['amount' => $salesToday['amount'], 'orders' => $salesToday['orders']],
                 'month' => ['amount' => $salesMonth['amount'], 'orders' => $salesMonth['orders']],
@@ -101,6 +109,32 @@ final class DashboardReport
                 'success_bp' => $delivery['success_bp'],
                 'average_hours' => $delivery['average_hours'],
             ],
+        ];
+    }
+
+    /**
+     * The period against the one of equal length right before it (RPT-02): value, previous and the change in basis points
+     * (`null` when the previous value is 0).
+     *
+     * @return array<string, mixed>
+     */
+    private static function comparison(ReportRange $range): array
+    {
+        $previous = $range->previous();
+        $orders = app(OrderStatistics::class);
+        $customers = app(CustomerStatistics::class);
+        $now = $orders->salesBetween($range->start, $range->end);
+        $before = $orders->salesBetween($previous->start, $previous->end);
+
+        $money = fn (Money $v, Money $p) => ['value' => $v, 'previous' => $p, 'change_bp' => Reports::changeBp($v->poisha, $p->poisha)];
+        $count = fn (int $v, int $p) => ['value' => $v, 'previous' => $p, 'change_bp' => Reports::changeBp($v, $p)];
+
+        return [
+            'previous_period' => $previous->toArray(),
+            'revenue' => $money($now['amount'], $before['amount']),
+            'orders' => $count($now['orders'], $before['orders']),
+            'average_order_value' => $money(Reports::average($now['amount'], $now['orders']), Reports::average($before['amount'], $before['orders'])),
+            'new_customers' => $count($customers->registeredBetween($range->start, $range->end), $customers->registeredBetween($previous->start, $previous->end)),
         ];
     }
 

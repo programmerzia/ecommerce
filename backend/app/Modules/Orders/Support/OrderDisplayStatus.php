@@ -42,7 +42,7 @@ final class OrderDisplayStatus
     {
         return match (true) {
             $fullyRefunded => self::REFUNDED,
-            in_array('received', $returnStatuses, true) => self::RETURNED,
+            array_intersect(['received', 'refunded'], $returnStatuses) !== [] => self::RETURNED,
             array_intersect(['requested', 'approved', 'pickup_arranged'], $returnStatuses) !== [] => self::RETURN_REQUESTED,
             $orderStatus === 'cancelled' => self::CANCELLED,
             // Not in the SRS list: a parcel the customer refused or the courier could not deliver, back with us.

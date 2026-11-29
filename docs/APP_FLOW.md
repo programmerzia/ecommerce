@@ -281,7 +281,11 @@ stateDiagram-v2
     approved --> received: customer drops off
     received --> refunded: refund completed
     received --> closed: replacement sent, or inspection failed
+    requested --> cancelled: staff withdraw it
+    approved --> cancelled
+    pickup_arranged --> cancelled
     rejected --> [*]
+    cancelled --> [*]
     refunded --> [*]
     closed --> [*]
 ```
@@ -293,7 +297,7 @@ The storefront keeps its 12 labels. The API computes `display_status` from the f
 | # | Condition | `display_status` |
 |---|---|---|
 | 1 | a refund is completed for the whole order | Refunded |
-| 2 | a return is `received` | Returned |
+| 2 | a return is `received` or `refunded` (**changed** with RET-03: a refunded return stays Returned unless the whole payment is refunded) | Returned |
 | 3 | a return is `requested`, `approved` or `pickup_arranged` | Return Requested |
 | 4 | order `cancelled` | Cancelled |
 | 4a | latest shipment `returned_to_merchant` (refused or undeliverable parcel back with us; **added** with SHP-11) | Returned |

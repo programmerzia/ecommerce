@@ -14,6 +14,7 @@ use App\Modules\Identity\Http\Resources\StaffMemberResource;
 use App\Modules\Identity\Models\Staff;
 use App\Platform\Http\ApiResponse;
 use App\Platform\Http\Pagination;
+use App\Platform\Http\Sorting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -30,7 +31,7 @@ class StaffController
                 ->orWhere('email', 'like', '%'.addcslashes($v, '%_\\').'%')))
             ->when($filters['role'] ?? null, fn ($q, $v) => $q->whereHas('roles', fn ($r) => $r->where('name', $v)))
             ->when(array_key_exists('is_active', $filters), fn ($q) => $q->where('is_active', $filters['is_active']))
-            ->orderBy('name')->orderBy('id')
+            ->tap(fn ($q) => Sorting::apply($q, $filters['sort'] ?? null, ListStaffRequest::SORTS, 'name', 'id'))
             ->paginate(Pagination::perPage($request));
 
         return ApiResponse::paginated($staff, StaffMemberResource::class);

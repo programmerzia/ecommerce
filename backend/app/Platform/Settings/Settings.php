@@ -23,6 +23,9 @@ final class Settings
 {
     public const CACHE_KEY = 'platform.settings';
 
+    /** The cached public storefront subset (GET /settings/public); forgotten with the map above. */
+    public const PUBLIC_CACHE_KEY = 'platform.settings.public';
+
     public static function get(string $key): mixed
     {
         $definition = SettingDefinitions::get($key);
@@ -83,6 +86,7 @@ final class Settings
         });
 
         Cache::forget(self::CACHE_KEY);
+        Cache::forget(self::PUBLIC_CACHE_KEY);
     }
 
     /** JSON-safe plain form of a cast value: Money becomes integer poisha. */

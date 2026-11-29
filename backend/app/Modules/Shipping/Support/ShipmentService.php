@@ -8,6 +8,7 @@ use App\Modules\Shipping\Contracts\OrderShipments;
 use App\Modules\Shipping\Contracts\ShipmentEventView;
 use App\Modules\Shipping\Contracts\ShipmentStatus;
 use App\Modules\Shipping\Contracts\ShipmentView;
+use App\Modules\Shipping\Models\Courier;
 use App\Modules\Shipping\Models\Shipment;
 use App\Modules\Shipping\Models\ShipmentItem;
 use App\Modules\Shipping\Models\ShipmentTrackingEvent;
@@ -92,5 +93,12 @@ class ShipmentService implements OrderShipments
         $live = Shipment::query()->where('order_id', $orderId)->where('status', '!=', ShipmentStatus::Cancelled->value)->pluck('status');
 
         return $live->isNotEmpty() && $live->every(fn (ShipmentStatus $s) => $s === ShipmentStatus::Delivered || $s === ShipmentStatus::ReturnedToMerchant);
+    }
+
+    public function orderIdsWithShipments(?string $courierCode = null): array
+    {
+        return Shipment::query()->toBase()
+            ->when($courierCode !== null, fn ($q) => $q->whereIn('courier_id', Courier::query()->where('code', $courierCode)->select('id')))
+            ->distinct()->pluck('order_id')->map(fn ($id) => (int) $id)->all();
     }
 }

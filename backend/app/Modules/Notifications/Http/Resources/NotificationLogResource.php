@@ -18,6 +18,7 @@ class NotificationLogResource extends JsonResource
             'locale' => $this->locale,
             'body' => $this->body,
             'status' => $this->status,
+            'driver' => $this->driver,
             'provider_message_id' => $this->provider_message_id,
             'cost' => $this->cost,
             'error' => $this->error,

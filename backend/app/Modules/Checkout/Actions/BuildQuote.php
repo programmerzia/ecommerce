@@ -67,6 +67,8 @@ class BuildQuote
             codLimit: Settings::get('cod_limit'),
             vatRateBp: Settings::get('vat_rate_bp'),
             couponEligibleVariantIds: $discount->valid ? $discount->eligibleVariantIds : null,
+            vatInclusive: (bool) Settings::get('vat_inclusive'),
+            codMinOrder: Settings::get('cod_min_order'),
         ));
 
         return $quote->withCoupon($cart->couponCode, $discount->valid, $discount->errorCode, $discount->message, $discount->details);

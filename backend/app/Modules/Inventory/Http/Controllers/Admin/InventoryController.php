@@ -3,16 +3,23 @@
 namespace App\Modules\Inventory\Http\Controllers\Admin;
 
 use App\Modules\Inventory\Actions\AdjustStock;
+use App\Modules\Inventory\Actions\BulkAdjustStock;
+use App\Modules\Inventory\Actions\ImportStock;
+use App\Modules\Inventory\Actions\ListAllStockMovements;
 use App\Modules\Inventory\Actions\ListInventory;
 use App\Modules\Inventory\Actions\ListStockMovements;
 use App\Modules\Inventory\Actions\ReceiveStock;
 use App\Modules\Inventory\Actions\SetLowStockThreshold;
 use App\Modules\Inventory\Contracts\RestockReason;
 use App\Modules\Inventory\Http\Requests\AdjustStockRequest;
+use App\Modules\Inventory\Http\Requests\BulkAdjustStockRequest;
+use App\Modules\Inventory\Http\Requests\ImportStockRequest;
+use App\Modules\Inventory\Http\Requests\ListAllStockMovementsRequest;
 use App\Modules\Inventory\Http\Requests\ListInventoryRequest;
 use App\Modules\Inventory\Http\Requests\ListStockMovementsRequest;
 use App\Modules\Inventory\Http\Requests\ReceiveStockRequest;
 use App\Modules\Inventory\Http\Requests\UpdateLowStockThresholdRequest;
+use App\Modules\Inventory\Http\Resources\AdminStockMovementResource;
 use App\Modules\Inventory\Http\Resources\InventoryRowResource;
 use App\Modules\Inventory\Http\Resources\StockLevelResource;
 use App\Modules\Inventory\Http\Resources\StockMovementResource;
@@ -24,7 +31,7 @@ class InventoryController
 {
     public function index(ListInventoryRequest $request, ListInventory $action): JsonResponse
     {
-        $filters = $request->safe()->only(['q']) + [
+        $filters = $request->safe()->only(['q', 'sort']) + [
             'low_stock' => $request->boolean('low_stock'),
             'out_of_stock' => $request->boolean('out_of_stock'),
         ];
@@ -35,6 +42,24 @@ class InventoryController
     public function movements(ListStockMovementsRequest $request, int $variantId, ListStockMovements $action): JsonResponse
     {
         return ApiResponse::paginated($action->handle($variantId, Pagination::perPage($request)), StockMovementResource::class);
+    }
+
+    public function allMovements(ListAllStockMovementsRequest $request, ListAllStockMovements $action): JsonResponse
+    {
+        return ApiResponse::paginated($action->handle($request->validated(), Pagination::perPage($request)), AdminStockMovementResource::class);
+    }
+
+    public function bulkAdjust(BulkAdjustStockRequest $request, BulkAdjustStock $action): JsonResponse
+    {
+        return ApiResponse::success($action->handle($request->validated('items'), $request->user()->id), __('Bulk action finished'));
+    }
+
+    public function import(ImportStockRequest $request, ImportStock $action): JsonResponse
+    {
+        $dryRun = $request->boolean('dry_run');
+        $report = $action->handle($request->file('file')->getRealPath(), $request->input('mode'), $dryRun, $request->user()->id);
+
+        return ApiResponse::success($report, $dryRun ? __('Import checked, nothing was changed') : __('Import finished'));
     }
 
     public function restock(ReceiveStockRequest $request, int $variantId, ReceiveStock $action): JsonResponse

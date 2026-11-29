@@ -92,6 +92,15 @@ class EloquentProductCatalog implements ProductCatalog
         return $query;
     }
 
+    public function variantIdsBySku(array $skus): array
+    {
+        if ($skus === []) {
+            return [];
+        }
+
+        return ProductVariant::query()->whereIn('sku', array_values(array_unique($skus)))->pluck('id', 'sku')->map(fn ($id) => (int) $id)->all();
+    }
+
     public function publicCards(array $productIds): array
     {
         $cards = [];

@@ -15,7 +15,7 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 | [x] | CAT-07 | Search | L | Scout index of products (names in both languages, SKU, brand, category); `q` on `/products` and `/products/search/suggest`; reindex on product change through a queued job. Scout `database` engine over `products.search_text` (ADR-020 accepted); Meilisearch later by config | CAT-05 | |
 | [x] | CAT-08 | `ProductCatalog` contract | M | `variantsForSale(ids)` returns a `VariantSnapshot` DTO per id (ids, SKU, names, variant label, image, effective price, purchase cost, weight, COD allowed, vendor id, sellable flag); used by Cart and Checkout | CAT-03 | |
 | [x] | CAT-09 | Demo catalogue seeder | S | A separate seeder loads the products from `frontend/src/data/mock-products.ts`; not called from `DatabaseSeeder` | CAT-03 | |
-| [ ] | CAT-10 | Bulk import and export | M | CSV import of products and variants as a queued job with a row-level error report; CSV export | CAT-03 | |
+| [x] | CAT-10 | Bulk import and export | M | CSV import of products and variants as a queued job with a row-level error report; CSV export | CAT-03 | **Built (2026-11-29), synchronous rather than queued:** `GET /admin/products/export` (streamed CSV, UTF-8 BOM) and `POST /admin/products/import` with a dry-run report (create or update by SKU, stock untouched, up to 1000 rows, row-level errors). Add a queue when files outgrow a request. |
 
 ## M2: Inventory (INV)
 
@@ -26,7 +26,7 @@ Specification: `docs/ARCHITECTURE.md` §6 and §7, `docs/DATABASE.md` §5 to §9
 | [x] | INV-03 | Concurrency tests | M | On MySQL: 20 parallel reservations for 5 units yield exactly 5 successes; `reserved` never exceeds `on_hand`; ledger sums equal the counters | INV-02 | |
 | [x] | INV-04 | Reservation expiry | S | Scheduled every minute: active reservations past `expires_at` are released and their unpaid order is cancelled through the Orders contract | INV-02, ORD-02 | |
 | [x] | INV-05 | Admin inventory | M | List with on hand, reserved, available, low-stock filter; stock receive and manual adjustment with reason (permission `inventory.adjust`, audited); movement history per variant | INV-02 | |
-| [ ] | INV-06 | Low-stock and out-of-stock alerts | S | Event when available crosses the threshold; in-app alert to inventory managers; variant `in_stock` flag reflected in the search index | INV-02 | |
+| [x] | INV-06 | Low-stock and out-of-stock alerts | S | Event when available crosses the threshold; in-app alert to inventory managers; variant `in_stock` flag reflected in the search index | INV-02 | **Reduced scope (2026-11-29):** the store-wide setting `low_stock_default_threshold` (default 5) applies to variants without their own threshold, in the stock list, `?low_stock=1`, the dashboard and the product list `stock` filter; plus the all-variant ledger, bulk adjust and CSV stock import. **Not built:** the threshold-crossing event, the in-app alert to inventory managers and the search-index flag. Keep this task open as INV-06b for those. |
 
 ## M2: Cart and Wishlist (CRT)
 

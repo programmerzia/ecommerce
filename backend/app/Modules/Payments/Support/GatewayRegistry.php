@@ -47,6 +47,11 @@ class GatewayRegistry
         return null;
     }
 
+    public function hasDriver(string $provider): bool
+    {
+        return isset(self::DRIVERS[$provider]);
+    }
+
     public function driver(string $provider): PaymentGateway
     {
         return $this->app->make(self::DRIVERS[$provider]);

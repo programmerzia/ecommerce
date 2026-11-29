@@ -26,7 +26,7 @@ class Product extends Model
     protected $fillable = [
         'brand_id', 'category_id', 'slug', 'name_en', 'name_bn',
         'short_description_en', 'short_description_bn', 'description_en', 'description_bn',
-        'status', 'is_featured', 'cod_allowed', 'weight_grams', 'meta_title', 'meta_description',
+        'status', 'is_featured', 'cod_allowed', 'weight_grams', 'meta_title_en', 'meta_title_bn', 'meta_description_en', 'meta_description_bn',
     ];
 
     protected function casts(): array

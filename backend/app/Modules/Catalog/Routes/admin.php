@@ -26,8 +26,12 @@ Route::patch('categories/{category}', [CategoryController::class, 'update']);
 Route::delete('categories/{category}', [CategoryController::class, 'destroy'])->middleware('can:catalog.manage');
 
 // Product  (nested variants are created, changed and removed through the product's own POST/PATCH)
-Route::get('products', [ProductController::class, 'index'])->middleware('can:catalog.view');
+Route::get('products', [ProductController::class, 'index']);   // catalog.view is checked in the FormRequest
+Route::get('products/export', [ProductController::class, 'export']);   // catalog.view (FormRequest)
+Route::post('products/import', [ProductController::class, 'import']);   // catalog.manage (FormRequest)
+Route::post('products/bulk', [ProductController::class, 'bulk']);   // catalog.manage (FormRequest)
 Route::post('products', [ProductController::class, 'store']);
+Route::post('products/{product}/duplicate', [ProductController::class, 'duplicate'])->middleware('can:catalog.manage');
 Route::get('products/{product}', [ProductController::class, 'show'])->middleware('can:catalog.view');
 Route::patch('products/{product}', [ProductController::class, 'update']);
 Route::delete('products/{product}', [ProductController::class, 'destroy'])->middleware('can:catalog.manage');

@@ -12,6 +12,7 @@ use App\Modules\Cms\Http\Resources\HomeSectionResource;
 use App\Modules\Cms\Models\HomeSection;
 use App\Platform\Http\ApiResponse;
 use App\Platform\Http\Pagination;
+use App\Platform\Http\Sorting;
 use Illuminate\Http\JsonResponse;
 
 class HomeSectionController
@@ -28,7 +29,7 @@ class HomeSectionController
                 'scheduled' => $q->where('is_active', true)->where('starts_at', '>', now()),
                 'expired' => $q->where('is_active', true)->where('ends_at', '<=', now()),
             })
-            ->orderBy('sort_order')->orderBy('id')
+            ->tap(fn ($q) => Sorting::apply($q, $filters['sort'] ?? null, ListCmsRequest::HOME_SECTION_SORTS, 'sort_order', 'id'))
             ->paginate(Pagination::perPage($request));
 
         return ApiResponse::paginated($sections, HomeSectionResource::class);
