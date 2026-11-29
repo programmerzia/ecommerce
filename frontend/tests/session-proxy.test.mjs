@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   audienceForPath,
+  clientIpFrom,
   isBlockedPath,
   isSameOriginRequest,
   proxyResponseHeaders,
@@ -128,4 +129,25 @@ test("cookie attributes: token httpOnly, marker readable, Lax, Secure in product
 test("the login answer reaches the browser without the token", () => {
   const data = withoutToken({ token: "1|abc", token_type: "Bearer", expires_at: "x", customer: { id: "01H" } });
   assert.deepEqual(data, { expires_at: "x", customer: { id: "01H" } });
+});
+
+test("the proxy never forwards a browser-supplied internal secret or X-Forwarded-For; it sets the derived client IP", () => {
+  const incoming = new Headers({ "X-Internal-Secret": "stolen", "X-Forwarded-For": "6.6.6.6, 198.51.100.7" });
+  const out = upstreamRequestHeaders(incoming, null, clientIpFrom(incoming, 1));
+  assert.equal(out.get("x-internal-secret"), null);
+  assert.equal(out.get("x-forwarded-for"), "198.51.100.7");
+  assert.equal(upstreamRequestHeaders(incoming, null).get("x-forwarded-for"), null);
+});
+
+test("client IP is the entry the trusted proxy appended, never one the visitor chose", () => {
+  const h = (xff, real) => new Headers({ ...(xff ? { "x-forwarded-for": xff } : {}), ...(real ? { "x-real-ip": real } : {}) });
+  assert.equal(clientIpFrom(h("198.51.100.7")), "198.51.100.7");
+  assert.equal(clientIpFrom(h("1.1.1.1, 198.51.100.7")), "198.51.100.7");
+  assert.equal(clientIpFrom(h("198.51.100.7, 10.0.0.2"), 2), "198.51.100.7");
+  assert.equal(clientIpFrom(h(null, "203.0.113.4")), "203.0.113.4");
+  assert.equal(clientIpFrom(h("198.51.100.7"), 0), null);
+  assert.equal(clientIpFrom(h("not-an-ip")), null);
+  assert.equal(clientIpFrom(h("999.1.1.1")), null);
+  assert.equal(clientIpFrom(h("2001:db8::1")), "2001:db8::1");
+  assert.equal(clientIpFrom(h(null)), null);
 });

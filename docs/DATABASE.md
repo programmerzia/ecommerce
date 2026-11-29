@@ -165,7 +165,7 @@ Owned by the Orders module. Migration `2026_11_27_160000_create_orders_tables.ph
 
 Invariant: `grand_total = subtotal - discount_total + delivery_charge + (tax_inclusive ? 0 : tax_total)` (database CHECK and `OrderWriter`), `subtotal = sum(order_items.line_total)`, `discount_total = sum(discount_amount)`, `tax_total = sum(tax_amount)` (`OrderWriter` refuses a draft that does not add up; asserted in `tests/Feature/Checkout/PlaceOrderTest.php` and `tests/Unit/Checkout/QuoteCalculatorTest.php`).
 
-**Item images.** Catalog deletes an image file when the image is removed, so each order keeps its own copy: `order_items.image_path` is written as `orders/{order public id}/{file name}` in the order transaction, and the queued job `CopyOrderItemImages` (dispatched after commit; storage may be remote) copies the file and its thumbnail there. If the source is already gone the item's `image_path` is set to null. The copies have no `uploads` row, so the upload prune never touches them.
+**Item images.** Catalog deletes an image file when the image is removed, so each order keeps its own copy: `order_items.image_path` is written as `orders/{order public id}/{file name}` in the order transaction, and `CopyOrderItemImages` (run right after commit so the pictures exist when the customer first sees the order; if that fails it is queued and retried; storage may be remote) copies the file and its thumbnail there. If the source is already gone the item's `image_path` is set to null. The copies have no `uploads` row, so the upload prune never touches them.
 
 ## 10. Payments (built: PAY-01, COD only)
 

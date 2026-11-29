@@ -19,7 +19,7 @@
 | Idempotency | Endpoints marked ⟳ require `Idempotency-Key: <uuid>`. Use one key per user action and resend the same key on retry. A replay returns the original response with `Idempotent-Replayed: true`. |
 | Guests | Guest carts and guest checkout send `X-Guest-Token: <opaque string the client generated and stored>`: 32 to 128 random characters from `A-Za-z0-9_-` (a UUID without dashes, or 32 random bytes in base64url). Only its sha256 hash is stored, so treat it as a secret and keep it in the browser (it is the key to the guest cart). |
 | Tracing | Every response has `X-Request-Id`. Show it on error screens; it finds the request in the logs. |
-| Rate limits | 120 requests per minute per user or IP. Auth endpoints 20 per minute, plus per-phone OTP limits. `429` responses carry `Retry-After`. |
+| Rate limits | 120 requests per minute per IP for guests (the real visitor IP via trusted proxies, see ARCHITECTURE §11), 300 per signed-in user. Auth endpoints 20 per minute, plus per-phone OTP limits. `429` responses carry `Retry-After`. |
 | Versioning | Additive changes only inside v1. Removing or renaming a field requires v2. |
 
 ---

@@ -8,6 +8,7 @@ import { API_SERVER_BASE_URL } from "@/lib/api/client";
 import {
   MARKER_COOKIE,
   TOKEN_COOKIE,
+  clientIpFrom,
   errorEnvelope,
   isSameOriginRequest,
   sessionCookieOptions,
@@ -19,6 +20,15 @@ import {
  * http on a host other than localhost (a LAN test box); never set it on a real deployment.
  */
 const production = process.env.NODE_ENV === "production" && process.env.SESSION_COOKIE_SECURE !== "false";
+
+/**
+ * The visitor's address for X-Forwarded-For. TRUSTED_PROXY_HOPS = reverse proxies in front of this Next server
+ * (default 1; 0 = none, nothing is forwarded and the API sees this server's own address).
+ */
+export function requestClientIp(request: NextRequest): string | null {
+  const hops = Number.parseInt(process.env.TRUSTED_PROXY_HOPS ?? "1", 10);
+  return clientIpFrom(request.headers, Number.isFinite(hops) && hops >= 0 ? hops : 1);
+}
 
 export function readToken(request: NextRequest, audience: SessionAudience): string | null {
   return request.cookies.get(TOKEN_COOKIE[audience])?.value || null;

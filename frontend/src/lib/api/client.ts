@@ -161,6 +161,9 @@ async function sendTo(
   if (options.guestToken) headers["X-Guest-Token"] = options.guestToken;
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
   if (bearer) headers.Authorization = `Bearer ${bearer}`;
+  // Server-side rendering calls (cached, shared, not one visitor's) prove who they are with a shared secret and use
+  // the API's separate server-side rate limit. Server-only env: the browser never has it, and the proxy strips it.
+  else if (typeof window === "undefined" && process.env.INTERNAL_API_SECRET) headers["X-Internal-Secret"] = process.env.INTERNAL_API_SECRET;
 
   let response: Response;
   try {

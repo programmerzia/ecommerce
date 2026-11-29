@@ -10,6 +10,7 @@ import {
   networkErrorResponse,
   readToken,
   rejectCrossSite,
+  requestClientIp,
   setSessionCookies,
   upstreamFetch,
   upstreamUrl,
@@ -19,6 +20,8 @@ function forwardedHeaders(request: NextRequest, token?: string | null): Headers 
   const headers = new Headers({ Accept: "application/json", "Content-Type": "application/json" });
   const language = request.headers.get("accept-language");
   if (language) headers.set("Accept-Language", language);
+  const clientIp = requestClientIp(request);
+  if (clientIp) headers.set("X-Forwarded-For", clientIp);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   return headers;
 }

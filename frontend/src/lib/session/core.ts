@@ -88,13 +88,40 @@ interface HeaderSource {
   get(name: string): string | null;
 }
 
-export function upstreamRequestHeaders(incoming: HeaderSource, token: string | null): Headers {
+/** True for an IPv4 or IPv6 literal (no ports, no names): the only thing we ever put in X-Forwarded-For. */
+function isIpLiteral(value: string): boolean {
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value)) return value.split(".").every((part) => Number(part) <= 255);
+  return value.includes(":") && /^[0-9a-fA-F:.]+$/.test(value) && value.length <= 45;
+}
+
+/**
+ * The visitor's address as seen by the reverse proxy in front of Next. `hops` is how many trusted proxies sit in
+ * front of this server (TRUSTED_PROXY_HOPS, default 1): each appends the address it received the request from, so
+ * the real client is the entry `hops` from the END of X-Forwarded-For. Anything the client put before that is
+ * ignored, which is what stops a visitor from choosing their own rate-limit bucket. Falls back to X-Real-IP, then
+ * null (no proxy in front, e.g. local development: the API then sees this server's address).
+ */
+export function clientIpFrom(incoming: HeaderSource, hops = 1): string | null {
+  const entries = (incoming.get("x-forwarded-for") ?? "").split(",").map((part) => part.trim()).filter(Boolean);
+  if (hops <= 0) return null;
+  const candidate = entries.length >= hops ? entries[entries.length - hops] : (incoming.get("x-real-ip") ?? "").trim();
+  return candidate && isIpLiteral(candidate) ? candidate : null;
+}
+
+/**
+ * `clientIp` becomes X-Forwarded-For (the API trusts it only from this server's address, TRUSTED_PROXIES). The
+ * internal secret header is never copied from the browser: it is not in the allow-list and is deleted here anyway.
+ */
+export function upstreamRequestHeaders(incoming: HeaderSource, token: string | null, clientIp: string | null = null): Headers {
   const headers = new Headers();
   for (const name of FORWARD_REQUEST_HEADERS) {
     const value = incoming.get(name);
     if (value !== null) headers.set(name, value);
   }
   if (!headers.has("accept")) headers.set("accept", "application/json");
+  headers.delete("x-internal-secret");
+  headers.delete("x-forwarded-for");
+  if (clientIp) headers.set("x-forwarded-for", clientIp);
   if (token) headers.set("authorization", `Bearer ${token}`);
   return headers;
 }

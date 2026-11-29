@@ -16,7 +16,7 @@ import {
   resolveUpstreamUrl,
   upstreamRequestHeaders,
 } from "@/lib/session/core";
-import { clearSessionCookies, hasSessionCookies, networkErrorResponse, readToken, rejectCrossSite, upstreamFetch } from "@/lib/session/server";
+import { clearSessionCookies, hasSessionCookies, networkErrorResponse, readToken, rejectCrossSite, requestClientIp, upstreamFetch } from "@/lib/session/server";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +43,7 @@ async function proxy(request: NextRequest, context: Context): Promise<Response> 
   try {
     upstream = await upstreamFetch(target, {
       method: request.method,
-      headers: upstreamRequestHeaders(request.headers, token),
+      headers: upstreamRequestHeaders(request.headers, token, requestClientIp(request)),
       body: hasBody ? request.body : undefined,
       ...(hasBody ? { duplex: "half" as const } : {}),
       signal: request.signal,

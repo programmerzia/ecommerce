@@ -62,4 +62,17 @@ return [
         'temporary_url_minutes' => 15,
     ],
 
+    'http' => [
+        // Addresses of the reverse proxies / the Next.js server allowed to tell the API the real client IP in
+        // X-Forwarded-For (comma separated IPs or CIDRs; REMOTE_ADDR trusts the direct caller; * trusts everyone and
+        // is only for an API that is reachable solely through a proxy). Anyone else's X-Forwarded-For is ignored.
+        'trusted_proxies' => env('TRUSTED_PROXIES', '127.0.0.1,::1'),
+        // Shared secret the Next.js server sends as X-Internal-Secret on its own (server-side rendering) calls, so
+        // they use the separate `ssr` rate limit instead of one visitor's bucket. Empty disables the mechanism.
+        'internal_secret' => env('INTERNAL_API_SECRET', ''),
+        'rate_limit_guest_per_minute' => (int) env('RATE_LIMIT_GUEST_PER_MINUTE', 120),
+        'rate_limit_user_per_minute' => (int) env('RATE_LIMIT_USER_PER_MINUTE', 300),
+        'rate_limit_ssr_per_minute' => (int) env('RATE_LIMIT_SSR_PER_MINUTE', 6000),
+    ],
+
 ];

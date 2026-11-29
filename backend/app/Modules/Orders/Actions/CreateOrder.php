@@ -92,7 +92,16 @@ class CreateOrder implements OrderWriter
             ]);
 
             if ($copies !== []) {
-                CopyOrderItemImages::dispatch($copies)->afterCommit();
+                // Copy right after commit so the order pictures exist as soon as the customer sees the order (they
+                // 404, and the browser blocks the response, until the copy has run). A copy that fails here falls back
+                // to the queue, which retries it.
+                DB::afterCommit(function () use ($copies): void {
+                    try {
+                        (new CopyOrderItemImages($copies))->handle();
+                    } catch (\Throwable) {
+                        CopyOrderItemImages::dispatch($copies);
+                    }
+                });
             }
 
             OrderPlaced::dispatch(

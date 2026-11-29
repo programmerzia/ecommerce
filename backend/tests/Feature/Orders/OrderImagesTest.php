@@ -3,9 +3,11 @@
 require_once __DIR__.'/../Checkout/CheckoutHelpers.php';
 
 use App\Modules\Identity\Models\Staff;
+use App\Modules\Orders\Jobs\CopyOrderItemImages;
 use App\Platform\Media\Media;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 /*
@@ -52,4 +54,17 @@ it('leaves no image path when the source file is already gone, and none for an i
     placeOrderFor(asGuest(), [$a => 1, $b => 1])->assertCreated();
 
     expect(DB::table('order_items')->orderBy('variant_id')->pluck('image_path')->all())->toBe([null, null]);
+});
+
+it('has the order pictures in place as soon as the order is placed, without a queue worker', function () {
+    Storage::fake('media');
+    Queue::fake();   // nothing queued would ever run
+    [$a] = stockedVariants([5]);
+    productImage($a);
+
+    placeOrderFor(asGuest(), [$a => 1])->assertCreated();
+
+    $path = DB::table('order_items')->value('image_path');
+    Storage::disk('media')->assertExists([$path, Media::thumbnailPath($path)]);
+    Queue::assertNotPushed(CopyOrderItemImages::class);
 });

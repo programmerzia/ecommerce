@@ -72,7 +72,7 @@ function Banner({ children, tone = "error", testId }: { children: React.ReactNod
 
 export default function CheckoutPage() {
   const { items: cartLines, cart, isLoading: cartLoading, refresh: refreshCart, removeCoupon, isBusy: cartBusy } = useCart();
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading, updateProfile } = useAuth();
   const { language, t } = useLocale();
   const bn = language === "bn";
   const router = useRouter();
@@ -111,6 +111,8 @@ export default function CheckoutPage() {
     setSavedId(a?.id ?? null);
     if (a) {
       setAddress((prev) => ({ ...prev, divisionId: a.division.id, districtId: a.district.id, upazilaId: a.upazila.id, streetAddress: a.address_line }));
+      // A customer without a profile name still gets Full Name filled from the address they picked.
+      setCustomerName((v) => v || a.recipient_name || "");
       setCascaderKey((k) => k + 1);
       setSaveForLater(false);
     }
@@ -264,6 +266,14 @@ export default function CheckoutPage() {
         area: [address.upazila, address.district].filter(Boolean).join(", "),
       });
       if (saveForLater && canOfferSave) await saveAddressQuietly(body);
+      // A customer who signed in with OTP has no name yet: keep the one they typed. Never blocks or fails the order.
+      if (user && !user.name.trim() && body.customer.name) {
+        try {
+          await Promise.race([updateProfile({ name: body.customer.name }), new Promise((resolve) => setTimeout(resolve, 3000))]);
+        } catch {
+          // the order is placed; the name can be set from the account page
+        }
+      }
       setPlaced(true); // keeps the page from flashing "no items" while the emptied cart is read back
       void refreshCart();
       if (result.payment.redirect_url) {

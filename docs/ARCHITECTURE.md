@@ -300,6 +300,13 @@ Redis x2                                   cache (LRU eviction) and queues (noev
 S3-compatible object storage               images, invoices, vendor documents
 ```
 
+**Deployment: proxies and rate limits.** Every visitor reaches Laravel from the Next.js server's address (server-side rendering and the `/api/proxy` route), so the API must be told who the visitor is, and only by someone it trusts.
+- `TRUSTED_PROXIES` (API, `config/platform.php`, applied in `bootstrap/app.php`): comma-separated IPs/CIDRs allowed to set `X-Forwarded-For` and `X-Forwarded-Proto`. Default `127.0.0.1,::1` (Next on the same machine). Put the Next server's address (and any load balancer between) here in production. A forwarded header from any other address is ignored, so the limit falls back to the caller's own address.
+- `/api/proxy` and `/api/session` compute the visitor's address from the incoming `X-Forwarded-For` (the entry the nearest trusted reverse proxy appended; `TRUSTED_PROXY_HOPS` on the Next side says how many proxies are in front, default 1) and send only that as `X-Forwarded-For`. A value the visitor typed is never forwarded.
+- `INTERNAL_API_SECRET` (the SAME value in the API's and the Next server's environment, not `NEXT_PUBLIC_`): Next's server-side rendering calls without a user send it as `X-Internal-Secret` and are limited together as `ssr` (`RATE_LIMIT_SSR_PER_MINUTE`, default 6000), not as one visitor. Compared in constant time; wrong or absent means the normal guest limit. The proxy strips this header from browser requests. Empty on the API disables it.
+- The `api` limiter keys signed-in customers and staff by user (`RATE_LIMIT_USER_PER_MINUTE`, 300) and everyone else by IP (`RATE_LIMIT_GUEST_PER_MINUTE`, 120). OTP, place-order, cart, support and lookup limits keep their own keys (phone, token or IP) and now see the real IP.
+- Order item pictures are copied right after the order commits (a queued retry only if that fails), so they do not depend on a worker being up.
+
 Environments: local, staging (provider sandboxes), production. Secrets come from the environment, never from the repository. `ADMIN_EMAIL` and `ADMIN_PASSWORD` create the first super admin on the first seed and should be removed afterwards.
 
 ---
