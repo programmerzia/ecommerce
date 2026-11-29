@@ -75,4 +75,8 @@ return [
         'rate_limit_ssr_per_minute' => (int) env('RATE_LIMIT_SSR_PER_MINUTE', 6000),
     ],
 
+    // Local/test-server demo data (php artisan demo:seed). The staff password comes from DEMO_STAFF_PASSWORD.
+    'demo' => [
+        'staff_password' => env('DEMO_STAFF_PASSWORD') ?: 'Demo@12345',
+    ],
 ];
