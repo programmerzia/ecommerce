@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Ban, Eye, Search, ShieldCheck, Users } from "lucide-react";
+import { Ban, Eye, ShieldCheck } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 import { ErrorState } from "@/components/common/ErrorState";
 import { useStaff } from "@/context/StaffContext";
 import {
   MAX_BLOCK_REASON,
   adminCustomers,
+  customerAddresses,
+  placeName,
+  type SavedAddress,
   formatMoney,
   humanizeStatus,
   localPhone,
@@ -20,27 +23,70 @@ import {
   type PaginationMeta,
   type SerializedApiError,
 } from "@/lib/api";
-import { FlashBar, Modal, NoPermission, PageHeading, Pager, cardClass, filterInputClass, ghostButton, inputClass, labelClass, primaryButton, smallButton, useDebounced, useFlash, usePagedList } from "@/components/admin/ui";
+import { FlashBar, NoPermission, PageHeading, Pager, ghostButton, inputClass, labelClass, primaryButton, smallButton, useFlash, usePagedList } from "@/components/admin/ui";
+import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FilterBar } from "@/components/admin/FilterBar";
+import { Drawer } from "@/components/admin/Drawer";
+import { ExportButton } from "@/components/admin/ExportButton";
+import { StatusBadge } from "@/components/admin/StatusBadge";
 
 const formatWhen = (iso: string | null): string =>
   iso ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(iso)) : "-";
 
-const STATUS_STYLE: Record<CustomerStatus, string> = {
-  active: "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30",
-  blocked: "bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-500/30",
-};
 
 export default function AdminCustomersPage() {
   const { can } = useStaff();
   const allowed = can("customers.view");
 
-  const [searchInput, setSearchInput] = useState("");
-  const search = useDebounced(searchInput);
-  const [status, setStatus] = useState<"" | CustomerStatus>("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [flashMessage, flash] = useFlash();
 
-  const list = usePagedList((page) => adminCustomers.list({ q: search, status, page }), JSON.stringify([search, status]), allowed);
+  // The reports screen links here with ?q=<phone or name>: the search box starts with it.
+  const initialQuery = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("q") ?? "") : "";
+  const list = usePagedList((page, signal, { sort, filters }) => adminCustomers.list({ q: filters.q, status: filters.status as "" | CustomerStatus, sort, page }), "", allowed, {
+    initialSort: "-created_at",
+    initialFilters: initialQuery ? { q: initialQuery } : {},
+  });
+
+  const columns: Column<AdminCustomerRow>[] = [
+    {
+      key: "customer",
+      header: { en: "Customer", bn: "কাস্টমার" },
+      sortKey: "name",
+      cell: (c) => (
+        <div>
+          <p className="font-bold text-slate-900 dark:text-white">{c.name || <span className="text-slate-400 font-normal">No name yet</span>}</p>
+          {c.email && <p className="text-[11px] text-slate-500 dark:text-slate-400">{c.email}</p>}
+        </div>
+      ),
+    },
+    { key: "phone", header: { en: "Phone", bn: "ফোন" }, sortKey: "phone", cell: (c) => <span className="font-mono">{localPhone(c.phone)}</span> },
+    { key: "orders", header: { en: "Orders", bn: "অর্ডার" }, align: "right", cell: (c) => <span className="font-mono font-bold" data-testid="customer-orders-count">{c.orders_count}</span> },
+    { key: "spent", header: { en: "Total spent", bn: "মোট খরচ" }, align: "right", cell: (c) => <span className="font-mono whitespace-nowrap">{formatMoney(c.total_spent, "en")}</span> },
+    { key: "last-order", header: { en: "Last order", bn: "শেষ অর্ডার" }, cell: (c) => <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">{formatWhen(c.last_order_at)}</span> },
+    { key: "joined", header: { en: "Joined", bn: "যোগ দিয়েছেন" }, sortKey: "created_at", cell: (c) => <span className="text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(c.created_at)}</span> },
+    { key: "login", header: { en: "Last sign-in", bn: "শেষ সাইন-ইন" }, sortKey: "last_login_at", cell: (c) => <span className="text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(c.last_login_at)}</span> },
+    {
+      key: "status",
+      header: { en: "Status", bn: "অবস্থা" },
+      cell: (c) => (
+        <span data-testid={`customer-status-${c.phone}`} className="inline-flex items-center gap-1">
+          {c.status === "blocked" && <Ban className="w-3 h-3 text-rose-600" />}
+          <StatusBadge status={c.status} />
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: "",
+      align: "right",
+      cell: (c) => (
+        <button onClick={(e) => { e.stopPropagation(); setOpenId(c.id); }} className={`${smallButton} inline-flex items-center gap-1`} data-testid={`customer-open-${c.phone}`}>
+          <Eye className="w-3.5 h-3.5" /> Details
+        </button>
+      ),
+    },
+  ];
 
   if (!allowed) return <NoPermission what="view customers" />;
 
@@ -49,70 +95,35 @@ export default function AdminCustomersPage() {
       <PageHeading eyebrow="Customers" title="Customers" subtitle="Everyone who has signed in with their phone. Blocking stops sign-in; their orders are untouched." />
       <FlashBar message={flashMessage} />
 
-      <div className={`${cardClass} p-4 flex flex-col lg:flex-row lg:items-center gap-3`}>
-        <div className="relative w-full lg:w-96">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input type="text" placeholder="Search name, email or phone (4+ digits)..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} aria-label="Search customers" className={`${filterInputClass} w-full pl-9`} />
-        </div>
-        <select value={status} onChange={(e) => setStatus(e.target.value as "" | CustomerStatus)} aria-label="Status" className={filterInputClass}>
-          <option value="">Active and blocked</option>
-          <option value="active">Active</option>
-          <option value="blocked">Blocked</option>
-        </select>
-        {list.meta && <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{list.meta.total} customer{list.meta.total === 1 ? "" : "s"}</span>}
-      </div>
+      <FilterBar
+        values={list.filters}
+        onChange={list.setFilters}
+        search={{ placeholder: { en: "Search name, email or phone (4+ digits)...", bn: "নাম, ইমেইল বা ফোন (৪+ অঙ্ক)..." } }}
+        selects={[{ key: "status", label: { en: "Status", bn: "অবস্থা" }, allLabel: { en: "Active and blocked", bn: "সক্রিয় ও ব্লক" }, options: [{ value: "active", label: { en: "Active", bn: "সক্রিয়" } }, { value: "blocked", label: { en: "Blocked", bn: "ব্লক" } }] }]}
+        extra={<>
+          <ExportButton path="/admin/exports/customers" filename="customers.csv" visible={can("reports.export")} />
+          {list.meta ? <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{list.meta.total} customer{list.meta.total === 1 ? "" : "s"}</span> : null}
+        </>}
+      />
 
       {list.error ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : (
-        <div className={`${cardClass} overflow-hidden`}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300" data-testid="customer-table">
-              <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-3.5 px-4">Customer</th>
-                  <th className="py-3.5 px-4">Phone</th>
-                  <th className="py-3.5 px-4">Joined</th>
-                  <th className="py-3.5 px-4">Last sign-in</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y divide-slate-100 dark:divide-slate-800/80 ${list.loading ? "opacity-60" : ""}`}>
-                {list.items.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition" data-testid={`customer-row-${c.phone}`}>
-                    <td className="py-3 px-4">
-                      <p className="font-bold text-slate-900 dark:text-white">{c.name || <span className="text-slate-400 font-normal">No name yet</span>}</p>
-                      {c.email && <p className="text-[11px] text-slate-500 dark:text-slate-400">{c.email}</p>}
-                    </td>
-                    <td className="py-3 px-4 font-mono">{localPhone(c.phone)}</td>
-                    <td className="py-3 px-4 text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(c.created_at)}</td>
-                    <td className="py-3 px-4 text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(c.last_login_at)}</td>
-                    <td className="py-3 px-4">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border capitalize ${STATUS_STYLE[c.status]}`} data-testid={`customer-status-${c.phone}`}>
-                        {c.status === "blocked" && <Ban className="w-3 h-3" />}
-                        {c.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <button onClick={() => setOpenId(c.id)} className={`${smallButton} inline-flex items-center gap-1`} data-testid={`customer-open-${c.phone}`}>
-                        <Eye className="w-3.5 h-3.5" /> Details
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {!list.loading && list.items.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500 dark:text-slate-400">
-                      <Users className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
-                      No customer matches these filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <Pager meta={list.meta} loading={list.loading} onPage={list.setPage} />
+        <div data-testid="customer-table">
+          <DataTable
+            columns={columns}
+            rows={list.items}
+            rowKey={(c) => c.id}
+            loading={list.loading}
+            sort={list.sort}
+            onSortChange={list.setSort}
+            meta={list.meta}
+            onPage={list.setPage}
+            onRowClick={(c) => setOpenId(c.id)}
+            rowProps={(c) => ({ "data-testid": `customer-row-${c.phone}` })}
+            caption="Customers"
+            emptyTitle={{ en: "No customer matches these filters", bn: "ফিল্টারের সাথে কোনো কাস্টমার মেলেনি" }}
+          />
         </div>
       )}
 
@@ -139,6 +150,8 @@ function CustomerDialog({ id, onClose, onChanged }: { id: string; onClose: () =>
   const [error, setError] = useState<SerializedApiError | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [addresses, setAddresses] = useState<SavedAddress[] | null>(null);
+  const [addressError, setAddressError] = useState<SerializedApiError | null>(null);
   const [history, setHistory] = useState<{ items: CustomerOrderRow[]; meta: PaginationMeta } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
 
@@ -152,6 +165,12 @@ function CustomerDialog({ id, onClose, onChanged }: { id: string; onClose: () =>
       .catch((e) => setError(serializeError(e)));
   }, [id]);
   useEffect(load, [load]);
+
+  const loadAddresses = useCallback(() => {
+    setAddressError(null);
+    customerAddresses(id).then(setAddresses).catch((e) => setAddressError(serializeError(e)));
+  }, [id]);
+  useEffect(loadAddresses, [loadAddresses]);
 
   const loadHistory = (page: number) => {
     setHistoryLoading(true);
@@ -182,7 +201,7 @@ function CustomerDialog({ id, onClose, onChanged }: { id: string; onClose: () =>
   const orders = history?.items ?? customer?.recent_orders ?? [];
 
   return (
-    <Modal title={customer ? customer.name || localPhone(customer.phone) : "Customer"} subtitle={customer ? `Joined ${formatWhen(customer.created_at)}` : undefined} onClose={onClose} wide>
+    <Drawer open title={customer ? customer.name || localPhone(customer.phone) : "Customer"} subtitle={customer ? `Joined ${formatWhen(customer.created_at)}` : undefined} onClose={onClose} width="max-w-2xl">
       {error ? (
         <ErrorState error={error} onRetry={load} />
       ) : !customer ? (
@@ -209,6 +228,34 @@ function CustomerDialog({ id, onClose, onChanged }: { id: string; onClose: () =>
             <div><dt className="text-slate-400 inline">Language: </dt><dd className="inline">{customer.locale === "bn" ? "বাংলা" : "English"}</dd></div>
             <div><dt className="text-slate-400 inline">Last sign-in: </dt><dd className="inline">{formatWhen(customer.last_login_at)}</dd></div>
           </dl>
+
+          <div data-testid="customer-addresses">
+            <h4 className="font-extrabold text-slate-900 dark:text-white mb-2">Saved addresses</h4>
+            {addressError ? (
+              <ErrorState error={addressError} onRetry={loadAddresses} />
+            ) : addresses === null ? (
+              <div className="h-12 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" aria-busy="true" />
+            ) : addresses.length === 0 ? (
+              <p className="text-slate-500 dark:text-slate-400">No saved addresses.</p>
+            ) : (
+              <ul className="grid gap-2">
+                {addresses.map((a) => (
+                  <li key={a.id} className="border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+                    <p className="font-bold text-slate-900 dark:text-white">
+                      {a.recipient_name} <span className="font-mono font-normal text-slate-500">{localPhone(a.phone)}</span>
+                      <span className="ml-2 text-[10px] uppercase font-bold text-slate-400">{a.label}</span>
+                      {a.is_default && <span className="ml-2 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">Default</span>}
+                    </p>
+                    <p className="text-slate-600 dark:text-slate-400">
+                      {a.address_line}
+                      {a.landmark ? ` (${a.landmark})` : ""}, {placeName({ name_en: a.upazila.name_en ?? "", name_bn: a.upazila.name_bn ?? "" }, "en")}, {a.district.name_en}, {a.division.name_en}
+                    </p>
+                    {!a.serviceable && <p className="text-[11px] text-amber-700 dark:text-amber-400">We no longer deliver to this area.</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -267,6 +314,6 @@ function CustomerDialog({ id, onClose, onChanged }: { id: string; onClose: () =>
           </div>
         </div>
       )}
-    </Modal>
+    </Drawer>
   );
 }

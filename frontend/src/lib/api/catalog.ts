@@ -216,6 +216,10 @@ export interface ApiProductDetail {
   published_at: string | null;
   meta_title: string | null;
   meta_description: string | null;
+  meta_title_en?: string | null;
+  meta_title_bn?: string | null;
+  meta_description_en?: string | null;
+  meta_description_bn?: string | null;
   brand: (ApiNamed & { id: number }) | null;
   category: (ApiNamed & { id: number }) | null;
   breadcrumb: ApiBreadcrumbItem[];
@@ -472,4 +476,27 @@ export function variantLabel(detail: Pick<ApiProductDetail, "attributes">, varia
     .filter((v): v is ApiAttributeValue => Boolean(v))
     .map((v) => (language === "bn" && v.value_bn ? v.value_bn : v.value_en))
     .join(" · ");
+}
+
+/**
+ * The title and description search engines and link previews get for a product: the SEO fields of the language, then the other
+ * language's, then the product's own name and short description. Pure, so the choice is tested without a server.
+ */
+export function productSeo(
+  p: Pick<ApiProductDetail, "name_en" | "name_bn" | "short_description_en" | "short_description_bn" | "meta_title" | "meta_description"> &
+    Partial<Pick<ApiProductDetail, "meta_title_en" | "meta_title_bn" | "meta_description_en" | "meta_description_bn">>,
+  language: Language = "en",
+): { title: string; description: string | undefined } {
+  const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+  const bn = language === "bn";
+  const title = clean(bn ? p.meta_title_bn : p.meta_title_en) ?? clean(p.meta_title_en) ?? clean(p.meta_title) ?? clean(bn ? p.meta_title_bn : null) ?? (bn ? clean(p.name_bn) : null) ?? p.name_en;
+  const description =
+    clean(bn ? p.meta_description_bn : p.meta_description_en) ??
+    clean(p.meta_description_en) ??
+    clean(p.meta_description) ??
+    clean(bn ? p.meta_description_bn : null) ??
+    (bn ? clean(p.short_description_bn) : null) ??
+    clean(p.short_description_en) ??
+    undefined;
+  return { title, description };
 }

@@ -45,6 +45,7 @@ import {
   smallButton,
   useFlash,
   usePagedList,
+  SortHeader,
 } from "@/components/admin/ui";
 
 const formatWhen = (iso: string | null): string =>
@@ -76,7 +77,9 @@ export default function AdminHomeSectionsPage() {
   const [busy, setBusy] = useState(false);
   const [flashMessage, flash] = useFlash();
 
-  const list = usePagedList((page) => adminHomeSections.list({ type, state, page }), JSON.stringify([type, state]), allowed);
+  const list = usePagedList((page, signal, { sort }) => adminHomeSections.list({ type, state, sort, page }), JSON.stringify([type, state]), allowed);
+  // Moving a section swaps display numbers with its neighbour, which only makes sense while the list is in display order.
+  const inDisplayOrder = list.sort === "" || list.sort === "sort_order";
 
   if (!allowed) return <NoPermission what="manage home sections" />;
 
@@ -125,9 +128,9 @@ export default function AdminHomeSectionsPage() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <PageHeading
-        eyebrow="Content"
-        title="Home Page Sections"
-        subtitle="Product shelves and category tiles shown under the banners, in display order, with an optional schedule."
+        eyebrow={{ en: "Content", bn: "কনটেন্ট" }}
+        title={{ en: "Home Page Sections", bn: "হোম পেজ সেকশন" }}
+        subtitle={{ en: "Product shelves and category tiles shown under the banners, in display order, with an optional schedule.", bn: "ব্যানারের নিচে দেখানো প্রোডাক্ট শেলফ ও ক্যাটাগরি টাইল, ক্রম অনুযায়ী, ঐচ্ছিক সময়সূচিসহ।" }}
         action={
           <button onClick={() => setDialog({ section: null })} className={primaryButton} data-testid="section-create">
             <Plus className="w-4 h-4" />
@@ -161,9 +164,9 @@ export default function AdminHomeSectionsPage() {
             <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300" data-testid="section-table">
               <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  <th className="py-3.5 px-4">Order</th>
+                  <th className="py-3.5 px-4"><SortHeader label="Order" sortKey="sort_order" sort={list.sort} onSort={list.setSort} /></th>
                   <th className="py-3.5 px-4">Section</th>
-                  <th className="py-3.5 px-4">Type</th>
+                  <th className="py-3.5 px-4"><SortHeader label="Type" sortKey="type" sort={list.sort} onSort={list.setSort} /></th>
                   <th className="py-3.5 px-4">Schedule</th>
                   <th className="py-3.5 px-4">State</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
@@ -175,8 +178,8 @@ export default function AdminHomeSectionsPage() {
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-1">
                         <span className="font-mono w-7">{s.sort_order}</span>
-                        <button onClick={() => void move(i, -1)} disabled={i === 0} className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30" aria-label="Move up"><ArrowUp className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => void move(i, 1)} disabled={i === list.items.length - 1} className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30" aria-label="Move down"><ArrowDown className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => void move(i, -1)} disabled={i === 0 || !inDisplayOrder} className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30" aria-label="Move up"><ArrowUp className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => void move(i, 1)} disabled={i === list.items.length - 1 || !inDisplayOrder} className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30" aria-label="Move down"><ArrowDown className="w-3.5 h-3.5" /></button>
                       </div>
                     </td>
                     <td className="py-3 px-4">

@@ -3,9 +3,15 @@
 import React from "react";
 import { ShieldCheck, RotateCcw, Truck, Banknote } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
+import { formatMoney } from "@/lib/api/money";
+import { returnWindowText } from "@/lib/api/settings";
 
 export function TrustBar() {
   const { language } = useLocale();
+  const settings = useStoreSettings();
+  const days = returnWindowText(settings, language);
+  const codLimit = settings.cod_limit.amount > 0 ? formatMoney(settings.cod_limit, language) : null;
 
   const PILLARS = [
     {
@@ -17,8 +23,8 @@ export function TrustBar() {
     },
     {
       icon: <RotateCcw className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
-      titleEn: "7-Day Easy Return",
-      titleBn: "৭ দিনের সহজ রিটার্ন পলিসি",
+      titleEn: days ? `${days}-Day Easy Return` : "Easy Return",
+      titleBn: days ? `${days} দিনের সহজ রিটার্ন পলিসি` : "সহজ রিটার্ন পলিসি",
       descEn: "Doorstep pickup for defective/damaged items",
       descBn: "ত্রুটিপূর্ণ পণ্যে দ্রুত পিকআপ ও নিশ্চিত সমাধান",
     },

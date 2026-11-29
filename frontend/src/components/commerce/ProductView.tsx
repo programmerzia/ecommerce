@@ -41,12 +41,24 @@ import {
   type ApiProductDetail,
 } from "@/lib/api/catalog";
 import { formatMoney } from "@/lib/api/money";
+import { returnWindowText } from "@/lib/api/settings";
+import { vatPercentText } from "@/lib/api/vat";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
 
 /** Quantity cap while the API reports no stock figure (INV-01 not built): same as the cart's. */
 const UNKNOWN_STOCK_QTY_CAP = 10;
 
 export function ProductView({ detail: initialDetail, related }: { detail: ApiProductDetail; related: ApiProductCard[] }) {
   const { language, t } = useLocale();
+  const storeSettings = useStoreSettings();
+  const returnDays = returnWindowText(storeSettings, language);
+  // The setting decides the wording: nothing is claimed when there is no VAT.
+  const vatPct = storeSettings.vat_rate_bp > 0 ? vatPercentText(storeSettings.vat_rate_bp) : null;
+  const vatNote = vatPct
+    ? storeSettings.vat_inclusive
+      ? language === "bn" ? `ভ্যাট (${vatPct}%) অন্তর্ভুক্ত` : `Inclusive of ${vatPct}% VAT`
+      : language === "bn" ? `ভ্যাট (${vatPct}%) চেকআউটে যোগ হবে` : `${vatPct}% VAT is added at checkout`
+    : null;
   const { addItem, openDrawer, isBusy } = useCart();
   const router = useRouter();
 
@@ -220,9 +232,7 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {language === "bn" ? "ভ্যাট ও ট্যাক্স অন্তর্ভুক্ত" : "Inclusive of all VAT and applicable taxes"}
-                </p>
+                {vatNote && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5" data-testid="product-vat-note">{vatNote}</p>}
               </div>
 
               {selectedVariant.discount_percent > 0 && (
@@ -326,7 +336,9 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
                 <RotateCcw className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <div>
                   <span className="font-bold text-slate-900 dark:text-white">
-                    {language === "bn" ? "৭ দিনের রিটার্ন পলিসি:" : "7-Day Hassle-Free Returns:"}
+                    {returnDays
+                      ? language === "bn" ? `${returnDays} দিনের রিটার্ন পলিসি:` : `${returnDays}-Day Hassle-Free Returns:`
+                      : language === "bn" ? "রিটার্ন পলিসি:" : "Hassle-Free Returns:"}
                   </span>
                   <span className="text-slate-600 dark:text-slate-400 ml-1.5">
                     {language === "bn" ? "কোন ত্রুটি থাকলে সহজ রিপ্লেসমেন্ট" : "Free reverse pickup if defective or damaged on arrival"}
@@ -394,7 +406,7 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
               </div>
             </div>
           ) : (
-            <ProductReviews rating={detail.rating.average} reviewCount={detail.rating.count} />
+            <ProductReviews slug={detail.slug} productId={detail.id} rating={detail.rating.average} reviewCount={detail.rating.count} />
           )}
         </div>
 

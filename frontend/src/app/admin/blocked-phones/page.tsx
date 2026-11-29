@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { PhoneOff, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 import { ErrorState } from "@/components/common/ErrorState";
 import { useStaff } from "@/context/StaffContext";
@@ -13,17 +13,15 @@ import {
   Modal,
   NoPermission,
   PageHeading,
-  Pager,
-  cardClass,
-  filterInputClass,
   ghostButton,
   inputClass,
   labelClass,
   primaryButton,
-  useDebounced,
   useFlash,
   usePagedList,
 } from "@/components/admin/ui";
+import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FilterBar } from "@/components/admin/FilterBar";
 
 const MAX_REASON = 500;
 
@@ -36,14 +34,13 @@ export default function AdminBlockedPhonesPage() {
   const canView = can("orders.view");
   const canManage = can("orders.manage");
 
-  const [searchInput, setSearchInput] = useState("");
-  const search = useDebounced(searchInput);
   const [dialog, setDialog] = useState<{ entry: BlockedPhone | null } | null>(null);
   const [deleting, setDeleting] = useState<BlockedPhone | null>(null);
   const [busy, setBusy] = useState(false);
   const [flashMessage, flash] = useFlash();
 
-  const list = usePagedList((page) => adminBlockedPhones.list({ q: search, page }), search, canView);
+  const list = usePagedList((page, signal, { sort, filters }) => adminBlockedPhones.list({ q: filters.q, sort, page }), "", canView, { initialSort: "-created_at" });
+  const search = list.filters.q ?? "";
 
   if (!canView) return <NoPermission what="view the blocklist" />;
 
@@ -62,12 +59,33 @@ export default function AdminBlockedPhonesPage() {
     }
   };
 
+  const columns: Column<BlockedPhone>[] = [
+    { key: "phone", header: { en: "Phone", bn: "ফোন" }, sortKey: "phone", cell: (b) => <span className="font-mono font-bold text-slate-900 dark:text-white">{localPhone(b.phone)}</span> },
+    { key: "reason", header: { en: "Reason", bn: "কারণ" }, cell: (b) => b.reason ?? <span className="text-slate-400">No reason recorded</span> },
+    { key: "added", header: { en: "Added", bn: "যোগ হয়েছে" }, sortKey: "created_at", cell: (b) => <span className="text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(b.created_at)}</span> },
+    ...(canManage
+      ? [
+          {
+            key: "actions",
+            header: "",
+            align: "right" as const,
+            cell: (b: BlockedPhone) => (
+              <span className="whitespace-nowrap">
+                <button onClick={() => setDialog({ entry: b })} className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit reason for ${localPhone(b.phone)}`}><Pencil className="w-4 h-4" /></button>
+                <button onClick={() => setDeleting(b)} className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Remove ${localPhone(b.phone)}`}><Trash2 className="w-4 h-4" /></button>
+              </span>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <PageHeading
-        eyebrow="Order risk"
-        title="Blocked Phones"
-        subtitle="A phone on this list cannot place a cash on delivery order. Online payment is not affected."
+        eyebrow={{ en: "Order risk", bn: "অর্ডার ঝুঁকি" }}
+        title={{ en: "Blocked Phones", bn: "ব্লক করা ফোন" }}
+        subtitle={{ en: "A phone on this list cannot place a cash on delivery order. Online payment is not affected.", bn: "এই তালিকার ফোন দিয়ে ক্যাশ অন ডেলিভারি অর্ডার করা যায় না। অনলাইন পেমেন্টে প্রভাব নেই।" }}
         action={
           canManage && (
             <button onClick={() => setDialog({ entry: null })} className={primaryButton} data-testid="blocked-create">
@@ -79,54 +97,30 @@ export default function AdminBlockedPhonesPage() {
       />
       <FlashBar message={flashMessage} />
 
-      <div className={`${cardClass} p-4 flex items-center gap-3`}>
-        <div className="relative w-full lg:w-96">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input type="text" placeholder="Search reason or phone (4+ digits)..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} aria-label="Search blocked phones" className={`${filterInputClass} w-full pl-9`} />
-        </div>
-        {list.meta && <span className="text-xs text-slate-500 dark:text-slate-400 ml-auto">{list.meta.total} on the list</span>}
-      </div>
+      <FilterBar
+        values={list.filters}
+        onChange={list.setFilters}
+        search={{ placeholder: "Search reason or phone (4+ digits)..." }}
+        extra={list.meta ? <span className="text-xs text-slate-500 dark:text-slate-400 ml-auto">{list.meta.total} on the list</span> : undefined}
+      />
 
       {list.error ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : (
-        <div className={`${cardClass} overflow-hidden`}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300" data-testid="blocked-table">
-              <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-3.5 px-4">Phone</th>
-                  <th className="py-3.5 px-4">Reason</th>
-                  <th className="py-3.5 px-4">Added</th>
-                  {canManage && <th className="py-3.5 px-4 text-right">Actions</th>}
-                </tr>
-              </thead>
-              <tbody className={`divide-y divide-slate-100 dark:divide-slate-800/80 ${list.loading ? "opacity-60" : ""}`}>
-                {list.items.map((b) => (
-                  <tr key={b.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition" data-testid={`blocked-row-${localPhone(b.phone)}`}>
-                    <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">{localPhone(b.phone)}</td>
-                    <td className="py-3 px-4">{b.reason ?? <span className="text-slate-400">No reason recorded</span>}</td>
-                    <td className="py-3 px-4 text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(b.created_at)}</td>
-                    {canManage && (
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <button onClick={() => setDialog({ entry: b })} className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit reason for ${localPhone(b.phone)}`}><Pencil className="w-4 h-4" /></button>
-                        <button onClick={() => setDeleting(b)} className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Remove ${localPhone(b.phone)}`}><Trash2 className="w-4 h-4" /></button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-                {!list.loading && list.items.length === 0 && (
-                  <tr>
-                    <td colSpan={canManage ? 4 : 3} className="py-12 text-center text-slate-500 dark:text-slate-400">
-                      <PhoneOff className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
-                      {search ? "No blocked phone matches this search." : "No phone is blocked."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <Pager meta={list.meta} loading={list.loading} onPage={list.setPage} />
+        <div data-testid="blocked-table">
+          <DataTable
+            columns={columns}
+            rows={list.items}
+            rowKey={(b) => b.id}
+            loading={list.loading}
+            sort={list.sort}
+            onSortChange={list.setSort}
+            meta={list.meta}
+            onPage={list.setPage}
+            rowProps={(b) => ({ "data-testid": `blocked-row-${localPhone(b.phone)}` })}
+            caption="Blocked phones"
+            emptyTitle={search ? "No blocked phone matches this search." : "No phone is blocked."}
+          />
         </div>
       )}
 

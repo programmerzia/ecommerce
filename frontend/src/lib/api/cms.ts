@@ -455,6 +455,8 @@ export interface CmsListQuery {
   type?: string;
   state?: string;
   isPublished?: string;
+  /** Banners: `sort_order`, `placement`, `title_en`, `starts_at`, `ends_at`, `created_at`. Sections: `sort_order`, `type`, `created_at`. Pages: `id`, `slug`, `title_en`, `updated_at`, `created_at`. A leading `-` is descending. */
+  sort?: string;
   page?: number;
   perPage?: number;
 }
@@ -465,6 +467,7 @@ const listQuery = (query: CmsListQuery) => ({
   type: query.type || undefined,
   state: query.state || undefined,
   is_published: query.isPublished || undefined,
+  sort: query.sort || undefined,
   page: query.page && query.page > 1 ? query.page : undefined,
   per_page: query.perPage ?? 20,
 });

@@ -2,20 +2,25 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Tag,
   Plus,
-  Search,
   CheckCircle2,
   XCircle,
   Trash2,
   Copy,
+  CopyPlus,
   Pencil,
-  ChevronLeft,
-  ChevronRight,
   X,
   Check,
+  Layers,
+  Download,
 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
+import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FilterBar } from "@/components/admin/FilterBar";
+import { Drawer } from "@/components/admin/Drawer";
+import { useAdminLanguage } from "@/components/admin/i18n";
+import { ErrorState } from "@/components/common/ErrorState";
+import { Pager, usePagedList } from "@/components/admin/ui";
 import { useStaff } from "@/context/StaffContext";
 import {
   ApiError,
@@ -25,20 +30,24 @@ import {
   adminCoupons,
   bpsToPercentText,
   categoryOptionLabel,
+  checkBulkGenerate,
   couponFieldErrors,
   couponFormToPayload,
   couponStatusLabel,
   couponToForm,
   couponTypeLabel,
+  csvBlob,
   emptyCouponForm,
   formatMoney,
+  generatedCouponsCsv,
+  saveBlob,
   type AdminCategory,
   type AdminCoupon,
   type AdminProduct,
   type CouponForm,
+  type CouponRedemption,
   type CouponStatus,
   type CouponType,
-  type PaginationMeta,
 } from "@/lib/api";
 
 const PER_PAGE = 20;
@@ -75,27 +84,37 @@ function FieldError({ message }: { message?: string }) {
   ) : null;
 }
 
-type FormDialog = { mode: "create" } | { mode: "edit"; coupon: AdminCoupon } | null;
+type FormDialog = { mode: "create" } | { mode: "edit"; coupon: AdminCoupon } | { mode: "bulk" } | null;
 
 export default function AdminCouponsPage() {
   const { can } = useStaff();
   const toast = useToast();
   const canManage = can("coupons.manage");
+  const canView = can("coupons.view");
+  const bn = useAdminLanguage() === "bn";
 
-  const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<CouponType | "">("");
-  const [statusFilter, setStatusFilter] = useState<CouponStatus | "">("");
-  const [publicFilter, setPublicFilter] = useState<"" | "1" | "0">("");
-  const [page, setPage] = useState(1);
+  const list = usePagedList(
+    (page, signal, { sort, filters }) =>
+      adminCoupons.list({
+        q: filters.q,
+        type: filters.type as CouponType | "",
+        status: filters.status as CouponStatus | "",
+        isPublic: filters.public as "" | "1" | "0",
+        sort,
+        page,
+        perPage: PER_PAGE,
+      }),
+    "",
+    canView,
+    { initialSort: "" },
+  );
+  const coupons = list.items;
+  const meta = list.meta;
+  const loading = list.loading;
 
   const [dialog, setDialog] = useState<FormDialog>(null);
   const [deleting, setDeleting] = useState<AdminCoupon | null>(null);
+  const [viewing, setViewing] = useState<AdminCoupon | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [flashMessage, setFlashMessage] = useState<string | null>(null);
 
@@ -104,39 +123,24 @@ export default function AdminCouponsPage() {
     setTimeout(() => setFlashMessage(null), 2500);
   };
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setSearch(searchInput);
-      setPage(1);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-
-  useEffect(() => {
-    if (!can("coupons.view")) return;
-    let cancelled = false;
-    setLoading(true);
-    adminCoupons
-      .list({ q: search, type: typeFilter, status: statusFilter, isPublic: publicFilter, page, perPage: PER_PAGE })
-      .then((result) => {
-        if (cancelled) return;
-        setCoupons(result.items);
-        setMeta(result.meta);
-      })
-      .catch((e) => !cancelled && toast.error(e))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-    // toast and can are stable enough; the list reloads on filters, page and explicit reloads
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, typeFilter, statusFilter, publicFilter, page, reloadKey]);
-
-  const reload = () => setReloadKey((n) => n + 1);
+  const reload = list.reload;
 
   const handleCopy = (code: string) => {
     navigator.clipboard?.writeText(code).catch(() => {});
     flash(`Copied "${code}"`);
+  };
+
+  const handleDuplicate = async (coupon: AdminCoupon) => {
+    setBusyId(coupon.id);
+    try {
+      const copy = await adminCoupons.duplicate(coupon.id);
+      flash(`Copied ${coupon.code} as ${copy.code} (switched off). Edit it and switch it on.`);
+      reload();
+    } catch (e) {
+      toast.error(e);
+    } finally {
+      setBusyId(null);
+    }
   };
 
   // No optimistic update: the row changes when the API has answered.
@@ -144,7 +148,7 @@ export default function AdminCouponsPage() {
     setBusyId(coupon.id);
     try {
       const updated = coupon.is_active ? await adminCoupons.deactivate(coupon.id) : await adminCoupons.activate(coupon.id);
-      setCoupons((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      list.setItems((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
       flash(`${updated.code} is now ${updated.is_active ? "switched on" : "switched off"}.`);
     } catch (e) {
       toast.error(e);
@@ -153,9 +157,108 @@ export default function AdminCouponsPage() {
     }
   };
 
-  const filtersActive = Boolean(search || typeFilter || statusFilter || publicFilter);
+  const filtersActive = Object.values(list.filters).some(Boolean);
 
-  if (!can("coupons.view")) {
+  const columns: Column<AdminCoupon>[] = [
+    {
+      key: "coupon",
+      header: { en: "Coupon", bn: "কুপন" },
+      sortKey: "code",
+      cell: (coupon) => (
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-sm bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-500/20">{coupon.code}</span>
+            <button onClick={() => handleCopy(coupon.code)} className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded" title="Copy code" aria-label={`Copy ${coupon.code}`}>
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{coupon.name_en}</p>
+          <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+            {coupon.is_public ? "Public" : "Private"}
+            {coupon.first_order_only && " · First order only"}
+            {(coupon.product_ids.length > 0 || coupon.category_ids.length > 0) && ` · Scoped (${coupon.product_ids.length} products, ${coupon.category_ids.length} categories)`}
+          </p>
+        </div>
+      ),
+    },
+    { key: "type", header: { en: "Type", bn: "ধরন" }, cell: (coupon) => <span className="bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-300 px-2.5 py-1 rounded text-[11px] font-bold">{couponTypeLabel(coupon.type)}</span> },
+    { key: "discount", header: { en: "Discount", bn: "ছাড়" }, cell: (coupon) => <span className="font-mono font-bold text-slate-900 dark:text-white">{valueText(coupon)}</span> },
+    { key: "min", header: { en: "Min. order", bn: "ন্যূনতম অর্ডার" }, cell: (coupon) => <span className="font-mono text-slate-900 dark:text-white">{formatMoney(coupon.min_order_amount)}</span> },
+    {
+      key: "used",
+      header: { en: "Used", bn: "ব্যবহার" },
+      sortKey: "used_count",
+      cell: (coupon) => (
+        <span className="font-mono text-slate-900 dark:text-white" data-testid={`coupon-used-${coupon.code}`}>
+          {coupon.used_count}
+          <span className="text-slate-400"> / {coupon.usage_limit ?? "∞"}</span>
+          {coupon.usage_limit_per_customer !== null && <p className="text-[10px] text-slate-400 font-sans">{coupon.usage_limit_per_customer} per customer</p>}
+        </span>
+      ),
+    },
+    {
+      key: "redeemed",
+      header: { en: "Redeemed", bn: "রিডিম" },
+      align: "right",
+      cell: (coupon) => (
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewing(coupon); }} className="font-mono font-bold text-emerald-700 dark:text-emerald-400 hover:underline" title="Show redemptions" data-testid={`coupon-redeemed-${coupon.code}`}>
+          {coupon.redeemed_count}
+        </button>
+      ),
+    },
+    {
+      key: "discount-given",
+      header: { en: "Discount given", bn: "দেওয়া ছাড়" },
+      align: "right",
+      cell: (coupon) => <span className="font-mono text-slate-900 dark:text-white" data-testid={`coupon-discount-${coupon.code}`}>{formatMoney(coupon.total_discount)}</span>,
+    },
+    {
+      key: "window",
+      header: { en: "Window", bn: "সময়" },
+      sortKey: "starts_at",
+      cell: (coupon) => (
+        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+          <div>From {formatDate(coupon.starts_at)}</div>
+          <div>To {formatDate(coupon.ends_at)}</div>
+        </div>
+      ),
+    },
+    {
+      key: "status",
+      header: { en: "Status", bn: "অবস্থা" },
+      cell: (coupon) => (
+        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${STATUS_STYLE[coupon.status]}`} data-testid={`coupon-status-${coupon.code}`}>
+          {coupon.status === "active" ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+          {couponStatusLabel(coupon.status)}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: { en: "Actions", bn: "অ্যাকশন" },
+      align: "right",
+      cell: (coupon) =>
+        canManage ? (
+          <div className="inline-flex items-center gap-1 whitespace-nowrap">
+            <button onClick={() => void handleToggle(coupon)} disabled={busyId === coupon.id} className="px-2.5 py-1 text-[11px] font-bold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50" data-testid={`coupon-toggle-${coupon.code}`}>
+              {coupon.is_active ? "Deactivate" : "Activate"}
+            </button>
+            <button onClick={() => void handleDuplicate(coupon)} disabled={busyId === coupon.id} className="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition disabled:opacity-50" title="Duplicate coupon" aria-label={`Duplicate ${coupon.code}`} data-testid={`coupon-duplicate-${coupon.code}`}>
+              <CopyPlus className="w-4 h-4" />
+            </button>
+            <button onClick={() => setDialog({ mode: "edit", coupon })} className="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Edit coupon" aria-label={`Edit ${coupon.code}`}>
+              <Pencil className="w-4 h-4" />
+            </button>
+            <button onClick={() => setDeleting(coupon)} className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Delete coupon" aria-label={`Delete ${coupon.code}`} data-testid={`coupon-delete-${coupon.code}`}>
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        ) : null,
+    },
+  ];
+
+
+  if (!canView) {
     return <p className="text-sm text-slate-500 dark:text-slate-400 max-w-7xl mx-auto">You do not have permission to view coupons.</p>;
   }
 
@@ -163,20 +266,30 @@ export default function AdminCouponsPage() {
     <div className="space-y-6 max-w-7xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Promotions & Marketing</span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">Discount Campaigns & Coupons</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Coupon codes, minimum spend, usage limits, scope and schedule. The server applies every rule.</p>
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">{bn ? "প্রমোশন ও মার্কেটিং" : "Promotions & Marketing"}</span>
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">{bn ? "ডিসকাউন্ট ক্যাম্পেইন ও কুপন" : "Discount Campaigns & Coupons"}</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{bn ? "কুপন কোড, ন্যূনতম খরচ, ব্যবহারের সীমা, পরিসর ও সময়সূচি। প্রতিটি নিয়ম সার্ভার প্রয়োগ করে।" : "Coupon codes, minimum spend, usage limits, scope and schedule. The server applies every rule."}</p>
         </div>
 
         {canManage && (
+          <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setDialog({ mode: "bulk" })}
+            data-testid="coupon-bulk"
+            className="inline-flex items-center gap-2 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-extrabold text-xs px-4 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+          >
+            <Layers className="w-4 h-4" />
+            <span>{bn ? "একসাথে কোড বানান" : "Bulk generate"}</span>
+          </button>
           <button
             onClick={() => setDialog({ mode: "create" })}
             data-testid="coupon-create"
             className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl transition shadow-sm active:scale-95"
           >
             <Plus className="w-4 h-4" />
-            <span>Create Coupon</span>
+            <span>{bn ? "কুপন তৈরি" : "Create Coupon"}</span>
           </button>
+          </div>
         )}
       </div>
 
@@ -187,195 +300,51 @@ export default function AdminCouponsPage() {
         </div>
       )}
 
-      {/* Filters */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl flex flex-col lg:flex-row lg:items-center gap-3 shadow-subtle transition-colors">
-        <div className="relative w-full lg:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search code or name..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            aria-label="Search coupons"
-            className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-          />
-        </div>
-        <select
-          value={typeFilter}
-          onChange={(e) => {
-            setTypeFilter(e.target.value as CouponType | "");
-            setPage(1);
-          }}
-          aria-label="Filter by type"
-          className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
-        >
-          <option value="">All types</option>
-          {COUPON_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {couponTypeLabel(t)}
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as CouponStatus | "");
-            setPage(1);
-          }}
-          aria-label="Filter by status"
-          className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
-        >
-          <option value="">All statuses</option>
-          {COUPON_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {couponStatusLabel(s)}
-            </option>
-          ))}
-        </select>
-        <select
-          value={publicFilter}
-          onChange={(e) => {
-            setPublicFilter(e.target.value as "" | "1" | "0");
-            setPage(1);
-          }}
-          aria-label="Filter by visibility"
-          className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
-        >
-          <option value="">Public and private</option>
-          <option value="1">Public (on offers page)</option>
-          <option value="0">Private (code only)</option>
-        </select>
-        {meta && <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{meta.total} coupon{meta.total === 1 ? "" : "s"}</span>}
+      <FilterBar
+        values={list.filters}
+        onChange={list.setFilters}
+        search={{ placeholder: "Search code or name..." }}
+        selects={[
+          { key: "type", label: "Type", allLabel: "All types", options: COUPON_TYPES.map((t) => ({ value: t, label: couponTypeLabel(t) })) },
+          { key: "status", label: "Status", allLabel: "All statuses", options: COUPON_STATUSES.map((st) => ({ value: st, label: couponStatusLabel(st) })) },
+          { key: "public", label: "Visibility", allLabel: "Public and private", options: [{ value: "1", label: "Public (on offers page)" }, { value: "0", label: "Private (code only)" }] },
+        ]}
+        extra={meta ? <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{meta.total} coupon{meta.total === 1 ? "" : "s"}</span> : undefined}
+      />
+
+      {list.error ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : (
+      <div data-testid="coupon-table">
+        <DataTable
+          columns={columns}
+          rows={coupons}
+          rowKey={(c) => c.id}
+          loading={loading}
+          sort={list.sort}
+          onSortChange={list.setSort}
+          meta={meta}
+          onPage={list.setPage}
+          rowProps={(c) => ({ "data-testid": `coupon-row-${c.code}` })}
+          caption={{ en: "Coupons", bn: "কুপন" }}
+          emptyTitle={filtersActive ? "No coupon matches these filters." : "No coupons yet."}
+        />
       </div>
+      )}
 
-      {/* Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-subtle transition-colors">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300" data-testid="coupon-table">
-            <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-800">
-              <tr>
-                <th className="py-3.5 px-4">Coupon</th>
-                <th className="py-3.5 px-4">Type</th>
-                <th className="py-3.5 px-4">Discount</th>
-                <th className="py-3.5 px-4">Min. order</th>
-                <th className="py-3.5 px-4">Used</th>
-                <th className="py-3.5 px-4">Window</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className={`divide-y divide-slate-100 dark:divide-slate-800/80 ${loading ? "opacity-60" : ""}`}>
-              {coupons.map((coupon) => (
-                <tr key={coupon.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition" data-testid={`coupon-row-${coupon.code}`}>
-                  <td className="py-3.5 px-4">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-sm bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-500/20">
-                        {coupon.code}
-                      </span>
-                      <button onClick={() => handleCopy(coupon.code)} className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded" title="Copy code" aria-label={`Copy ${coupon.code}`}>
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{coupon.name_en}</p>
-                    <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
-                      {coupon.is_public ? "Public" : "Private"}
-                      {coupon.first_order_only && " · First order only"}
-                      {(coupon.product_ids.length > 0 || coupon.category_ids.length > 0) && ` · Scoped (${coupon.product_ids.length} products, ${coupon.category_ids.length} categories)`}
-                    </p>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span className="bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-300 px-2.5 py-1 rounded text-[11px] font-bold">{couponTypeLabel(coupon.type)}</span>
-                  </td>
-                  <td className="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white">{valueText(coupon)}</td>
-                  <td className="py-3.5 px-4 font-mono text-slate-900 dark:text-white">{formatMoney(coupon.min_order_amount)}</td>
-                  <td className="py-3.5 px-4 font-mono text-slate-900 dark:text-white" data-testid={`coupon-used-${coupon.code}`}>
-                    {coupon.used_count}
-                    <span className="text-slate-400"> / {coupon.usage_limit ?? "∞"}</span>
-                    {coupon.usage_limit_per_customer !== null && <p className="text-[10px] text-slate-400 font-sans">{coupon.usage_limit_per_customer} per customer</p>}
-                  </td>
-                  <td className="py-3.5 px-4 text-[11px] text-slate-500 dark:text-slate-400">
-                    <div>From {formatDate(coupon.starts_at)}</div>
-                    <div>To {formatDate(coupon.ends_at)}</div>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${STATUS_STYLE[coupon.status]}`} data-testid={`coupon-status-${coupon.code}`}>
-                      {coupon.status === "active" ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                      {couponStatusLabel(coupon.status)}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                    {canManage && (
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          onClick={() => void handleToggle(coupon)}
-                          disabled={busyId === coupon.id}
-                          className="px-2.5 py-1 text-[11px] font-bold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
-                          data-testid={`coupon-toggle-${coupon.code}`}
-                        >
-                          {coupon.is_active ? "Deactivate" : "Activate"}
-                        </button>
-                        <button
-                          onClick={() => setDialog({ mode: "edit", coupon })}
-                          className="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                          title="Edit coupon"
-                          aria-label={`Edit ${coupon.code}`}
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => setDeleting(coupon)}
-                          className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                          title="Delete coupon"
-                          aria-label={`Delete ${coupon.code}`}
-                          data-testid={`coupon-delete-${coupon.code}`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {!loading && coupons.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-500 dark:text-slate-400">
-                    <Tag className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
-                    {filtersActive ? "No coupon matches these filters." : "No coupons yet."}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+      {viewing && <RedemptionsDrawer coupon={viewing} onClose={() => setViewing(null)} />}
 
-        {meta && meta.last_page > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              Page {meta.current_page} of {meta.last_page}
-            </span>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={meta.current_page <= 1 || loading}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
-                aria-label="Previous page"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setPage((p) => Math.min(meta.last_page, p + 1))}
-                disabled={meta.current_page >= meta.last_page || loading}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
-                aria-label="Next page"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      {dialog?.mode === "bulk" && (
+        <BulkGenerateDialog
+          onClose={() => setDialog(null)}
+          onGenerated={(created, prefix) => {
+            flash(`${created.length} coupons generated (${prefix}-...). They are switched ${created[0]?.is_active ? "on" : "off"}.`);
+            reload();
+          }}
+        />
+      )}
 
-      {dialog && (
+      {dialog && dialog.mode !== "bulk" && (
         <CouponFormDialog
           dialog={dialog}
           onClose={() => setDialog(null)}
@@ -479,7 +448,7 @@ function CouponFormDialog({
   onClose,
   onSaved,
 }: {
-  dialog: NonNullable<FormDialog>;
+  dialog: Exclude<NonNullable<FormDialog>, { mode: "bulk" }>;
   onClose: () => void;
   onSaved: (saved: AdminCoupon, created: boolean) => void;
 }) {
@@ -744,6 +713,242 @@ function CouponFormDialog({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Redemptions of one coupon
+// ---------------------------------------------------------------------------
+
+function RedemptionsDrawer({ coupon, onClose }: { coupon: AdminCoupon; onClose: () => void }) {
+  const [state, setState] = useState<"" | "active" | "released">("");
+  const list = usePagedList((page, signal, { sort }) => adminCoupons.redemptions(coupon.id, { state, sort, page, perPage: 20 }), state, true, { initialSort: "-created_at" });
+  const sortLabel = list.sort === "discount_amount" ? "Smallest discount first" : list.sort === "-discount_amount" ? "Biggest discount first" : list.sort === "created_at" ? "Oldest first" : "Newest first";
+  const nextSort = () => list.setSort(list.sort === "-created_at" ? "-discount_amount" : list.sort === "-discount_amount" ? "created_at" : "-created_at");
+
+  return (
+    <Drawer open title={`Redemptions of ${coupon.code}`} subtitle={`${coupon.redeemed_count} in use · ${formatMoney(coupon.total_discount)} given`} onClose={onClose} width="max-w-2xl">
+      <div className="space-y-3" data-testid="redemptions">
+        <div className="flex flex-wrap items-center gap-2">
+          {([["", "All"], ["active", "Active"], ["released", "Given back"]] as const).map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setState(value)} aria-pressed={state === value} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${state === value ? "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}`}>
+              {label}
+            </button>
+          ))}
+          <button type="button" onClick={nextSort} className="ml-auto text-xs font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white">
+            Sort: {sortLabel}
+          </button>
+        </div>
+        {list.error ? (
+          <ErrorState error={list.error} onRetry={list.reload} />
+        ) : list.loading && list.items.length === 0 ? (
+          <div className="h-32 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" aria-busy="true" />
+        ) : list.items.length === 0 ? (
+          <p className="text-slate-500 dark:text-slate-400 py-6 text-center">This coupon has not been used{state ? " in this state" : ""}.</p>
+        ) : (
+          <div className={`border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden ${list.loading ? "opacity-60" : ""}`}>
+            <table className="w-full text-left">
+              <thead className="bg-slate-50 dark:bg-slate-950 text-[10px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Order</th>
+                  <th className="px-3 py-2">Phone</th>
+                  <th className="px-3 py-2 text-right">Discount</th>
+                  <th className="px-3 py-2 text-right">Delivery</th>
+                  <th className="px-3 py-2">State</th>
+                  <th className="px-3 py-2">When</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {list.items.map((r: CouponRedemption) => (
+                  <tr key={r.id}>
+                    <td className="px-3 py-2 font-mono font-bold">{r.order_id ? <a href={`/admin/orders/${r.order_id}`} className="hover:text-emerald-600">#{r.order_number}</a> : r.order_number ? `#${r.order_number}` : "-"}</td>
+                    <td className="px-3 py-2 font-mono">{r.customer_phone ?? "-"}</td>
+                    <td className="px-3 py-2 font-mono text-right">{formatMoney(r.discount_amount)}</td>
+                    <td className="px-3 py-2 font-mono text-right">{formatMoney(r.delivery_discount)}</td>
+                    <td className="px-3 py-2">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${r.state === "active" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"}`}>{r.state === "active" ? "Active" : "Given back"}</span>
+                    </td>
+                    <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{formatDate(r.redeemed_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pager meta={list.meta} loading={list.loading} onPage={list.setPage} />
+          </div>
+        )}
+      </div>
+    </Drawer>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bulk generate: one set of terms, many unique codes
+// ---------------------------------------------------------------------------
+
+function BulkGenerateDialog({ onClose, onGenerated }: { onClose: () => void; onGenerated: (created: AdminCoupon[], prefix: string) => void }) {
+  const toast = useToast();
+  const [form, setForm] = useState<CouponForm>(() => ({ ...emptyCouponForm(), usageLimit: "1", isPublic: false }));
+  const [prefix, setPrefix] = useState("");
+  const [count, setCount] = useState("10");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [created, setCreated] = useState<AdminCoupon[] | null>(null);
+  const set = <K extends keyof CouponForm>(key: K, value: CouponForm[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const check = checkBulkGenerate(prefix, count);
+    // the form check wants a code; the server makes the codes, so a placeholder stands in and is dropped
+    const built = couponFormToPayload({ ...form, code: "BULKCODE" });
+    const nextErrors: Record<string, string> = { ...check.errors, ...(built.ok ? {} : built.errors) };
+    delete nextErrors.code;
+    if (Object.keys(nextErrors).length > 0 || !built.ok) {
+      setErrors(nextErrors);
+      return;
+    }
+    setErrors({});
+    const { code: _code, ...terms } = built.payload;
+    setSaving(true);
+    try {
+      const made = await adminCoupons.bulkGenerate({ ...terms, prefix: check.prefix, count: check.count });
+      setCreated(made);
+      onGenerated(made, check.prefix);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "VALIDATION_FAILED") setErrors(couponFieldErrors(err.errors));
+      else toast.error(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const download = () => created && saveBlob(csvBlob(generatedCouponsCsv(created)), `coupons-${prefix.trim().toUpperCase()}.csv`);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto" role="dialog" aria-modal="true" aria-label="Bulk generate coupons">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-4 my-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="font-extrabold text-base text-slate-900 dark:text-white">Bulk generate coupons</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">One set of terms, many unique codes like PREFIX-K7M2QX9A. Up to 500 at a time.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {created ? (
+          <div className="space-y-3 text-xs" data-testid="bulk-generated">
+            <p className="font-bold text-emerald-700 dark:text-emerald-400">{created.length} codes created.</p>
+            <ul className="max-h-48 overflow-y-auto grid grid-cols-2 gap-1 font-mono">
+              {created.map((c) => <li key={c.id}>{c.code}</li>)}
+            </ul>
+            <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={download} className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl font-bold" data-testid="bulk-download">
+                <Download className="w-4 h-4" /> Download CSV
+              </button>
+              <button type="button" onClick={onClose} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl">Done</button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={submit} className="space-y-4 text-xs" noValidate data-testid="bulk-form">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className={labelClass} htmlFor="bg-prefix">Prefix *</label>
+                <input id="bg-prefix" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="EID" className={`${inputClass} font-mono uppercase`} />
+                <FieldError message={errors.prefix} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="bg-count">How many (1 to 500) *</label>
+                <input id="bg-count" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} className={`${inputClass} font-mono`} />
+                <FieldError message={errors.count} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="bg-type">Type *</label>
+                <select id="bg-type" value={form.type} onChange={(e) => set("type", e.target.value as CouponType)} className={inputClass}>
+                  {COUPON_TYPES.map((t) => <option key={t} value={t}>{couponTypeLabel(t)}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass} htmlFor="bg-name-en">Name (English) *</label>
+                <input id="bg-name-en" value={form.nameEn} onChange={(e) => set("nameEn", e.target.value)} className={inputClass} />
+                <FieldError message={errors.name_en} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="bg-name-bn">Name (বাংলা) *</label>
+                <input id="bg-name-bn" value={form.nameBn} onChange={(e) => set("nameBn", e.target.value)} className={inputClass} />
+                <FieldError message={errors.name_bn} />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {form.type === "fixed" && (
+                <div>
+                  <label className={labelClass} htmlFor="bg-value">Discount amount (৳) *</label>
+                  <input id="bg-value" inputMode="decimal" value={form.valueTaka} onChange={(e) => set("valueTaka", e.target.value)} className={`${inputClass} font-mono`} />
+                  <FieldError message={errors.value} />
+                </div>
+              )}
+              {form.type === "percentage" && (
+                <>
+                  <div>
+                    <label className={labelClass} htmlFor="bg-percent">Percentage (%) *</label>
+                    <input id="bg-percent" inputMode="decimal" value={form.percent} onChange={(e) => set("percent", e.target.value)} className={`${inputClass} font-mono`} />
+                    <FieldError message={errors.value_bps} />
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="bg-max">Max discount (৳)</label>
+                    <input id="bg-max" inputMode="decimal" value={form.maxDiscountTaka} onChange={(e) => set("maxDiscountTaka", e.target.value)} placeholder="No cap" className={`${inputClass} font-mono`} />
+                    <FieldError message={errors.max_discount_amount} />
+                  </div>
+                </>
+              )}
+              <div>
+                <label className={labelClass} htmlFor="bg-min">Minimum order (৳)</label>
+                <input id="bg-min" inputMode="decimal" value={form.minOrderTaka} onChange={(e) => set("minOrderTaka", e.target.value)} className={`${inputClass} font-mono`} />
+                <FieldError message={errors.min_order_amount} />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass} htmlFor="bg-limit">Uses per code</label>
+                <input id="bg-limit" inputMode="numeric" value={form.usageLimit} onChange={(e) => set("usageLimit", e.target.value)} placeholder="Unlimited" className={`${inputClass} font-mono`} />
+                <FieldError message={errors.usage_limit} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="bg-each">Uses per customer</label>
+                <input id="bg-each" inputMode="numeric" value={form.usageLimitPerCustomer} onChange={(e) => set("usageLimitPerCustomer", e.target.value)} placeholder="Unlimited" className={`${inputClass} font-mono`} />
+                <FieldError message={errors.usage_limit_per_customer} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="bg-start">Starts</label>
+                <input id="bg-start" type="datetime-local" value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} className={`${inputClass} font-mono`} />
+                <FieldError message={errors.starts_at} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="bg-end">Ends</label>
+                <input id="bg-end" type="datetime-local" value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} className={`${inputClass} font-mono`} />
+                <FieldError message={errors.ends_at} />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              {([["firstOrderOnly", "First order only"], ["isPublic", "Show on the offers page"], ["isActive", "Switched on"]] as const).map(([key, label]) => (
+                <label key={key} className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
+                  <input type="checkbox" checked={form[key]} onChange={(e) => set(key, e.target.checked)} className="accent-emerald-600" />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <div className="pt-2 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={onClose} className="px-4 py-2 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold">Cancel</button>
+              <button type="submit" disabled={saving} data-testid="bulk-submit" className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold rounded-xl disabled:opacity-60">
+                {saving ? "Generating..." : "Generate codes"}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

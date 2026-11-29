@@ -1,69 +1,91 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Edit, ExternalLink, Search, Check, Download, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, Pencil, ExternalLink, Trash2, Zap, CopyPlus, FileUp } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
+import { ErrorState } from "@/components/common/ErrorState";
 import { ProductFormModal } from "@/components/admin/ProductFormModal";
+import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FilterBar } from "@/components/admin/FilterBar";
+import { Tabs } from "@/components/admin/Tabs";
+import { StatusBadge } from "@/components/admin/StatusBadge";
+import { ConfirmDialog, FlashBar, NoPermission, PageHeading, filterInputClass, primaryButton, smallButton, useFlash, usePagedList } from "@/components/admin/ui";
+import { BulkResultDialog } from "@/components/admin/BulkResultDialog";
+import { ExportButton } from "@/components/admin/ExportButton";
+import { ImportDialog } from "@/components/admin/ImportDialog";
 import { useStaff } from "@/context/StaffContext";
+import { useLocale } from "@/context/LocaleContext";
 import {
   ApiError,
   adminCatalog,
+  bulkHeadline,
   categoryOptionLabel,
   formatMoney,
+  productExportQuery,
+  productImportReport,
+  productImportTemplate,
   PRODUCT_STATUSES,
+  summariseBulk,
   type AdminAttribute,
   type AdminBrand,
   type AdminCategory,
   type AdminProduct,
-  type PaginationMeta,
+  type BulkSummary,
+  type ProductBulkAction,
   type ProductStatus,
 } from "@/lib/api";
 
-const PER_PAGE = 20;
-const SEARCH_DEBOUNCE_MS = 300;
 const PLACEHOLDER = "/placeholder-product.svg";
 
-const STATUS_STYLE: Record<ProductStatus, string> = {
-  active: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800",
-  draft: "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800",
-  archived: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700",
-};
-
-const csvCell = (value: string | number): string => `"${String(value).replace(/"/g, '""')}"`;
+type BulkConfirm = { action: ProductBulkAction; ids: number[]; categoryId?: number; brandId?: number | null; text: string };
 
 export default function AdminProductsPage() {
   const { can } = useStaff();
+  const { language } = useLocale();
+  const router = useRouter();
   const toast = useToast();
+  const bn = language === "bn";
+  const lang = bn ? "bn" : "en";
+  const canManage = can("catalog.manage");
+  const canView = can("catalog.view");
 
-  const [products, setProducts] = useState<AdminProduct[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
   const [status, setStatus] = useState<ProductStatus | "all">("all");
-  const [categoryId, setCategoryId] = useState("");
-  const [brandId, setBrandId] = useState("");
-  const [page, setPage] = useState(1);
-  const [reloadKey, setReloadKey] = useState(0);
+  const list = usePagedList(
+    (page, signal, { sort, filters }) =>
+      adminCatalog.products({
+        q: filters.q,
+        status: status === "all" ? undefined : status,
+        categoryId: filters.category ? Number(filters.category) : undefined,
+        brandId: filters.brand ? Number(filters.brand) : undefined,
+        stock: filters.stock as "" | "in" | "low" | "out",
+        minPrice: filters.min_price,
+        maxPrice: filters.max_price,
+        featured: filters.featured === "1",
+        sort,
+        page,
+        perPage: 20,
+      }),
+    status,
+    canView,
+    { initialSort: "" },
+  );
 
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [brands, setBrands] = useState<AdminBrand[]>([]);
   const [attributes, setAttributes] = useState<AdminAttribute[]>([]);
-
+  const [selected, setSelected] = useState<(string | number)[]>([]);
   const [editing, setEditing] = useState<AdminProduct | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [deleting, setDeleting] = useState<AdminProduct | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [flashMessage, flash] = useFlash();
+  const [bulkConfirm, setBulkConfirm] = useState<BulkConfirm | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkSummary | null>(null);
+  const [importing, setImporting] = useState(false);
 
-  const flash = (message: string) => {
-    setSuccessToast(message);
-    setTimeout(() => setSuccessToast(null), 2500);
-  };
-
-  // Pickers: categories, brands and attributes once
   useEffect(() => {
     Promise.all([adminCatalog.categories(), adminCatalog.brands(), adminCatalog.attributes()])
       .then(([c, b, a]) => {
@@ -75,49 +97,47 @@ export default function AdminProductsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Search waits for the typing to stop
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setSearch(searchInput);
-      setPage(1);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    adminCatalog
-      .products({
-        q: search,
-        status: status === "all" ? undefined : status,
-        categoryId: categoryId ? Number(categoryId) : undefined,
-        brandId: brandId ? Number(brandId) : undefined,
-        page,
-        perPage: PER_PAGE,
-      })
-      .then((result) => {
-        if (cancelled) return;
-        setProducts(result.items);
-        setMeta(result.meta);
-      })
-      .catch((e) => !cancelled && toast.error(e))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, status, categoryId, brandId, page, reloadKey]);
-
-  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+  // A new page of results or another filter drops the selection (the keys belong to rows that are gone).
+  useEffect(() => setSelected([]), [list.items]);
 
   const changeStatus = async (product: AdminProduct, next: ProductStatus) => {
     if (next === product.status) return;
     setBusyId(product.id);
     try {
       const updated = await adminCatalog.setStatus(product.id, next);
-      setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      list.setItems((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       flash(`"${product.name_en}" is now ${next}.`);
+    } catch (e) {
+      toast.error(e);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /** One call for the whole selection: each product is tried on its own and the answer lists what failed. */
+  const runBulk = async (request: BulkConfirm) => {
+    setBulkBusy(true);
+    try {
+      const response = await adminCatalog.bulk(request.ids, request.action, { categoryId: request.categoryId, brandId: request.brandId });
+      const names = new Map(list.items.map((p) => [p.id, p.name_en]));
+      const summary = summariseBulk(response, (id) => names.get(Number(id)) ?? `#${id}`);
+      setBulkResult(summary);
+      if (summary.succeeded > 0) flash(bulkHeadline(summary, lang));
+      setBulkConfirm(null);
+      list.reload();
+    } catch (e) {
+      toast.error(e);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const duplicate = async (product: AdminProduct) => {
+    setBusyId(product.id);
+    try {
+      const copy = await adminCatalog.duplicate(product.id);
+      flash(`"${product.name_en}" copied as a draft. Add images and stock to the copy.`);
+      router.push(`/admin/products/${copy.id}`);
     } catch (e) {
       toast.error(e);
     } finally {
@@ -133,7 +153,7 @@ export default function AdminProductsPage() {
       await adminCatalog.deleteProduct(target.id);
       setDeleting(null);
       flash(`"${target.name_en}" deleted.`);
-      reload();
+      list.reload();
     } catch (e) {
       if (e instanceof ApiError && e.code === "VARIANT_HAS_STOCK") {
         const skus = Array.isArray(e.errors?.skus) ? ` SKUs: ${(e.errors?.skus as string[]).join(", ")}.` : "";
@@ -147,344 +167,253 @@ export default function AdminProductsPage() {
     }
   };
 
-  const exportCsv = () => {
-    const rows = products.flatMap((p) =>
-      p.variants.map((v) => [p.id, p.name_en, p.status, p.category.name_en, p.brand?.name_en ?? "", v.sku, v.regular_price.amount / 100, v.selling_price.amount / 100].map(csvCell).join(",")),
-    );
-    const csv = ["Product ID,Name,Status,Category,Brand,SKU,Regular price (BDT),Selling price (BDT)", ...rows].join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `products-page-${page}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    flash("This page of the catalog exported as CSV.");
-  };
-
-  const statusChips: { id: ProductStatus | "all"; label: string }[] = [
-    { id: "all", label: meta && status === "all" ? `All (${meta.total})` : "All" },
-    ...PRODUCT_STATUSES.map((s) => ({ id: s, label: s[0].toUpperCase() + s.slice(1) })),
-  ];
-
-  return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Header with Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Catalog & Merchandising</span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">Products & Variants Management</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {meta ? `${meta.total} catalog items` : "Loading catalog..."} • stock is managed under Inventory
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={exportCsv}
-            disabled={products.length === 0}
-            className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs px-3.5 py-2.5 rounded-xl transition shadow-subtle disabled:opacity-50"
-          >
-            <Download className="w-4 h-4 text-slate-400" />
-            <span>Export CSV</span>
-          </button>
-
-          {can("catalog.manage") && (
-            <button
-              onClick={() => {
-                setEditing(null);
-                setShowForm(true);
-              }}
-              className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl transition shadow-sm active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add New Product</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Success Notification Banner */}
-      {successToast && (
-        <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm flex items-center justify-between animate-in fade-in slide-in-from-top-1">
-          <div className="flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>{successToast}</span>
-          </div>
-        </div>
-      )}
-
-      {/* Filter and Search Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 shadow-subtle transition-colors">
-        {/* Status Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-          {statusChips.map((chip) => {
-            const isActive = status === chip.id;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => {
-                  setStatus(chip.id);
-                  setPage(1);
-                }}
-                className={`px-3 py-1.5 rounded-xl font-bold transition whitespace-nowrap ${
-                  isActive
-                    ? "bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 shadow-sm"
-                    : "bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Category, Brand & Search Input */}
-        <div className="flex flex-col sm:flex-row items-center gap-2.5">
-          <select
-            value={categoryId}
-            onChange={(e) => {
-              setCategoryId(e.target.value);
-              setPage(1);
-            }}
-            className="w-full sm:w-auto bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-white px-3 py-2 rounded-xl text-xs font-medium focus:outline-none focus:border-emerald-500"
-          >
-            <option value="">All Categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {categoryOptionLabel(c)}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={brandId}
-            onChange={(e) => {
-              setBrandId(e.target.value);
-              setPage(1);
-            }}
-            className="w-full sm:w-auto bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-white px-3 py-2 rounded-xl text-xs font-medium focus:outline-none focus:border-emerald-500"
-          >
-            <option value="">All Brands</option>
-            {brands.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name_en}
-              </option>
-            ))}
-          </select>
-
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search title, brand, SKU..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Products Data Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-subtle transition-colors">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
-            <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-800">
-              <tr>
-                <th className="py-3.5 px-4">Product Details</th>
-                <th className="py-3.5 px-4">Category & Brand</th>
-                <th className="py-3.5 px-4">Variants & SKUs</th>
-                <th className="py-3.5 px-4">Pricing</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80" aria-busy={loading}>
-              {loading && products.length === 0
-                ? [0, 1, 2, 3].map((i) => (
-                    <tr key={i}>
-                      <td colSpan={6} className="py-3.5 px-4">
-                        <div className="h-12 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
-                      </td>
-                    </tr>
-                  ))
-                : products.map((product) => {
-                    const regularMax = Math.max(...product.variants.map((v) => v.regular_price.amount));
-                    const cheapest = product.min_price;
-                    const image = product.images[0];
-
-                    return (
-                      <tr key={product.id} className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition ${loading ? "opacity-60" : ""}`}>
-                        {/* Thumbnail & Title */}
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-3">
-                            <div className="relative w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={image?.thumbnail_url ?? image?.url ?? PLACEHOLDER} alt={product.name_en} className="w-full h-full object-cover" />
-                            </div>
-                            <div>
-                              <p className="font-bold text-slate-900 dark:text-white line-clamp-1">{product.name_en}</p>
-                              <p className="text-slate-500 dark:text-slate-400 text-[11px] line-clamp-1">{product.name_bn}</p>
-                              <p className="text-[10px] text-slate-400 font-mono mt-0.5">/{product.slug}</p>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Category & Brand */}
-                        <td className="py-3.5 px-4">
-                          <p className="font-bold text-slate-900 dark:text-white">{product.brand?.name_en ?? "No brand"}</p>
-                          <p className="text-slate-500 dark:text-slate-400 text-[11px]">{product.category.name_en}</p>
-                        </td>
-
-                        {/* Variants */}
-                        <td className="py-3.5 px-4">
-                          <span className="bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 px-2 py-0.5 rounded text-[11px] font-mono font-bold">
-                            {product.variants.length} variant(s)
-                          </span>
-                          <p className="text-[10px] text-slate-400 font-mono mt-0.5 truncate max-w-[150px]">{product.variants[0]?.sku}</p>
-                        </td>
-
-                        {/* Selling Price */}
-                        <td className="py-3.5 px-4">
-                          <p className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
-                            {cheapest ? formatMoney(cheapest, "en") : "-"}
-                            {product.max_price && cheapest && product.max_price.amount > cheapest.amount ? <span className="text-[10px] font-semibold text-slate-400"> +</span> : null}
-                          </p>
-                          {cheapest && regularMax > cheapest.amount && (
-                            <p className="font-mono text-slate-400 line-through text-[11px]">{formatMoney({ amount: regularMax, currency: "BDT" }, "en")}</p>
-                          )}
-                        </td>
-
-                        {/* Status */}
-                        <td className="py-3.5 px-4">
-                          <select
-                            value={product.status}
-                            onChange={(e) => void changeStatus(product, e.target.value as ProductStatus)}
-                            disabled={!can("catalog.manage") || busyId === product.id}
-                            aria-label={`Status of ${product.name_en}`}
-                            className={`px-3 py-1 rounded-full text-[10px] font-bold border shadow-subtle disabled:opacity-70 ${STATUS_STYLE[product.status]}`}
-                          >
-                            {PRODUCT_STATUSES.map((s) => (
-                              <option key={s} value={s}>
-                                {s[0].toUpperCase() + s.slice(1)}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* Actions */}
-                        <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
-                          {can("catalog.manage") && (
-                            <button
-                              onClick={() => {
-                                setEditing(product);
-                                setShowForm(true);
-                              }}
-                              className="text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition inline-flex items-center gap-1 text-xs font-bold"
-                              title="Edit Price & Variants"
-                            >
-                              <Edit className="w-3.5 h-3.5" />
-                              <span>Edit</span>
-                            </button>
-                          )}
-
-                          {can("catalog.manage") && (
-                            <button
-                              onClick={() => setDeleting(product)}
-                              disabled={busyId === product.id}
-                              className="text-slate-400 hover:text-red-500 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition inline-block"
-                              title="Delete product"
-                              aria-label={`Delete ${product.name_en}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          <Link
-                            href={`/products/${product.slug}`}
-                            target="_blank"
-                            className="text-slate-400 hover:text-slate-900 dark:hover:text-white p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition inline-block"
-                            title="Preview Public PDP"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-              {!loading && products.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-500 dark:text-slate-400">
-                    No products match these filters.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {meta && meta.last_page > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              Page {meta.current_page} of {meta.last_page} • {meta.total} products
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page <= 1 || loading}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold disabled:opacity-40"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                Prev
-              </button>
-              <button
-                onClick={() => setPage((p) => Math.min(meta.last_page, p + 1))}
-                disabled={page >= meta.last_page || loading}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold disabled:opacity-40"
-              >
-                Next
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+  const columns: Column<AdminProduct>[] = [
+    {
+      key: "product",
+      header: { en: "Product", bn: "প্রোডাক্ট" },
+      sortKey: "name_en",
+      cell: (product) => {
+        const image = product.images[0];
+        return (
+          <div className="flex items-center gap-3 min-w-[14rem]">
+            <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={image?.thumbnail_url ?? image?.url ?? PLACEHOLDER} alt="" className="w-full h-full object-cover" />
+            </div>
+            <div className="min-w-0">
+              <Link href={`/admin/products/${product.id}`} onClick={(e) => e.stopPropagation()} className="font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-400 line-clamp-1">
+                {bn ? product.name_bn : product.name_en}
+              </Link>
+              <p className="text-slate-500 dark:text-slate-400 text-[11px] line-clamp-1">{bn ? product.name_en : product.name_bn}</p>
+              <p className="text-[10px] text-slate-400 font-mono">/{product.slug}</p>
             </div>
           </div>
-        )}
-      </div>
+        );
+      },
+    },
+    {
+      key: "category",
+      header: { en: "Category & brand", bn: "ক্যাটাগরি ও ব্র্যান্ড" },
+      cell: (p) => (
+        <div>
+          <p className="font-bold text-slate-900 dark:text-white">{p.brand?.name_en ?? (bn ? "ব্র্যান্ড নেই" : "No brand")}</p>
+          <p className="text-slate-500 dark:text-slate-400 text-[11px]">{p.category.name_en}</p>
+        </div>
+      ),
+    },
+    {
+      key: "variants",
+      header: { en: "Variants", bn: "ভ্যারিয়েন্ট" },
+      cell: (p) => (
+        <div>
+          <span className="bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-2 py-0.5 rounded text-[11px] font-mono font-bold">{p.variants.length}</span>
+          <p className="text-[10px] text-slate-400 font-mono mt-0.5 truncate max-w-[9rem]">{p.variants[0]?.sku}</p>
+        </div>
+      ),
+    },
+    {
+      key: "price",
+      header: { en: "Price", bn: "দাম" },
+      sortKey: "min_price",
+      align: "right",
+      cell: (p) => {
+        const regularMax = Math.max(...p.variants.map((v) => v.regular_price.amount));
+        return (
+          <div>
+            <p className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm whitespace-nowrap">
+              {p.min_price ? formatMoney(p.min_price, lang) : "-"}
+              {p.max_price && p.min_price && p.max_price.amount > p.min_price.amount ? <span className="text-[10px] font-semibold text-slate-400"> +</span> : null}
+            </p>
+            {p.min_price && regularMax > p.min_price.amount && <p className="font-mono text-slate-400 line-through text-[11px]">{formatMoney({ amount: regularMax, currency: "BDT" }, lang)}</p>}
+          </div>
+        );
+      },
+    },
+    { key: "sold", header: { en: "Sold", bn: "বিক্রি" }, sortKey: "sold_count", align: "right", cell: (p) => <span className="font-mono">{p.sold_count}</span> },
+    {
+      key: "status",
+      header: { en: "Status", bn: "অবস্থা" },
+      sortKey: "status",
+      cell: (p) =>
+        canManage ? (
+          <select
+            value={p.status}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => void changeStatus(p, e.target.value as ProductStatus)}
+            disabled={busyId === p.id}
+            aria-label={`Status of ${p.name_en}`}
+            className="px-2 py-1 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-70"
+          >
+            {PRODUCT_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s[0].toUpperCase() + s.slice(1)}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <StatusBadge status={p.status} />
+        ),
+    },
+    {
+      key: "actions",
+      header: "",
+      align: "right",
+      cell: (p) => (
+        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          {canManage && (
+            <>
+              <Link href={`/admin/products/${p.id}`} className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800" title="Open full editor" aria-label={`Edit ${p.name_en}`}>
+                <Pencil className="w-3.5 h-3.5" />
+              </Link>
+              <button type="button" onClick={() => void duplicate(p)} disabled={busyId === p.id} className="p-2 rounded-xl text-slate-500 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800" title="Duplicate (as a draft)" aria-label={`Duplicate ${p.name_en}`} data-testid={`product-duplicate-${p.id}`}>
+                <CopyPlus className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" onClick={() => { setEditing(p); setShowForm(true); }} className="p-2 rounded-xl text-slate-500 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800" title="Quick edit" aria-label={`Quick edit ${p.name_en}`}>
+                <Zap className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" onClick={() => setDeleting(p)} disabled={busyId === p.id} className="p-2 rounded-xl text-slate-400 hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="Delete product" aria-label={`Delete ${p.name_en}`}>
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          <Link href={`/products/${p.slug}`} target="_blank" className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800" title="Preview public page" aria-label="Preview">
+            <ExternalLink className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      ),
+    },
+  ];
 
-      {/* Create / edit */}
-      {showForm && (
-        <ProductFormModal
-          product={editing}
-          categories={categories}
-          brands={brands}
-          attributes={attributes}
-          onClose={() => setShowForm(false)}
-          onSaved={() => reload()}
+  if (!canView) return <NoPermission what="view products" />;
+
+  return (
+    <div className="space-y-5 max-w-7xl mx-auto">
+      <PageHeading
+        eyebrow={bn ? "ক্যাটালগ ও মার্চেন্ডাইজিং" : "Catalog & merchandising"}
+        title={bn ? "প্রোডাক্ট ও ভ্যারিয়েন্ট" : "Products & variants"}
+        subtitle={`${list.meta ? `${list.meta.total} ${bn ? "টি প্রোডাক্ট" : "catalog items"}` : bn ? "লোড হচ্ছে..." : "Loading catalog..."} • ${bn ? "স্টক ইনভেন্টরিতে" : "stock is managed under Inventory"}`}
+        action={
+          <div className="flex flex-wrap items-center gap-2.5">
+            <ExportButton path="/admin/products/export" query={productExportQuery({ q: list.filters.q, status: status === "all" ? undefined : status, categoryId: list.filters.category ? Number(list.filters.category) : undefined, brandId: list.filters.brand ? Number(list.filters.brand) : undefined, stock: list.filters.stock as "" | "in" | "low" | "out", minPrice: list.filters.min_price, maxPrice: list.filters.max_price, featured: list.filters.featured === "1", sort: list.sort })} filename="products.csv" label={{ en: "Export CSV", bn: "সিএসভি এক্সপোর্ট" }} visible={canView} />
+            {canManage && (
+              <button type="button" onClick={() => setImporting(true)} className={`${smallButton} inline-flex items-center gap-1.5 py-2.5`} data-testid="product-import">
+                <FileUp className="w-4 h-4 text-slate-400" /> {bn ? "সিএসভি ইমপোর্ট" : "Import CSV"}
+              </button>
+            )}
+            {canManage && (
+              <Link href="/admin/products/new" className={primaryButton} data-testid="product-create">
+                <Plus className="w-4 h-4" /> <span>{bn ? "নতুন প্রোডাক্ট" : "Add product"}</span>
+              </Link>
+            )}
+          </div>
+        }
+      />
+      <FlashBar message={flashMessage} />
+
+      <Tabs
+        value={status}
+        onChange={(s) => setStatus(s as ProductStatus | "all")}
+        label={{ en: "Product status", bn: "প্রোডাক্টের অবস্থা" }}
+        tabs={[
+          { id: "all", label: { en: "All", bn: "সব" }, count: status === "all" ? list.meta?.total : undefined },
+          ...PRODUCT_STATUSES.map((s) => ({ id: s, label: s[0].toUpperCase() + s.slice(1) })),
+        ]}
+      />
+
+      <FilterBar
+        values={list.filters}
+        onChange={list.setFilters}
+        search={{ placeholder: { en: "Search title, brand, SKU...", bn: "নাম, ব্র্যান্ড, এসকেইউ..." } }}
+        selects={[
+          { key: "category", label: { en: "Category", bn: "ক্যাটাগরি" }, options: categories.map((c) => ({ value: String(c.id), label: categoryOptionLabel(c) })) },
+          { key: "brand", label: { en: "Brand", bn: "ব্র্যান্ড" }, options: brands.map((b) => ({ value: String(b.id), label: b.name_en })) },
+          { key: "stock", label: { en: "Stock", bn: "স্টক" }, allLabel: { en: "Any stock", bn: "যেকোনো স্টক" }, options: [{ value: "in", label: { en: "In stock", bn: "স্টকে আছে" } }, { value: "low", label: { en: "Low stock", bn: "কম স্টক" } }, { value: "out", label: { en: "Out of stock", bn: "স্টক শেষ" } }] },
+        ]}
+        extra={
+          <>
+            <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+              {bn ? "দাম ৳" : "Price ৳"}
+              <input inputMode="decimal" value={list.filters.min_price ?? ""} onChange={(e) => list.setFilter("min_price", e.target.value)} placeholder={bn ? "থেকে" : "min"} aria-label={bn ? "ন্যূনতম দাম" : "Minimum price"} className={`${filterInputClass} w-20 font-mono`} />
+              –
+              <input inputMode="decimal" value={list.filters.max_price ?? ""} onChange={(e) => list.setFilter("max_price", e.target.value)} placeholder={bn ? "পর্যন্ত" : "max"} aria-label={bn ? "সর্বোচ্চ দাম" : "Maximum price"} className={`${filterInputClass} w-20 font-mono`} />
+            </span>
+            <button type="button" onClick={() => list.setFilter("featured", list.filters.featured === "1" ? "" : "1")} aria-pressed={list.filters.featured === "1"} data-testid="filter-featured" className={`px-3 py-2 rounded-xl text-xs font-bold transition ${list.filters.featured === "1" ? "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}`}>
+              {bn ? "ফিচারড" : "Featured"}
+            </button>
+          </>
+        }
+      />
+
+      {list.error ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={list.items}
+          rowKey={(p) => p.id}
+          loading={list.loading}
+          sort={list.sort}
+          onSortChange={list.setSort}
+          meta={list.meta}
+          onPage={list.setPage}
+          onRowClick={(p) => router.push(`/admin/products/${p.id}`)}
+          selectable={canManage}
+          selected={selected}
+          onSelectionChange={setSelected}
+          bulkActions={(rows) => {
+            const ids = rows.map((r) => r.id);
+            const ask = (action: ProductBulkAction, text: string, extra: { categoryId?: number; brandId?: number | null } = {}) => setBulkConfirm({ action, ids, text, ...extra });
+            return (
+              <>
+                <button type="button" onClick={() => ask("activate", bn ? "সক্রিয় করবেন?" : `Set ${ids.length} product(s) active?`)} className={smallButton} data-testid="bulk-activate">{bn ? "সক্রিয় করুন" : "Activate"}</button>
+                <button type="button" onClick={() => ask("deactivate", bn ? "আর্কাইভ করবেন?" : `Archive ${ids.length} product(s)? They leave the storefront.`)} className={smallButton} data-testid="bulk-deactivate">{bn ? "আর্কাইভ" : "Deactivate"}</button>
+                <select aria-label={bn ? "ক্যাটাগরি সেট" : "Set category"} value="" onChange={(e) => { const c = categories.find((x) => String(x.id) === e.target.value); if (c) ask("set_category", `Move ${ids.length} product(s) to "${c.name_en}"?`, { categoryId: c.id }); }} className={filterInputClass} data-testid="bulk-category">
+                  <option value="">{bn ? "ক্যাটাগরি সেট..." : "Set category..."}</option>
+                  {categories.map((c) => <option key={c.id} value={c.id}>{categoryOptionLabel(c)}</option>)}
+                </select>
+                <select aria-label={bn ? "ব্র্যান্ড সেট" : "Set brand"} value="" onChange={(e) => { const v = e.target.value; if (!v) return; if (v === "none") ask("set_brand", `Remove the brand from ${ids.length} product(s)?`, { brandId: null }); else { const b = brands.find((x) => String(x.id) === v); if (b) ask("set_brand", `Set the brand of ${ids.length} product(s) to "${b.name_en}"?`, { brandId: b.id }); } }} className={filterInputClass} data-testid="bulk-brand">
+                  <option value="">{bn ? "ব্র্যান্ড সেট..." : "Set brand..."}</option>
+                  <option value="none">{bn ? "ব্র্যান্ড সরান" : "No brand"}</option>
+                  {brands.map((b) => <option key={b.id} value={b.id}>{b.name_en}</option>)}
+                </select>
+                <button type="button" onClick={() => ask("delete", `Delete ${ids.length} product(s)? A product whose variants hold stock cannot be deleted; it is listed in the result.`)} className={`${smallButton} text-rose-700 dark:text-rose-400`} data-testid="bulk-delete">{bn ? "মুছুন" : "Delete"}</button>
+              </>
+            );
+          }}
+          caption={{ en: "Products", bn: "প্রোডাক্ট" }}
+          emptyTitle={{ en: "No products match these filters", bn: "ফিল্টারের সাথে কোনো প্রোডাক্ট মেলেনি" }}
+          emptyAction={canManage ? <Link href="/admin/products/new" className={primaryButton}><Plus className="w-4 h-4" /> {bn ? "নতুন প্রোডাক্ট" : "Add product"}</Link> : undefined}
         />
       )}
 
-      {/* Delete confirmation */}
+      {showForm && <ProductFormModal product={editing} categories={categories} brands={brands} attributes={attributes} onClose={() => setShowForm(false)} onSaved={() => list.reload()} />}
+
+      {bulkConfirm && (
+        <ConfirmDialog title={bn ? "নির্বাচিত প্রোডাক্টে প্রয়োগ?" : "Apply to the selected products?"} confirmLabel={bn ? "নিশ্চিত" : "Yes, apply"} danger={bulkConfirm.action === "delete"} busy={bulkBusy} onConfirm={() => void runBulk(bulkConfirm)} onClose={() => setBulkConfirm(null)}>
+          <p data-testid="bulk-confirm-text">{bulkConfirm.text}</p>
+        </ConfirmDialog>
+      )}
+      {bulkResult && <BulkResultDialog summary={bulkResult} title={{ en: "Bulk action on products", bn: "প্রোডাক্টে বাল্ক অ্যাকশন" }} onClose={() => setBulkResult(null)} />}
+      {importing && (
+        <ImportDialog
+          title={{ en: "Import products from CSV", bn: "সিএসভি থেকে প্রোডাক্ট ইমপোর্ট" }}
+          hint={{ en: "Same columns as the export (up to 1000 rows). Only sku is required: a known SKU updates prices and names, a new SKU creates a draft product. Stock never changes.", bn: "এক্সপোর্টের মতোই কলাম (সর্বোচ্চ ১০০০ সারি)। শুধু sku আবশ্যক: পরিচিত SKU দাম ও নাম আপডেট করে, নতুন SKU ড্রাফট প্রোডাক্ট বানায়। স্টক বদলায় না।" }}
+          template={{ filename: "products-import.csv", text: productImportTemplate() }}
+          run={async (file, _mode, dryRun) => productImportReport(await adminCatalog.importCsv(file, dryRun))}
+          onApplied={(report) => {
+            flash(`Import applied: ${report.applied} row(s) written${report.errorRows ? `, ${report.errorRows} with errors` : ""}.`);
+            list.reload();
+          }}
+          onClose={() => setImporting(false)}
+        />
+      )}
+
       {deleting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
-            <h3 className="font-extrabold text-base text-slate-900 dark:text-white">Delete this product?</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              <strong className="text-slate-800 dark:text-slate-200">{deleting.name_en}</strong> disappears from the catalog. A product whose variants still hold stock cannot be deleted: set its status to Archived instead, or bring the stock to zero first. Past orders keep their own copy.
-            </p>
-            <div className="pt-2 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <button onClick={() => setDeleting(null)} className="px-4 py-2 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold">
-                Cancel
-              </button>
-              <button
-                onClick={() => void confirmDelete()}
-                disabled={busyId === deleting.id}
-                className="px-5 py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition shadow-sm active:scale-95 disabled:opacity-60"
-              >
-                Delete product
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog title="Delete this product?" confirmLabel="Delete product" busy={busyId === deleting.id} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)}>
+          <p>
+            <strong>{deleting.name_en}</strong> disappears from the catalog. A product whose variants still hold stock cannot be deleted: set its status to Archived instead, or bring the stock to zero first. Past orders keep their own copy.
+          </p>
+        </ConfirmDialog>
       )}
     </div>
   );

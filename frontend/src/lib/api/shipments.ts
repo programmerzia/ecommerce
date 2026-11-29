@@ -9,7 +9,8 @@
 
 import type { Language } from "@/types";
 import { parseTakaToPoisha } from "./admin-catalog";
-import { api, ApiError, newIdempotencyKey } from "./client";
+import type { BulkResult } from "./bulk";
+import { api, ApiError, newIdempotencyKey, type PaginationMeta, type Paginated } from "./client";
 import type { Money } from "./money";
 import { classifyOrderError, type OrderFailure } from "./orders";
 
@@ -78,6 +79,61 @@ export interface BookShipmentInput {
   cod_amount?: number;
   weight_grams?: number;
   note?: string;
+}
+
+/** A row of `GET /admin/shipments`. */
+export interface AdminShipmentRow {
+  id: string;
+  order: { id: string; order_number: string; status: string; customer_name: string; customer_phone: string; delivery_zone_code: string };
+  courier: string;
+  courier_name: string;
+  consignment_id: string;
+  tracking_url: string | null;
+  status: ShipmentStatus;
+  cod_amount: Money;
+  cod_settled: boolean;
+  booked_at: string | null;
+  picked_up_at: string | null;
+  delivered_at: string | null;
+}
+
+export interface AdminShipmentQuery {
+  status?: string;
+  courier?: string;
+  zone?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  q?: string;
+  codUnsettled?: boolean;
+  /** `booked_at`, `status`, `cod_amount`, `delivered_at`, `consignment_id`; a leading `-` is descending. */
+  sort?: string;
+  page?: number;
+  perPage?: number;
+}
+
+export function adminShipmentQueryParams(query: AdminShipmentQuery): Record<string, string | number | undefined> {
+  const pick = (v: string | undefined) => (v && v !== "all" ? v : undefined);
+  return {
+    status: pick(query.status),
+    courier: pick(query.courier),
+    zone: pick(query.zone),
+    date_from: pick(query.dateFrom),
+    date_to: pick(query.dateTo),
+    q: query.q?.trim() || undefined,
+    cod_unsettled: query.codUnsettled ? 1 : undefined,
+    ...(query.sort ? { sort: query.sort } : {}),
+    page: query.page && query.page > 1 ? query.page : undefined,
+    per_page: query.perPage ?? 20,
+  };
+}
+
+/** The moves the bulk endpoint takes. */
+export type BulkShipmentAction = "pickup-requested" | "picked-up" | "in-transit" | "out-for-delivery";
+export const BULK_SHIPMENT_ACTIONS: BulkShipmentAction[] = ["pickup-requested", "picked-up", "in-transit", "out-for-delivery"];
+
+/** The bulk moves that are legal for at least one of the selected statuses (the server still decides per item). */
+export function bulkActionsFor(statuses: ShipmentStatus[]): BulkShipmentAction[] {
+  return BULK_SHIPMENT_ACTIONS.filter((a) => statuses.some((s) => (SHIPMENT_TRANSITIONS[s] ?? []).includes(MOVE_TARGET[a])));
 }
 
 // ---------------------------------------------------------------------------
@@ -262,6 +318,17 @@ export const adminShipments = {
     ),
 
   get: (id: string) => api.get<AdminShipment>(`/admin/shipments/${encodeURIComponent(id)}`, staff),
+
+  /** `meta.counts` is { status: n } under the same filters except `status`, so the tabs add up. */
+  list: async (query: AdminShipmentQuery = {}, signal?: AbortSignal): Promise<Paginated<AdminShipmentRow> & { counts: Record<string, number> }> => {
+    const result = await api.paginated<AdminShipmentRow>("/admin/shipments", { ...staff, query: adminShipmentQueryParams(query), signal });
+    const counts = (result.meta as PaginationMeta & { counts?: Record<string, number> }).counts ?? {};
+    return { ...result, counts };
+  },
+
+  /** `action` is a move endpoint name (pickup-requested, picked-up, in-transit, out-for-delivery); at most 100 ids. Delivered, returned and cancel stay one by one. */
+  bulk: (ids: string[], action: BulkShipmentAction, note?: string) =>
+    api.post<BulkResult>("/admin/shipments/bulk", { ids, action, ...(note?.trim() ? { note: note.trim() } : {}) }, staff),
 
   /** Transition endpoints need no Idempotency-Key: repeating a move is a no-op on the server. */
   move: (id: string, move: ShipmentMove, note?: string) => {

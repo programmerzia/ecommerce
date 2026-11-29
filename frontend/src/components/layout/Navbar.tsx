@@ -1,5 +1,6 @@
 "use client";
 
+import { ACCOUNT_LINKS } from "@/components/account/account-links";
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,29 +18,22 @@ import {
   ChevronRight,
   ChevronDown,
   MapPin,
-  Zap,
   LogOut,
   TrendingUp
 } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
 import { useCart } from "@/context/CartContext";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
+import { NotificationBell } from "@/components/layout/NotificationBell";
+import { StoreLogo } from "@/components/layout/StoreLogo";
+import { DeliveryZonesMenu } from "@/components/layout/DeliveryZonesMenu";
+import { storeNameFor, topbarMessage } from "@/lib/api/settings";
 import { useAuth } from "@/context/AuthContext";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { useToast } from "@/components/common/ToastProvider";
 import { catalog, localized, PLACEHOLDER_IMAGE, type ApiSuggestion } from "@/lib/api/catalog";
 import { formatMoney } from "@/lib/api/money";
 import { useCategories } from "@/lib/use-catalog";
-
-const QUICK_DISTRICTS = [
-  { name: "Dhaka", bn: "ঢাকা", fee: 60, eta: "Same-Day / 3-6 Hrs" },
-  { name: "Gazipur", bn: "গাজীপুর", fee: 120, eta: "24 Hours" },
-  { name: "Narayanganj", bn: "নারায়ণগঞ্জ", fee: 120, eta: "24 Hours" },
-  { name: "Chattogram", bn: "চট্টগ্রাম", fee: 120, eta: "24-48 Hours" },
-  { name: "Sylhet", bn: "সিলেট", fee: 120, eta: "24-48 Hours" },
-  { name: "Rajshahi", bn: "রাজশাহী", fee: 120, eta: "24-48 Hours" },
-  { name: "Khulna", bn: "খুলনা", fee: 120, eta: "24-48 Hours" },
-  { name: "Cumilla", bn: "কুমিল্লা", fee: 120, eta: "24-48 Hours" },
-];
 
 const TRENDING_TERMS = ["Galaxy S24", "Jamdani", "Keychron", "Anker", "Panjabi"];
 
@@ -49,8 +43,11 @@ const SUGGEST_MIN_CHARS = 2;
 const SUGGEST_LIMIT = 5;
 
 export function Navbar() {
-  const { language, toggleLanguage, t, deliveryDistrict, setDeliveryDistrict, isInsideDhaka } = useLocale();
-  const { itemCount, subtotal, openDrawer, setDeliveryFee } = useCart();
+  const { language, toggleLanguage, t } = useLocale();
+  const { itemCount, subtotal, openDrawer } = useCart();
+  const settings = useStoreSettings();
+  const storeName = storeNameFor(settings, language);
+  const strip = topbarMessage(settings, language);
   const { user, openLoginModal, logout } = useAuth();
   const router = useRouter();
 
@@ -58,11 +55,9 @@ export function Navbar() {
   const [searchCat, setSearchCat] = useState("all");
   const [isSearchCatOpen, setIsSearchCatOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isLocationOpen, setIsLocationOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
-  const locationRef = useRef<HTMLDivElement>(null);
 
   const toast = useToast();
   const { data: categoryTree } = useCategories();
@@ -109,19 +104,10 @@ export function Navbar() {
         setIsSearchOpen(false);
         setIsSearchCatOpen(false);
       }
-      if (locationRef.current && !locationRef.current.contains(event.target as Node)) {
-        setIsLocationOpen(false);
-      }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  const handleSelectDistrict = (districtName: string, fee: number) => {
-    setDeliveryDistrict(districtName);
-    setDeliveryFee(fee);
-    setIsLocationOpen(false);
-  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,12 +124,12 @@ export function Navbar() {
       <div className="bg-emerald-700 dark:bg-emerald-950 text-white text-[11px] py-1 border-b border-emerald-600/40 dark:border-emerald-900">
         <div className="store-container flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 truncate font-medium">
-            <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="w-3 h-3 text-emerald-200 shrink-0" />
-              {language === "bn"
-                ? "২,৫০০+ টাকার অর্ডারে ফ্রি ডেলিভারি (কোড: FREESHIP) • ৩৬ মাস পর্যন্ত ০% ইএমআই"
-                : "Free Delivery on ৳2,500+ (Code: FREESHIP) • Up to 36 Months 0% EMI"}
-            </span>
+            {strip && (
+              <span className="inline-flex items-center gap-1.5" data-testid="topbar-message">
+                <Sparkles className="w-3 h-3 text-emerald-200 shrink-0" />
+                {strip}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center space-x-2.5 shrink-0">
@@ -181,83 +167,11 @@ export function Navbar() {
             </button>
 
             <Link href="/" className="flex items-center gap-2.5 group shrink-0">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-slate-900 via-slate-800 to-emerald-600 dark:from-emerald-500 dark:to-teal-600 flex items-center justify-center text-white font-black text-xl shadow-sm group-hover:scale-105 transition-transform duration-200">
-                V
-              </div>
-              <div className="flex flex-col">
-                <span className="font-extrabold text-xl tracking-tight text-slate-900 dark:text-white leading-none">
-                  VIVA<span className="text-emerald-600 dark:text-emerald-400">COM</span>
-                </span>
-                <span className="text-[10px] uppercase font-bold tracking-widest text-slate-500 dark:text-slate-400">
-                  Commerce BD
-                </span>
-              </div>
+              <StoreLogo />
+              <span className="font-extrabold text-xl tracking-tight text-slate-900 dark:text-white leading-none">{storeName}</span>
             </Link>
 
-            {/* Arogga-style "Deliver to" Location Pill */}
-            <div ref={locationRef} className="relative hidden xl:block">
-              <button
-                type="button"
-                onClick={() => setIsLocationOpen((prev) => !prev)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 transition text-left"
-              >
-                <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <div className="leading-tight">
-                  <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                    {language === "bn" ? "ডেলিভারি এলাকা" : "Deliver to"}
-                  </span>
-                  <span className="flex items-center gap-1 text-xs font-extrabold text-slate-900 dark:text-white">
-                    {deliveryDistrict}
-                    <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                      (৳{isInsideDhaka ? "60" : "120"})
-                    </span>
-                    <ChevronDown className="w-3 h-3 text-slate-400" />
-                  </span>
-                </div>
-              </button>
-
-              {isLocationOpen && (
-                <div className="absolute top-full left-0 mt-2 w-72 bg-white dark:bg-slate-900 rounded-2xl shadow-floating border border-slate-200 dark:border-slate-800 overflow-hidden z-50 animate-in fade-in duration-150">
-                  <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800 dark:text-white">
-                      {language === "bn" ? "জেলা নির্বাচন করুন" : "Select Delivery District"}
-                    </span>
-                    <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <Zap className="w-3 h-3" /> Live Fee
-                    </span>
-                  </div>
-                  <div className="p-1.5 max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
-                    {QUICK_DISTRICTS.map((dist) => {
-                      const active = deliveryDistrict === dist.name;
-                      return (
-                        <button
-                          key={dist.name}
-                          type="button"
-                          onClick={() => handleSelectDistrict(dist.name, dist.fee)}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition ${
-                            active
-                              ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold"
-                              : "hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300"
-                          }`}
-                        >
-                          <div>
-                            <span className="block font-bold">
-                              {language === "bn" ? dist.bn : dist.name}
-                            </span>
-                            <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                              {dist.eta}
-                            </span>
-                          </div>
-                          <span className="font-mono font-extrabold text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
-                            ৳{dist.fee}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
+            <DeliveryZonesMenu />
           </div>
 
           {/* Pickaboo-style Category-Scoped Search Bar */}
@@ -415,6 +329,8 @@ export function Navbar() {
             {/* Theme Toggle Button */}
             <ThemeToggle className="hidden sm:inline-flex" />
 
+            {user && <NotificationBell />}
+
             {/* Track Order */}
             <Link
               href="/track-order"
@@ -464,12 +380,29 @@ export function Navbar() {
                         {language === "bn" ? "অর্ডার হিস্ট্রি" : "Order History"}
                       </Link>
                       <Link
+                        href="/account/notifications"
+                        onClick={() => setIsAccountOpen(false)}
+                        className="block px-3 py-2 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        {language === "bn" ? "নোটিফিকেশন" : "Notifications"}
+                      </Link>
+                      <Link
                         href="/account/wishlist"
                         onClick={() => setIsAccountOpen(false)}
                         className="block px-3 py-2 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
                         {language === "bn" ? "উইশলিস্ট" : "Saved Wishlist"}
                       </Link>
+                      {ACCOUNT_LINKS.filter((l) => ["/account/reviews", "/account/addresses", "/account/support", "/account/security"].includes(l.href)).map((l) => (
+                        <Link
+                          key={l.href}
+                          href={l.href}
+                          onClick={() => setIsAccountOpen(false)}
+                          className="block px-3 py-2 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          {language === "bn" ? l.bn : l.en}
+                        </Link>
+                      ))}
                       <button
                         type="button"
                         onClick={() => {

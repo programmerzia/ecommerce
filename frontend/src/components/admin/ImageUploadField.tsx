@@ -16,6 +16,7 @@ export function ImageUploadField({
   error,
   onChange,
   testId,
+  purpose = "banner",
 }: {
   label: string;
   url: string;
@@ -24,6 +25,8 @@ export function ImageUploadField({
   /** `path` is "" when the image is removed. */
   onChange: (path: string, url: string) => void;
   testId?: string;
+  /** Which upload folder the API files it under. */
+  purpose?: "product" | "brand" | "category" | "banner";
 }) {
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -37,7 +40,7 @@ export function ImageUploadField({
     if (file.size > MAX_MB * 1024 * 1024) return setLocalError(`The image is larger than ${MAX_MB} MB.`);
     setBusy(true);
     try {
-      const uploaded = await adminCatalog.upload(file, "banner");
+      const uploaded = await adminCatalog.upload(file, purpose);
       onChange(uploaded.path, uploaded.url);
     } catch (e) {
       toast.error(e);

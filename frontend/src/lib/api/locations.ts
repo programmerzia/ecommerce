@@ -47,3 +47,13 @@ export const locations = {
   /** Throws ApiError LOCATION_NOT_SERVICEABLE when we do not deliver to the area. */
   calculateDelivery: (upazilaId: number) => api.post<DeliveryQuote>("/delivery/calculate", { upazila_id: upazilaId }),
 };
+
+/** Every district, name order, for admin filters. One call per division (eight), cached by Next for a day. */
+export async function loadAllDistricts(): Promise<ApiLocation[]> {
+  const divisions = await locations.divisions();
+  const lists = await Promise.all(divisions.map((d) => locations.districts(d.id)));
+  return lists.flat().sort((a, b) => a.name_en.localeCompare(b.name_en));
+}
+
+/** Courier codes the admin filters offer. Only manual booking exists today (SHP-05 adds API couriers). */
+export const COURIER_FILTER_OPTIONS: { value: string; label: { en: string; bn: string } }[] = [{ value: "manual", label: { en: "Manual booking", bn: "ম্যানুয়াল বুকিং" } }];

@@ -9,10 +9,13 @@
 
 import type { Language } from "@/types";
 import { api, ApiError, newIdempotencyKey, type Paginated } from "./client";
+import type { BulkResult } from "./bulk";
+import { parseTakaToPoisha } from "./admin-catalog";
 import type { Money } from "./money";
 import type { PaymentMethodCode } from "./checkout";
 import type { AdminShipment, CustomerShipment } from "./shipments";
 import type { OrderRisk } from "./admin-risk";
+import type { RefundView } from "./returns";
 
 // ---------------------------------------------------------------------------
 // Wire types
@@ -63,6 +66,8 @@ export interface OrderLine {
   discount_amount: Money;
   tax_amount: Money;
   line_total: Money;
+  /** Units that can still be returned now (0 until delivered, or after the window). */
+  returnable_quantity: number;
 }
 
 interface Place {
@@ -110,6 +115,9 @@ export interface OrderDetail {
   discount_total: Money;
   delivery_charge: Money;
   tax_total: Money;
+  /** Frozen at placement: true when the prices already contain the VAT. */
+  tax_inclusive: boolean;
+  vat_rate_bp: number;
   grand_total: Money;
   coupon_code: string | null;
   delivery_zone_code: string;
@@ -122,6 +130,8 @@ export interface OrderDetail {
   cancelled_at: string | null;
   cancel_reason: string | null;
   can_cancel: boolean;
+  /** Delivery time + return window (ISO 8601); null while nothing is delivered. */
+  return_eligible_until: string | null;
 }
 
 export interface AdminOrderRow {
@@ -172,6 +182,7 @@ export type AdminOrderDetail = Omit<OrderDetail, "note" | "shipments"> & {
   risk: OrderRisk | null;
   history: OrderHistoryRow[];
   notes: OrderNote[];
+  refunds: RefundView[];
 };
 
 export interface AdminOrderQuery {
@@ -181,10 +192,21 @@ export interface AdminOrderQuery {
   zone?: string;
   /** Only COD orders flagged for review. */
   needsReview?: boolean;
+  districtId?: string;
+  /** Courier code, e.g. `manual`. */
+  courier?: string;
+  /** "1" = has a live shipment, "0" = has none, "" = either. */
+  hasShipment?: string;
+  couponCode?: string;
+  /** Taka text; sent as poisha. */
+  minTotal?: string;
+  maxTotal?: string;
   /** YYYY-MM-DD */
   dateFrom?: string;
   dateTo?: string;
   q?: string;
+  /** `placed_at`, `order_number`, `grand_total`, `status`, `customer_name`; a leading `-` is descending. */
+  sort?: string;
   page?: number;
   perPage?: number;
 }
@@ -227,6 +249,14 @@ export const adminOrders = {
   /** No Idempotency-Key: cancelling twice is a no-op on the server. */
   cancel: (id: string, reason: string) => api.post<AdminOrderDetail>(`/admin/orders/${encodeURIComponent(id)}/cancel`, { reason: reason.trim() }, staff),
 
+  /** confirm | process need `orders.manage`, cancel needs `orders.cancel` and a reason. Each item is tried on its own. */
+  bulk: (ids: string[], action: "confirm" | "process" | "cancel", extra: { note?: string; reason?: string } = {}) =>
+    api.post<BulkResult>(
+      "/admin/orders/bulk",
+      { ids, action, ...(extra.note?.trim() ? { note: extra.note.trim() } : {}), ...(action === "cancel" ? { reason: (extra.reason ?? "").trim() } : {}) },
+      staff,
+    ),
+
   addNote: (id: string, body: string) => api.post<AdminOrderDetail>(`/admin/orders/${encodeURIComponent(id)}/notes`, { body: body.trim() }, staff),
 };
 
@@ -244,6 +274,13 @@ export function normalizeOrderNumber(value: string): string {
   return value.trim().replace(/^#/, "").trim().toUpperCase();
 }
 
+/** A taka filter text ("1500", "1500.50") as poisha for `min_total` / `max_total`; anything else is left out. */
+export function takaTextToPoishaParam(text: string | undefined): number | undefined {
+  const t = text?.trim();
+  if (!t) return undefined;
+  return parseTakaToPoisha(t) ?? undefined;
+}
+
 /** The query string the admin list sends: empty filters are left out, "all" means no filter. */
 export function adminOrderQueryParams(query: AdminOrderQuery): Record<string, string | number | undefined> {
   const pick = (v: string | undefined) => (v && v !== "all" ? v : undefined);
@@ -253,9 +290,16 @@ export function adminOrderQueryParams(query: AdminOrderQuery): Record<string, st
     payment_method: pick(query.paymentMethod),
     zone: pick(query.zone),
     needs_review: query.needsReview ? 1 : undefined,
+    district_id: query.districtId || undefined,
+    courier: pick(query.courier),
+    has_shipment: query.hasShipment === "1" || query.hasShipment === "0" ? query.hasShipment : undefined,
+    coupon_code: query.couponCode?.trim().toUpperCase() || undefined,
+    min_total: takaTextToPoishaParam(query.minTotal),
+    max_total: takaTextToPoishaParam(query.maxTotal),
     date_from: pick(query.dateFrom),
     date_to: pick(query.dateTo),
     q: query.q?.trim() || undefined,
+    ...(query.sort ? { sort: query.sort } : {}),
     page: query.page && query.page > 1 ? query.page : undefined,
     per_page: query.perPage ?? 20,
   };

@@ -4,35 +4,20 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
-  ShoppingBag,
-  Package,
-  Boxes,
-  Tag,
   ExternalLink,
-  ShieldCheck,
   Menu,
   X,
-  Bell,
-  MessageSquare,
-  Search,
-  ChevronRight,
-  Truck,
   Activity,
-  CheckCircle2,
   LogOut,
-  Users,
-  UserCog,
-  Settings,
-  Image as ImageIcon,
-  LayoutGrid,
-  FileText,
-  PhoneOff
+  ChevronDown,
+  Truck,
 } from "lucide-react";
-import { adminOrders } from "@/lib/api";
+import { adminOrders, adminSupport } from "@/lib/api";
 import { useLocale } from "@/context/LocaleContext";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { StaffProvider, useStaff } from "@/context/StaffContext";
+import { findNavItem, NAV_SECTIONS, type NavItem } from "@/components/admin/nav";
+import { QuickSearch } from "@/components/admin/QuickSearch";
 
 const LOGIN_PATH = "/admin/login";
 
@@ -85,35 +70,52 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     };
   }, [canViewOrders, pathname]);
 
-  // `permission` is the one a staff member needs to see the item. The API enforces the real check.
-  type NavItem = { href: string; label: string; labelBn: string; icon: typeof LayoutDashboard; permission?: string; badge?: number; group: "Management" | "Content" | "Access" };
-  const ALL_NAV_ITEMS: NavItem[] = [
-    { href: "/admin", label: "Dashboard", labelBn: "ড্যাশবোর্ড", icon: LayoutDashboard, group: "Management" },
-    {
-      href: "/admin/orders",
-      label: "Order Pipeline",
-      labelBn: "অর্ডার পাইপলাইন",
-      icon: ShoppingBag,
-      permission: "orders.view",
-      badge: pendingCount > 0 ? pendingCount : undefined,
-      group: "Management",
-    },
-    { href: "/admin/products", label: "Products Catalog", labelBn: "প্রোডাক্ট ক্যাটালগ", icon: Package, permission: "catalog.view", group: "Management" },
-    { href: "/admin/inventory", label: "Inventory & Stock", labelBn: "ইনভেন্টরি ও স্টক", icon: Boxes, permission: "inventory.view", group: "Management" },
-    { href: "/admin/notifications", label: "SMS Notifications", labelBn: "এসএমএস নোটিফিকেশন", icon: MessageSquare, permission: "notifications.view", group: "Management" },
-    { href: "/admin/coupons", label: "Discount Campaigns", labelBn: "ডিসকাউন্ট ক্যাম্পেইন", icon: Tag, permission: "coupons.view", group: "Management" },
-    { href: "/admin/blocked-phones", label: "Blocked Phones", labelBn: "ব্লক করা ফোন", icon: PhoneOff, permission: "orders.view", group: "Management" },
-    { href: "/admin/banners", label: "Home Banners", labelBn: "হোম ব্যানার", icon: ImageIcon, permission: "cms.manage", group: "Content" },
-    { href: "/admin/home-sections", label: "Home Sections", labelBn: "হোম সেকশন", icon: LayoutGrid, permission: "cms.manage", group: "Content" },
-    { href: "/admin/pages", label: "Static Pages", labelBn: "স্ট্যাটিক পেজ", icon: FileText, permission: "cms.manage", group: "Content" },
-    { href: "/admin/customers", label: "Customers", labelBn: "কাস্টমার", icon: Users, permission: "customers.view", group: "Access" },
-    { href: "/admin/staff", label: "Staff & Roles", labelBn: "স্টাফ ও রোল", icon: UserCog, permission: "staff.view", group: "Access" },
-    { href: "/admin/settings", label: "Settings", labelBn: "সেটিংস", icon: Settings, permission: "settings.view", group: "Access" },
-  ];
-  const currentItem = ALL_NAV_ITEMS.find((item) => item.href !== "/admin" && pathname.startsWith(item.href));
-  const GROUP_LABEL_BN = { Management: "ম্যানেজমেন্ট", Content: "কনটেন্ট", Access: "অ্যাক্সেস ও সেটিংস" } as const;
-  const canOpenCurrentPage = !currentItem?.permission || can(currentItem.permission);
-  const NAV_ITEMS = ALL_NAV_ITEMS.filter((item) => !item.permission || can(item.permission));
+  // The Support badge counts open tickets: one light request (page size 1; the count is in the status counts), refreshed on navigation.
+  const [openTickets, setOpenTickets] = useState(0);
+  const canViewSupport = can("support.view");
+  useEffect(() => {
+    if (!canViewSupport) return;
+    let cancelled = false;
+    adminSupport
+      .list({ status: "open", perPage: 1 })
+      .then((r) => !cancelled && setOpenTickets(r.counts.open))
+      .catch(() => {
+        // no badge when the count cannot be read; the support page shows the real error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewSupport, pathname]);
+
+  // Sections and items live in components/admin/nav.ts. `permission` is the one a staff member needs to see the item; the API enforces the real check.
+  const badgeFor = (item: NavItem) => {
+    const count = item.badgeKey === "pendingOrders" ? pendingCount : item.badgeKey === "openTickets" ? openTickets : 0;
+    return count > 0 ? count : undefined;
+  };
+  const current = findNavItem(pathname);
+  const canOpenCurrentPage = !current?.item.permission || can(current.item.permission);
+  const visibleSections = NAV_SECTIONS.map((section) => ({ ...section, items: section.items.filter((item) => !item.permission || can(item.permission)) })).filter((section) => section.items.length > 0);
+  const allVisibleItems = visibleSections.flatMap((section) => section.items);
+
+  // Collapsed sections are remembered per browser; the section of the current page is always open.
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      setCollapsed(JSON.parse(window.localStorage.getItem("bd_admin_nav_collapsed") ?? "[]"));
+    } catch {
+      // storage unavailable: everything stays open
+    }
+  }, []);
+  const toggleSection = (id: string) =>
+    setCollapsed((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      try {
+        window.localStorage.setItem("bd_admin_nav_collapsed", JSON.stringify(next));
+      } catch {
+        // not persisted
+      }
+      return next;
+    });
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex text-slate-900 dark:text-slate-100 font-sans antialiased transition-colors duration-200">
@@ -127,7 +129,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
       {/* Sidebar Navigation */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${
+        className={`print:hidden fixed top-0 bottom-0 left-0 z-50 w-64 bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${
           isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -157,46 +159,66 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Navigation Links */}
-          <nav className="space-y-1">
-            {NAV_ITEMS.map((item, index) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href;
-              const startsGroup = index === 0 || NAV_ITEMS[index - 1].group !== item.group;
-
-              return (
-                <React.Fragment key={item.href}>
-                  {startsGroup && (
-                    <span className={`text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 block mb-2 ${index === 0 ? "" : "pt-4"}`}>
-                      {language === "bn" ? GROUP_LABEL_BN[item.group] : item.group}
-                    </span>
-                  )}
-                  <Link
-                    href={item.href}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition ${
-                      isActive
-                        ? "bg-emerald-500 text-slate-950 shadow-sm"
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-900"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Icon className="w-4 h-4" />
-                      <span>{language === "bn" ? item.labelBn : item.label}</span>
-                    </div>
-
-                    {item.badge !== undefined && (
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                          isActive
-                            ? "bg-slate-950 text-white"
-                            : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
+          <nav className="space-y-1" aria-label="Admin">
+            {visibleSections.map((section) => {
+              const SectionIcon = section.icon;
+              const hasCurrent = current?.section.id === section.id;
+              const isOpen = section.items.length === 1 && section.id === "overview" ? true : hasCurrent || !collapsed.includes(section.id);
+              const single = section.items.length === 1 && section.items[0].label === section.label;
+              if (single) {
+                // a section with a single page of the same name (Dashboard) is just a link
+                const item = section.items[0];
+                const Icon = item.icon;
+                const isActive = current?.item.href === item.href;
+                return (
+                  <Link key={section.id} href={item.href} onClick={() => setIsMobileMenuOpen(false)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition ${isActive ? "bg-emerald-500 text-slate-950 shadow-sm" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-900"}`}>
+                    <Icon className="w-4 h-4" />
+                    <span>{language === "bn" ? item.labelBn : item.label}</span>
                   </Link>
-                </React.Fragment>
+                );
+              }
+              return (
+                <div key={section.id} className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(section.id)}
+                    aria-expanded={isOpen}
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                  >
+                    <span className="flex items-center gap-2">
+                      <SectionIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                      {language === "bn" ? section.labelBn : section.label}
+                    </span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? "" : "-rotate-90"}`} aria-hidden="true" />
+                  </button>
+                  {isOpen && (
+                    <div className="space-y-0.5 mt-0.5">
+                      {section.items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = current?.item.href === item.href;
+                        const badge = badgeFor(item);
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition ${
+                              isActive ? "bg-emerald-500 text-slate-950 shadow-sm" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-900"
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <Icon className="w-4 h-4" />
+                              <span>{language === "bn" ? item.labelBn : item.label}</span>
+                            </div>
+                            {badge !== undefined && (
+                              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${isActive ? "bg-slate-950 text-white" : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"}`}>{badge}</span>
+                            )}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </nav>
@@ -231,9 +253,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen bg-slate-50 dark:bg-slate-950/95">
+      <div className="flex-1 lg:pl-64 print:pl-0 flex flex-col min-h-screen bg-slate-50 dark:bg-slate-950/95">
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 py-3 flex items-center justify-between transition-colors">
+        <header className="print:hidden sticky top-0 z-30 bg-white/90 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 py-3 flex items-center justify-between transition-colors">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setIsMobileMenuOpen(true)}
@@ -253,6 +275,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
+            <QuickSearch items={allVisibleItems} language={language === "bn" ? "bn" : "en"} canViewOrders={canViewOrders} />
             {/* Theme Toggle Button */}
             <ThemeToggle />
 
@@ -294,7 +317,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Body */}
-        <main className="p-4 sm:p-8 flex-1">
+        <main className="p-4 sm:p-8 print:p-0 flex-1">
           {canOpenCurrentPage ? (
             children
           ) : (

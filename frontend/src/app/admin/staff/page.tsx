@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Pencil, Plus, Search, ShieldCheck, UserCog } from "lucide-react";
+import Link from "next/link";
+import { Pencil, Plus, ShieldCheck, } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 import { ErrorState } from "@/components/common/ErrorState";
 import { useStaff } from "@/context/StaffContext";
@@ -28,33 +29,30 @@ import {
   Modal,
   NoPermission,
   PageHeading,
-  Pager,
-  cardClass,
-  filterInputClass,
   ghostButton,
   inputClass,
   labelClass,
   primaryButton,
   smallButton,
-  useDebounced,
   useFlash,
   usePagedList,
 } from "@/components/admin/ui";
+import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FilterBar } from "@/components/admin/FilterBar";
+import { useAdminLanguage } from "@/components/admin/i18n";
+import { StatusBadge } from "@/components/admin/StatusBadge";
 
 const formatWhen = (iso: string | null): string =>
   iso ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(iso)) : "Never";
 
 export default function AdminStaffPage() {
   const { staff: me, can } = useStaff();
+  const bn = useAdminLanguage() === "bn";
   const toast = useToast();
   const canView = can("staff.view");
   const canManage = can("staff.manage");
   const canRoles = can("roles.manage");
 
-  const [searchInput, setSearchInput] = useState("");
-  const search = useDebounced(searchInput);
-  const [role, setRole] = useState("");
-  const [active, setActive] = useState<"" | "1" | "0">("");
   const [roles, setRoles] = useState<StaffRole[]>([]);
   const [dialog, setDialog] = useState<{ member: StaffMember | null } | null>(null);
   const [confirm, setConfirm] = useState<{ member: StaffMember; action: "deactivate" | "activate" } | null>(null);
@@ -67,7 +65,7 @@ export default function AdminStaffPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canView]);
 
-  const list = usePagedList((page) => adminStaff.list({ q: search, role, isActive: active, page }), JSON.stringify([search, role, active]), canView);
+  const list = usePagedList((page, signal, { sort, filters }) => adminStaff.list({ q: filters.q, role: filters.role, isActive: (filters.active ?? "") as "" | "1" | "0", sort, page }), "", canView, { initialSort: "name" });
 
   if (!canView) return <NoPermission what="view staff" />;
 
@@ -92,115 +90,110 @@ export default function AdminStaffPage() {
     }
   };
 
+  const columns: Column<StaffMember>[] = [
+    {
+      key: "member",
+      header: { en: "Member", bn: "সদস্য" },
+      sortKey: "name",
+      cell: (m) => (
+        <div>
+          <p className="font-bold text-slate-900 dark:text-white">
+            {m.name} {m.id === me?.id && <span className="text-[10px] font-bold text-emerald-600">(you)</span>}
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">{m.email}</p>
+          {m.phone && <p className="text-[11px] font-mono text-slate-400">{m.phone}</p>}
+        </div>
+      ),
+    },
+    {
+      key: "roles",
+      header: { en: "Roles", bn: "রোল" },
+      cell: (m) => (
+        <div className="flex flex-wrap gap-1">
+          {m.roles.length === 0 && <span className="text-slate-400">No role</span>}
+          {m.roles.map((r) => (
+            <span key={r} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold">
+              {r === "super-admin" && <ShieldCheck className="w-3 h-3 text-emerald-600" />}
+              {roleLabel(r)}
+            </span>
+          ))}
+        </div>
+      ),
+    },
+    { key: "login", header: { en: "Last sign-in", bn: "শেষ সাইন-ইন" }, sortKey: "last_login_at", cell: (m) => <span className="text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(m.last_login_at)}</span> },
+    { key: "status", header: { en: "Status", bn: "অবস্থা" }, cell: (m) => <span data-testid={`staff-status-${m.email}`}><StatusBadge status={m.is_active ? "active" : "inactive"} label={m.is_active ? "Active" : "Deactivated"} /></span> },
+    {
+      key: "actions",
+      header: { en: "Actions", bn: "অ্যাকশন" },
+      align: "right",
+      cell: (m) =>
+        canManage || canRoles ? (
+          <div className="inline-flex items-center gap-1 whitespace-nowrap">
+            {canManage && m.id !== me?.id && (
+              <button onClick={() => { setConfirmError(null); setConfirm({ member: m, action: m.is_active ? "deactivate" : "activate" }); }} className={smallButton} data-testid={`staff-toggle-${m.email}`}>
+                {m.is_active ? "Deactivate" : "Activate"}
+              </button>
+            )}
+            <button onClick={() => setDialog({ member: m })} className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit ${m.name}`} data-testid={`staff-edit-${m.email}`}>
+              <Pencil className="w-4 h-4" />
+            </button>
+          </div>
+        ) : null,
+    },
+  ];
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <PageHeading
-        eyebrow="Access"
-        title="Staff & Roles"
-        subtitle="Who can sign in to this admin and what they can do. Permissions follow the roles at once."
+        eyebrow={{ en: "Access", bn: "অ্যাক্সেস" }}
+        title={{ en: "Staff & Roles", bn: "স্টাফ ও রোল" }}
+        subtitle={{ en: "Who can sign in to this admin and what they can do. Permissions follow the roles at once.", bn: "কারা এই অ্যাডমিনে সাইন-ইন করতে পারে ও কী করতে পারে। রোল বদলালে পারমিশন সঙ্গে সঙ্গে বদলায়।" }}
         action={
-          canManage && (
-            <button onClick={() => setDialog({ member: null })} className={primaryButton} data-testid="staff-create">
-              <Plus className="w-4 h-4" />
-              <span>Add Staff</span>
-            </button>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            {(canRoles || canView) && (
+              <Link href="/admin/roles" className={`${smallButton} inline-flex items-center gap-1.5 py-2.5`} data-testid="staff-roles-link">
+                <ShieldCheck className="w-4 h-4" /> {bn ? "রোল ও পারমিশন" : "Roles & permissions"}
+              </Link>
+            )}
+            {canManage && (
+              <button onClick={() => setDialog({ member: null })} className={primaryButton} data-testid="staff-create">
+                <Plus className="w-4 h-4" />
+                <span>{bn ? "স্টাফ যোগ করুন" : "Add Staff"}</span>
+              </button>
+            )}
+          </div>
         }
       />
       <FlashBar message={flashMessage} />
 
-      <div className={`${cardClass} p-4 flex flex-col lg:flex-row lg:items-center gap-3`}>
-        <div className="relative w-full lg:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input type="text" placeholder="Search name or email..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} aria-label="Search staff" className={`${filterInputClass} w-full pl-9`} />
-        </div>
-        <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role" className={filterInputClass}>
-          <option value="">All roles</option>
-          {roles.map((r) => (
-            <option key={r.name} value={r.name}>{roleLabel(r.name)}</option>
-          ))}
-        </select>
-        <select value={active} onChange={(e) => setActive(e.target.value as "" | "1" | "0")} aria-label="Status" className={filterInputClass}>
-          <option value="">Active and deactivated</option>
-          <option value="1">Active</option>
-          <option value="0">Deactivated</option>
-        </select>
-        {list.meta && <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{list.meta.total} member{list.meta.total === 1 ? "" : "s"}</span>}
-      </div>
+      <FilterBar
+        values={list.filters}
+        onChange={list.setFilters}
+        search={{ placeholder: { en: "Search name or email...", bn: "নাম বা ইমেইল খুঁজুন..." } }}
+        selects={[
+          { key: "role", label: "Role", allLabel: "All roles", options: roles.map((r) => ({ value: r.name, label: roleLabel(r.name) })) },
+          { key: "active", label: "Status", allLabel: "Active and deactivated", options: [{ value: "1", label: "Active" }, { value: "0", label: "Deactivated" }] },
+        ]}
+        extra={list.meta ? <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{list.meta.total} member{list.meta.total === 1 ? "" : "s"}</span> : undefined}
+      />
 
       {list.error ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : (
-        <div className={`${cardClass} overflow-hidden`}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300" data-testid="staff-table">
-              <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-3.5 px-4">Member</th>
-                  <th className="py-3.5 px-4">Roles</th>
-                  <th className="py-3.5 px-4">Last sign-in</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y divide-slate-100 dark:divide-slate-800/80 ${list.loading ? "opacity-60" : ""}`}>
-                {list.items.map((m) => {
-                  const isMe = m.id === me?.id;
-                  return (
-                    <tr key={m.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition" data-testid={`staff-row-${m.email}`}>
-                      <td className="py-3 px-4">
-                        <p className="font-bold text-slate-900 dark:text-white">
-                          {m.name} {isMe && <span className="text-[10px] font-bold text-emerald-600">(you)</span>}
-                        </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">{m.email}</p>
-                        {m.phone && <p className="text-[11px] font-mono text-slate-400">{m.phone}</p>}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex flex-wrap gap-1">
-                          {m.roles.length === 0 && <span className="text-slate-400">No role</span>}
-                          {m.roles.map((r) => (
-                            <span key={r} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold">
-                              {r === "super-admin" && <ShieldCheck className="w-3 h-3 text-emerald-600" />}
-                              {roleLabel(r)}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(m.last_login_at)}</td>
-                      <td className="py-3 px-4">
-                        <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold border ${m.is_active ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30" : "bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700"}`} data-testid={`staff-status-${m.email}`}>
-                          {m.is_active ? "Active" : "Deactivated"}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        {(canManage || canRoles) && (
-                          <div className="inline-flex items-center gap-1">
-                            {canManage && !isMe && (
-                              <button onClick={() => { setConfirmError(null); setConfirm({ member: m, action: m.is_active ? "deactivate" : "activate" }); }} className={smallButton} data-testid={`staff-toggle-${m.email}`}>
-                                {m.is_active ? "Deactivate" : "Activate"}
-                              </button>
-                            )}
-                            <button onClick={() => setDialog({ member: m })} className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit ${m.name}`} data-testid={`staff-edit-${m.email}`}>
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-                {!list.loading && list.items.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-500 dark:text-slate-400">
-                      <UserCog className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
-                      No staff member matches these filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <Pager meta={list.meta} loading={list.loading} onPage={list.setPage} />
+        <div data-testid="staff-table">
+          <DataTable
+            columns={columns}
+            rows={list.items}
+            rowKey={(m) => m.id}
+            loading={list.loading}
+            sort={list.sort}
+            onSortChange={list.setSort}
+            meta={list.meta}
+            onPage={list.setPage}
+            rowProps={(m) => ({ "data-testid": `staff-row-${m.email}` })}
+            caption="Staff"
+            emptyTitle="No staff member matches these filters."
+          />
         </div>
       )}
 

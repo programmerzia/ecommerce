@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { Printer, XCircle } from "lucide-react";
+import Link from "next/link";
+import { Printer, Star, XCircle } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
 import { OrderProgressStepper } from "@/components/tracking/OrderProgressStepper";
 import { InvoiceView } from "@/components/tracking/InvoiceView";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
 import { OrderThumb } from "@/components/orders/OrderThumb";
 import { ShipmentsPanel } from "@/components/orders/ShipmentsPanel";
+import { ReturnPanel } from "@/components/orders/ReturnPanel";
+import type { ReturnActor } from "@/components/orders/ReturnRequestDialog";
 import {
   formatMoney,
   orderItemName,
@@ -16,6 +19,7 @@ import {
   paymentMethodLabel,
   paymentStatusLabel,
   placeName,
+  vatLine,
   type OrderDetail,
   type OrderFailure,
 } from "@/lib/api";
@@ -28,10 +32,14 @@ interface OrderDetailViewProps {
   onOrderChange?: (order: OrderDetail) => void;
   /** Re-read the order, e.g. after ORDER_NOT_CANCELLABLE. */
   onRefresh?: () => void;
+  /** Show a "Review" button on each line once the order is delivered (signed-in customer pages only). */
+  reviewable?: boolean;
+  /** Who may request a return from this view: the signed-in customer, or a guest with the order number and phone. Omit to hide it. */
+  returnAs?: ReturnActor;
 }
 
 /** One order as the customer sees it: stepper from `display_status` and `timeline`, address, payment, items, cancel. */
-export function OrderDetailView({ order, cancel, onOrderChange, onRefresh }: OrderDetailViewProps) {
+export function OrderDetailView({ order, cancel, onOrderChange, onRefresh, reviewable, returnAs }: OrderDetailViewProps) {
   const { language } = useLocale();
   const bn = language === "bn";
   const [cancelling, setCancelling] = useState(false);
@@ -46,6 +54,8 @@ export function OrderDetailView({ order, cancel, onOrderChange, onRefresh }: Ord
       <OrderProgressStepper order={order} />
 
       <ShipmentsPanel shipments={order.shipments} />
+
+      {returnAs && <ReturnPanel order={order} actor={returnAs} onChanged={onRefresh} />}
 
       {order.can_cancel && cancel && (
         <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle text-xs">
@@ -88,7 +98,10 @@ export function OrderDetailView({ order, cancel, onOrderChange, onRefresh }: Ord
             <Row label={bn ? "সাবটোটাল" : "Subtotal"} value={formatMoney(order.subtotal, language)} mono />
             {order.discount_total.amount > 0 && <Row label={`${bn ? "ডিসকাউন্ট" : "Discount"}${order.coupon_code ? ` (${order.coupon_code})` : ""}`} value={`-${formatMoney(order.discount_total, language)}`} mono />}
             <Row label={bn ? "ডেলিভারি ফি" : "Shipping Fee"} value={formatMoney(order.delivery_charge, language)} mono />
-            {order.tax_total.amount > 0 && <Row label="VAT" value={formatMoney(order.tax_total, language)} mono />}
+            {(() => {
+              const vat = vatLine(order, language);
+              return vat ? <Row label={vat.label} value={formatMoney(vat.amount, language)} mono /> : null;
+            })()}
             <div className="flex justify-between text-slate-900 dark:text-white font-bold border-t border-slate-100 dark:border-slate-800 pt-1.5">
               <span>{bn ? "সর্বমোট" : "Grand Total"}</span>
               <span className="font-mono text-emerald-600 dark:text-emerald-400 text-sm" data-testid="order-grand-total">{formatMoney(order.grand_total, language)}</span>
@@ -118,6 +131,11 @@ export function OrderDetailView({ order, cancel, onOrderChange, onRefresh }: Ord
               <div className="text-right shrink-0">
                 <p className="font-mono font-bold text-slate-900 dark:text-white">{formatMoney(item.line_total, language)}</p>
                 <p className="text-[10px] text-slate-400 dark:text-slate-500">{formatMoney(item.unit_price, language)} {bn ? "প্রতিটি" : "each"}</p>
+                {reviewable && order.status === "completed" && (
+                  <Link href={`/account/reviews?item=${item.id}`} className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline" data-testid={`review-line-${item.id}`}>
+                    <Star className="w-3 h-3" /> {bn ? "রিভিউ" : "Review"}
+                  </Link>
+                )}
               </div>
             </div>
           ))}

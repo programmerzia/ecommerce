@@ -9,7 +9,7 @@
 import type { Language } from "@/types";
 import { api, ApiError, newIdempotencyKey, hasSession } from "./client";
 import { guestToken } from "./cart";
-import type { Money } from "./money";
+import { formatMoney, type Money } from "./money";
 import { couponDetails, couponErrorText, isCouponErrorCode, type CouponErrorInput } from "./coupons";
 
 // ---------------------------------------------------------------------------
@@ -44,6 +44,9 @@ export interface CheckoutQuote {
   discount_total: Money;
   delivery_charge: Money;
   tax_total: Money;
+  /** Prices already contain the VAT (show "VAT included"), or it was added on top. */
+  tax_inclusive: boolean;
+  vat_rate_bp: number;
   grand_total: Money;
   free_delivery: { applied: boolean; reason: "threshold" | "coupon" | null; threshold: Money };
   delivery: {
@@ -53,7 +56,7 @@ export interface CheckoutQuote {
     eta_days: { min: number; max: number };
   };
   coupon: { code: string; valid: boolean; error_code: string | null; message: string | null; discount: Money; free_delivery: boolean } | null;
-  cod: { available: boolean; reasons: string[]; limit: Money };
+  cod: { available: boolean; reasons: string[]; limit: Money; /** COD refused below this total; 0 = no minimum. */ min_order?: Money };
 }
 
 export interface PaymentMethodInfo {
@@ -157,7 +160,7 @@ export interface ShortLine {
 export type CheckoutFailure =
   | { kind: "total_changed"; quote: CheckoutQuote; expected: Money | null }
   | { kind: "out_of_stock"; lines: ShortLine[] }
-  | { kind: "cod_not_available"; reasons: string[] }
+  | { kind: "cod_not_available"; reasons: string[]; minOrder?: Money | null }
   | { kind: "cart_empty" }
   | { kind: "coupon"; coupon: CouponErrorInput }
   | { kind: "location_not_serviceable" }
@@ -193,7 +196,11 @@ export function classifyCheckoutError(error: unknown): CheckoutFailure {
       return { kind: "out_of_stock", lines };
     }
     case "COD_NOT_AVAILABLE":
-      return { kind: "cod_not_available", reasons: isRecord(errors) && Array.isArray(errors.reasons) ? errors.reasons.map(String) : [] };
+      return {
+        kind: "cod_not_available",
+        reasons: isRecord(errors) && Array.isArray(errors.reasons) ? errors.reasons.map(String) : [],
+        ...(isRecord(errors) && isRecord(errors.cod_min_order) && typeof errors.cod_min_order.amount === "number" ? { minOrder: errors.cod_min_order as unknown as Money } : {}),
+      };
     case "CART_EMPTY":
       return { kind: "cart_empty" };
     case "LOCATION_NOT_SERVICEABLE":
@@ -247,10 +254,17 @@ const REASONS: Record<string, { en: string; bn: string }> = {
   zone_not_supported: { en: "Cash on delivery is not offered in your area", bn: "আপনার এলাকায় ক্যাশ অন ডেলিভারি নেই" },
   product_not_eligible: { en: "An item in your cart cannot be paid for on delivery", bn: "কার্টের একটি পণ্যে ক্যাশ অন ডেলিভারি প্রযোজ্য নয়" },
   order_value_above_limit: { en: "The order is above the cash on delivery limit", bn: "অর্ডারের মূল্য ক্যাশ অন ডেলিভারির সীমার বেশি" },
+  order_value_below_minimum: { en: "The order is below the cash on delivery minimum", bn: "অর্ডারের মূল্য ক্যাশ অন ডেলিভারির সর্বনিম্ন সীমার কম" },
 };
 
-export function reasonText(reason: string | null | undefined, language: Language): string {
+export function reasonText(reason: string | null | undefined, language: Language, codMinOrder?: Money | null): string {
   if (!reason) return "";
+  // The minimum is a number the shopper needs to see, so the sentence carries it when the server told us.
+  if (reason === "order_value_below_minimum" && codMinOrder && codMinOrder.amount > 0) {
+    return language === "bn"
+      ? `ক্যাশ অন ডেলিভারির জন্য কমপক্ষে ${formatMoney(codMinOrder, language)} মূল্যের অর্ডার দিতে হবে`
+      : `Cash on delivery needs an order of at least ${formatMoney(codMinOrder, language)}`;
+  }
   const known = REASONS[reason];
   if (known) return known[language];
   return language === "bn" ? "এই মাধ্যমটি এখন ব্যবহার করা যাচ্ছে না" : "This method is not available right now";
@@ -308,7 +322,7 @@ export function failureText(failure: CheckoutFailure, language: Language): strin
   switch (failure.kind) {
     case "cod_not_available":
       return failure.reasons.length
-        ? reasonText(failure.reasons[0], language)
+        ? reasonText(failure.reasons[0], language, failure.minOrder)
         : bn ? "এই অর্ডারে ক্যাশ অন ডেলিভারি পাওয়া যাবে না।" : "Cash on delivery is not available for this order.";
     case "coupon":
       return couponErrorText(failure.coupon, language);

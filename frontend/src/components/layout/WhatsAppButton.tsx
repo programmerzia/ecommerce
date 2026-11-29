@@ -3,17 +3,21 @@
 import React, { useState } from "react";
 import { MessageCircle, X } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
+import { storeNameFor, whatsappLink } from "@/lib/api/settings";
 
 export function WhatsAppButton() {
   const { language } = useLocale();
   const [showTooltip, setShowTooltip] = useState(true);
 
-  const phone = "+8801700000000";
-  const message = encodeURIComponent(
-    language === "bn"
-      ? "আসসালামু আলাইকুম! ভিভাকম কমার্স থেকে পণ্য সম্পর্কিত তথ্যের জন্য যোগাযোগ করছি।"
-      : "Hello! I am inquiring about products on Vivacom E-Commerce."
+  const settings = useStoreSettings();
+  const storeName = storeNameFor(settings, language);
+  const href = whatsappLink(
+    settings,
+    language === "bn" ? `আসসালামু আলাইকুম! ${storeName} থেকে পণ্য সম্পর্কিত তথ্যের জন্য যোগাযোগ করছি।` : `Hello! I am inquiring about products on ${storeName}.`,
   );
+  // no number saved in Admin > Settings: nothing to chat with, so no button
+  if (!href) return null;
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2">
@@ -33,7 +37,7 @@ export function WhatsAppButton() {
 
       {/* Floating Action Button */}
       <a
-        href={`https://wa.me/${phone}?text=${message}`}
+        href={href}
         target="_blank"
         rel="noopener noreferrer"
         className="w-13 h-13 w-12 h-12 rounded-full bg-[#25D366] hover:bg-[#20ba59] text-white flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-200 hover:scale-105 active:scale-95 group relative"

@@ -6,6 +6,7 @@
  * (`parseTakaToPoisha`), never `Number(input) * 100`, so "1450.10" cannot become 145009.99999.
  */
 
+import type { BulkResult, RawProductImport } from "./bulk";
 import { api, type Paginated } from "./client";
 import type { Money } from "./money";
 
@@ -104,6 +105,10 @@ export interface AdminProduct {
   rating: { average: number; count: number };
   sold_count: number;
   published_at: string | null;
+  meta_title_en?: string | null;
+  meta_title_bn?: string | null;
+  meta_description_en?: string | null;
+  meta_description_bn?: string | null;
   brand: { id: number; slug: string; name_en: string; name_bn: string } | null;
   category: { id: number; slug: string; name_en: string; name_bn: string; path: string };
   additional_categories?: { id: number; slug: string; name_en: string; name_bn: string }[];
@@ -119,6 +124,13 @@ export interface AdminCategory {
   name_bn: string;
   is_active: boolean;
   depth: number;
+  image_url?: string | null;
+  banner_url?: string | null;
+  sort_order?: number;
+  meta_title?: string | null;
+  meta_description?: string | null;
+  /** "Phones > Android": the ancestors' names joined (display only). */
+  path?: string;
 }
 
 export interface AdminBrand {
@@ -127,6 +139,7 @@ export interface AdminBrand {
   name_en: string;
   name_bn: string;
   is_active: boolean;
+  logo_url?: string | null;
 }
 
 export interface AdminAttribute {
@@ -135,7 +148,7 @@ export interface AdminAttribute {
   name_en: string;
   name_bn: string;
   display_type: string;
-  values: { id: number; value_en: string; value_bn: string; swatch_hex?: string | null }[];
+  values: { id: number; attribute_id?: number; value_en: string; value_bn: string; swatch_hex?: string | null; sort_order?: number }[];
 }
 
 export interface AdminUpload {
@@ -153,6 +166,14 @@ export interface AdminProductQuery {
   status?: ProductStatus;
   categoryId?: number;
   brandId?: number;
+  /** Some variant is in this stock state: out = available 0, low = at or below its threshold, in = above. */
+  stock?: "" | "in" | "low" | "out";
+  /** Taka text; sent as poisha (the product's price range reaches that far). */
+  minPrice?: string;
+  maxPrice?: string;
+  featured?: boolean;
+  /** `id`, `created_at`, `updated_at`, `name_en`, `status`, `min_price`, `sold_count`; a leading `-` is descending. */
+  sort?: string;
   page?: number;
   perPage?: number;
 }
@@ -186,6 +207,10 @@ export interface ProductForm {
   descriptionBn: string;
   isFeatured: boolean;
   codAllowed: boolean;
+  metaTitleEn: string;
+  metaTitleBn: string;
+  metaDescriptionEn: string;
+  metaDescriptionBn: string;
   /** attribute ids this product's variants differ by */
   attributeIds: number[];
   variants: VariantForm[];
@@ -212,6 +237,10 @@ export const emptyProductForm = (): ProductForm => ({
   descriptionBn: "",
   isFeatured: false,
   codAllowed: true,
+  metaTitleEn: "",
+  metaTitleBn: "",
+  metaDescriptionEn: "",
+  metaDescriptionBn: "",
   attributeIds: [],
   variants: [emptyVariantForm(true)],
 });
@@ -237,6 +266,10 @@ export function productToForm(product: AdminProduct): ProductForm {
     descriptionBn: product.description_bn ?? "",
     isFeatured: product.is_featured,
     codAllowed: product.cod_allowed,
+    metaTitleEn: product.meta_title_en ?? "",
+    metaTitleBn: product.meta_title_bn ?? "",
+    metaDescriptionEn: product.meta_description_en ?? "",
+    metaDescriptionBn: product.meta_description_bn ?? "",
     attributeIds,
     variants: product.variants.map((v) => ({
       id: v.id,
@@ -248,6 +281,30 @@ export function productToForm(product: AdminProduct): ProductForm {
       isActive: v.is_active,
       options: Object.fromEntries((v.attributes ?? []).map((a) => [a.attribute_id, a.value_id])),
     })),
+  };
+}
+
+/** The API's limits for the SEO fields, and the lengths search engines show before cutting a result off. */
+export const SEO_TITLE_MAX = 255;
+export const SEO_DESCRIPTION_MAX = 500;
+export const SEO_TITLE_SHOWN = 60;
+export const SEO_DESCRIPTION_SHOWN = 160;
+
+export type SeoCounterState = "empty" | "good" | "long" | "over";
+
+/** How a counter reads: empty, within what search results show, past that (cut off in results) or past what the API takes. */
+export function seoCounterState(length: number, shown: number, max: number): SeoCounterState {
+  if (length === 0) return "empty";
+  if (length > max) return "over";
+  return length > shown ? "long" : "good";
+}
+
+/** What a search result would show: the SEO text when filled, else the product name / short description, cut at the shown length. */
+export function seoPreview(input: { seoTitle: string; name: string; seoDescription: string; fallbackDescription: string }): { title: string; description: string } {
+  const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+  return {
+    title: cut(input.seoTitle.trim() || input.name.trim(), SEO_TITLE_SHOWN),
+    description: cut(input.seoDescription.trim() || input.fallbackDescription.trim(), SEO_DESCRIPTION_SHOWN),
   };
 }
 
@@ -266,6 +323,10 @@ export function productFormToPayload(form: ProductForm): FormResult<Record<strin
   if (!/^[A-Za-z0-9_-]+$/.test(form.slug)) errors.slug = "Use letters, digits, dashes and underscores only.";
   if (!Number.isInteger(categoryId) || categoryId < 1) errors.category_id = "Choose a category.";
   if (form.variants.length === 0) errors.variants = "Add at least one variant.";
+  if (form.metaTitleEn.trim().length > SEO_TITLE_MAX) errors.meta_title_en = `At most ${SEO_TITLE_MAX} characters.`;
+  if (form.metaTitleBn.trim().length > SEO_TITLE_MAX) errors.meta_title_bn = `At most ${SEO_TITLE_MAX} characters.`;
+  if (form.metaDescriptionEn.trim().length > SEO_DESCRIPTION_MAX) errors.meta_description_en = `At most ${SEO_DESCRIPTION_MAX} characters.`;
+  if (form.metaDescriptionBn.trim().length > SEO_DESCRIPTION_MAX) errors.meta_description_bn = `At most ${SEO_DESCRIPTION_MAX} characters.`;
 
   const variants = form.variants.map((v, i) => {
     const regular = parseTakaToPoisha(v.regularPrice);
@@ -306,6 +367,10 @@ export function productFormToPayload(form: ProductForm): FormResult<Record<strin
       status: form.status,
       is_featured: form.isFeatured,
       cod_allowed: form.codAllowed,
+      meta_title_en: form.metaTitleEn.trim() || null,
+      meta_title_bn: form.metaTitleBn.trim() || null,
+      meta_description_en: form.metaDescriptionEn.trim() || null,
+      meta_description_bn: form.metaDescriptionBn.trim() || null,
       variants,
     },
   };
@@ -326,7 +391,44 @@ export function firstFieldErrors(errors: Record<string, unknown> | undefined): R
 
 const staff = { auth: "staff" as const };
 
+const takaFilter = (text: string | undefined): number | undefined => (text?.trim() ? (parseTakaToPoisha(text) ?? undefined) : undefined);
+
+/** The list filters as the export endpoint takes them (same names as the list). */
+export function productExportQuery(query: AdminProductQuery): Record<string, string | number | undefined> {
+  return {
+    q: query.q?.trim() || undefined,
+    status: query.status,
+    category_id: query.categoryId,
+    brand_id: query.brandId,
+    stock: query.stock || undefined,
+    min_price: takaFilter(query.minPrice),
+    max_price: takaFilter(query.maxPrice),
+    featured: query.featured ? 1 : undefined,
+    sort: query.sort || undefined,
+  };
+}
+
+export type ProductBulkAction = "activate" | "deactivate" | "delete" | "set_category" | "set_brand";
+
 export const adminCatalog = {
+  duplicate: (id: number) => api.post<AdminProduct>(`/admin/products/${id}/duplicate`, undefined, staff),
+
+  /** Each item goes through the single-product action; a delete with stock is that item's VARIANT_HAS_STOCK. Result `id` = product id. */
+  bulk: (ids: number[], action: ProductBulkAction, extra: { categoryId?: number; brandId?: number | null } = {}) =>
+    api.post<BulkResult>(
+      "/admin/products/bulk",
+      { ids, action, ...(action === "set_category" ? { category_id: extra.categoryId } : {}), ...(action === "set_brand" ? { brand_id: extra.brandId ?? null } : {}) },
+      staff,
+    ),
+
+  /** `dryRun` writes nothing. Stock never changes through an import. */
+  importCsv: (file: File, dryRun: boolean) => {
+    const formData = new FormData();
+    formData.set("file", file);
+    formData.set("dry_run", dryRun ? "1" : "0");
+    return api.post<RawProductImport>("/admin/products/import", undefined, { ...staff, formData });
+  },
+
   products: (query: AdminProductQuery = {}): Promise<Paginated<AdminProduct>> =>
     api.paginated<AdminProduct>("/admin/products", {
       ...staff,
@@ -335,6 +437,11 @@ export const adminCatalog = {
         status: query.status,
         category_id: query.categoryId,
         brand_id: query.brandId,
+        stock: query.stock || undefined,
+        min_price: takaFilter(query.minPrice),
+        max_price: takaFilter(query.maxPrice),
+        featured: query.featured ? 1 : undefined,
+        sort: query.sort || undefined,
         page: query.page,
         per_page: query.perPage ?? 20,
       },

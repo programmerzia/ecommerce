@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { serializeError, type PaginationMeta, type Paginated, type SerializedApiError } from "@/lib/api";
+import { tr, useAdminLanguage, type Bi } from "./i18n";
 
 export const inputClass =
   "w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 disabled:opacity-50";
@@ -29,13 +30,15 @@ export function FieldError({ message }: { message?: string }) {
   ) : null;
 }
 
-export function PageHeading({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle: string; action?: React.ReactNode }) {
+/** `eyebrow`, `title` and `subtitle` are plain strings or `{ en, bn }` labels (the active admin language picks one). */
+export function PageHeading({ eyebrow, title, subtitle, action }: { eyebrow: Bi; title: Bi; subtitle: Bi; action?: React.ReactNode }) {
+  const language = useAdminLanguage();
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">{eyebrow}</span>
-        <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">{title}</h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>
+        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">{tr(eyebrow, language)}</span>
+        <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">{tr(title, language)}</h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400">{tr(subtitle, language)}</p>
       </div>
       {action}
     </div>
@@ -43,7 +46,8 @@ export function PageHeading({ eyebrow, title, subtitle, action }: { eyebrow: str
 }
 
 export function NoPermission({ what }: { what: string }) {
-  return <p className="text-sm text-slate-500 dark:text-slate-400 max-w-7xl mx-auto">You do not have permission to {what}.</p>;
+  const bn = useAdminLanguage() === "bn";
+  return <p className="text-sm text-slate-500 dark:text-slate-400 max-w-7xl mx-auto">{bn ? "এটি করার অনুমতি আপনার নেই।" : `You do not have permission to ${what}.`}</p>;
 }
 
 export function FlashBar({ message }: { message: string | null }) {
@@ -104,6 +108,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const bn = useAdminLanguage() === "bn";
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title}>
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 text-xs">
@@ -111,7 +116,7 @@ export function ConfirmDialog({
         <div className="text-slate-600 dark:text-slate-300 space-y-2">{children}</div>
         <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
           <button type="button" onClick={onClose} className={ghostButton}>
-            Cancel
+            {bn ? "বাতিল" : "Cancel"}
           </button>
           <button
             type="button"
@@ -119,7 +124,7 @@ export function ConfirmDialog({
             disabled={busy}
             className={`px-5 py-2.5 text-white font-bold rounded-xl disabled:opacity-60 ${danger ? "bg-red-600 hover:bg-red-500" : "bg-emerald-600 hover:bg-emerald-500"}`}
           >
-            {busy ? "Working..." : confirmLabel}
+            {busy ? (bn ? "চলছে..." : "Working...") : confirmLabel}
           </button>
         </div>
       </div>
@@ -128,11 +133,12 @@ export function ConfirmDialog({
 }
 
 export function Pager({ meta, loading, onPage }: { meta: PaginationMeta | null; loading: boolean; onPage: (page: number) => void }) {
+  const bn = useAdminLanguage() === "bn";
   if (!meta || meta.last_page <= 1) return null;
   return (
     <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
       <span>
-        Page {meta.current_page} of {meta.last_page} • {meta.total} in total
+        {bn ? `পৃষ্ঠা ${meta.current_page} / ${meta.last_page} • মোট ${meta.total}` : `Page ${meta.current_page} of ${meta.last_page} • ${meta.total} in total`}
       </span>
       <div className="flex gap-2">
         <button onClick={() => onPage(meta.current_page - 1)} disabled={meta.current_page <= 1 || loading} className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40" aria-label="Previous page">
@@ -156,34 +162,59 @@ export function useDebounced<T>(value: T, ms = 300): T {
   return debounced;
 }
 
+/** What `usePagedList` hands the fetcher besides the page: the current sort ("name" / "-name" / "") and the filter map. */
+export interface PagedQuery {
+  sort: string;
+  filters: Record<string, string>;
+}
+
+export interface PagedListOptions {
+  initialSort?: string;
+  initialFilters?: Record<string, string>;
+}
+
 /**
  * A server-paginated list that reloads when `deps` change or `reload()` is called. The page resets to 1 when `resetKey` changes.
  * The failure is kept as a serialised error for `<ErrorState>`; there is no optimistic state.
+ *
+ * Sort and filters (optional, for DataTable and FilterBar): the hook keeps `sort` and `filters`, passes them to the fetcher as its
+ * third argument ({ sort, filters }), and goes back to page 1 whenever either changes. Existing callers that ignore the third
+ * argument and the extra return fields are unaffected.
+ *   const list = usePagedList((page, signal, { sort, filters }) => api(page, sort, filters, signal), "", true, { initialSort: "-created_at" });
+ *   <FilterBar values={list.filters} onChange={list.setFilters} .../> <DataTable sort={list.sort} onSortChange={list.setSort} .../>
  */
-export function usePagedList<T>(fetcher: (page: number, signal: AbortSignal) => Promise<Paginated<T>>, resetKey: string, enabled = true) {
+export function usePagedList<T>(
+  fetcher: (page: number, signal: AbortSignal, query: PagedQuery) => Promise<Paginated<T>>,
+  resetKey: string,
+  enabled = true,
+  options: PagedListOptions = {},
+) {
   const [items, setItems] = useState<T[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<SerializedApiError | null>(null);
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
+  const [sort, setSort] = useState(options.initialSort ?? "");
+  const [filters, setFilters] = useState<Record<string, string>>(options.initialFilters ?? {});
   const fetchRef = useRef(fetcher);
   fetchRef.current = fetcher;
 
-  const lastReset = useRef(resetKey);
+  const queryKey = JSON.stringify([resetKey, sort, filters]);
+  const lastReset = useRef(queryKey);
   useEffect(() => {
-    if (lastReset.current !== resetKey) {
-      lastReset.current = resetKey;
+    if (lastReset.current !== queryKey) {
+      lastReset.current = queryKey;
       setPage(1);
     }
-  }, [resetKey]);
+  }, [queryKey]);
 
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
     setLoading(true);
     fetchRef
-      .current(page, controller.signal)
+      .current(page, controller.signal, { sort, filters })
       .then((result) => {
         if (controller.signal.aborted) return;
         setItems(result.items);
@@ -195,8 +226,23 @@ export function usePagedList<T>(fetcher: (page: number, signal: AbortSignal) => 
       })
       .finally(() => !controller.signal.aborted && setLoading(false));
     return () => controller.abort();
-  }, [resetKey, page, reloadKey, enabled]);
+    // `sort` and `filters` are inside queryKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryKey, page, reloadKey, enabled]);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
-  return { items, setItems, meta, loading, error, page, setPage, reload };
+  const setFilter = useCallback((key: string, value: string) => setFilters((f) => ({ ...f, [key]: value })), []);
+  const clearFilters = useCallback(() => setFilters({}), []);
+  return { items, setItems, meta, loading, error, page, setPage, reload, sort, setSort, filters, setFilters, setFilter, clearFilters };
+}
+
+/** A clickable column title for a hand-built table (DataTable has its own): shows the direction and calls `onSort` with the next sort. */
+export function SortHeader({ label, sortKey, sort, onSort }: { label: string; sortKey: string; sort: string; onSort: (next: string) => void }) {
+  const direction = sort === sortKey ? "▲" : sort === `-${sortKey}` ? "▼" : "↕";
+  const next = sort === sortKey ? `-${sortKey}` : sort === `-${sortKey}` ? "" : sortKey;
+  return (
+    <button type="button" onClick={() => onSort(next)} className="inline-flex items-center gap-1 uppercase tracking-wider font-bold hover:text-slate-900 dark:hover:text-white" data-sort-key={sortKey}>
+      {label} <span aria-hidden="true" className="text-[9px]">{direction}</span>
+    </button>
+  );
 }

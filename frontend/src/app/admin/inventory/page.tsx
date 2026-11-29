@@ -1,35 +1,41 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Search,
-  Plus,
-  Minus,
-  ArrowUpDown,
-  Check,
-  ShieldAlert,
-  PackageX,
-  PackagePlus,
-  History,
-  Gauge,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { Plus, Minus, ArrowUpDown, Check, PackagePlus, History, Gauge, FileUp } from "lucide-react";
+import Link from "next/link";
 import { useToast } from "@/components/common/ToastProvider";
 import { useStaff } from "@/context/StaffContext";
+import { ErrorState } from "@/components/common/ErrorState";
+import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FilterBar } from "@/components/admin/FilterBar";
+import { Tabs } from "@/components/admin/Tabs";
+import { StatCard } from "@/components/admin/StatCard";
+import { StatusBadge } from "@/components/admin/StatusBadge";
+import { smallButton, usePagedList } from "@/components/admin/ui";
+import { BulkAdjustDialog } from "@/components/admin/BulkAdjustDialog";
+import { BulkResultDialog } from "@/components/admin/BulkResultDialog";
+import { ExportButton } from "@/components/admin/ExportButton";
+import { ImportDialog } from "@/components/admin/ImportDialog";
+import { MOVEMENT_LABEL as MOVEMENT_LABELS, StockMovementsPanel } from "@/components/admin/StockMovementsPanel";
+import { NoPermission } from "@/components/admin/ui";
 import {
   ApiError,
   adjustDelta,
   adminInventory,
+  bulkHeadline,
+  inventoryImportReport,
+  inventoryImportTemplate,
+  inventoryTools,
   newIdempotencyKey,
   type AdminInventoryRow,
+  type BulkSummary,
+  type InventoryImportMode,
   type PaginationMeta,
   type ReceiveReason,
   type StockMovement,
 } from "@/lib/api";
 
 const PER_PAGE = 20;
-const SEARCH_DEBOUNCE_MS = 300;
 
 type Dialog = { kind: "receive" | "adjust" | "threshold"; row: AdminInventoryRow } | null;
 
@@ -44,16 +50,7 @@ const ADJUST_REASONS = [
   "Supplier Restock Shipment",
 ];
 
-const MOVEMENT_LABEL: Record<StockMovement["type"], string> = {
-  opening: "Opening stock",
-  purchase: "Purchase received",
-  reserve: "Reserved for order",
-  release: "Reservation released",
-  sale: "Sold",
-  return: "Customer return",
-  damage: "Damaged",
-  adjustment: "Manual adjustment",
-};
+const MOVEMENT_LABEL = Object.fromEntries(Object.entries(MOVEMENT_LABELS).map(([type, label]) => [type, label.en])) as Record<StockMovement["type"], string>;
 
 const variantLabel = (row: AdminInventoryRow): string => row.variant_label_en ?? "";
 
@@ -61,17 +58,35 @@ export default function AdminInventoryPage() {
   const { can } = useStaff();
   const toast = useToast();
 
-  const [rows, setRows] = useState<AdminInventoryRow[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta | null>(null);
-  const [loading, setLoading] = useState(true);
+  // the dashboard links here with ?tab=low or ?tab=out
+  const [tab, setTab] = useState<"all" | "low" | "out">(() => {
+    const wanted = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null;
+    return wanted === "low" || wanted === "out" ? wanted : "all";
+  });
   const [counts, setCounts] = useState<{ low: number; out: number } | null>(null);
+  // /admin/products/<id> (Stock tab) links here with ?q=<sku>
+  const initialQuery = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("q") ?? "") : "";
+  const list = usePagedList(
+    (page, signal, { sort, filters }) => adminInventory.list({ q: filters.q, lowStock: tab === "low", outOfStock: tab === "out", sort, page, perPage: PER_PAGE }),
+    tab,
+    can("inventory.view"),
+    { initialFilters: initialQuery ? { q: initialQuery } : {} },
+  );
+  const { items: rows, meta, loading, reload } = list;
 
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [lowStockOnly, setLowStockOnly] = useState(false);
-  const [outOfStockOnly, setOutOfStockOnly] = useState(false);
-  const [page, setPage] = useState(1);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [view, setView] = useState<"levels" | "movements">(() => {
+    const wanted = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("view") : null;
+    return wanted === "movements" ? "movements" : "levels";
+  });
+  const [selected, setSelected] = useState<(string | number)[]>([]);
+  const [bulkAdjusting, setBulkAdjusting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [result, setResult] = useState<BulkSummary | null>(null);
+  const seen = useRef<Map<number, AdminInventoryRow>>(new Map());
+  rows.forEach((r) => seen.current.set(r.variant_id, r));
+  const selectedRows = selected.map((id) => seen.current.get(Number(id))).filter((r): r is AdminInventoryRow => Boolean(r));
+  // Variants without their own alert level use the store-wide setting: any row says what it is.
+  const storeThreshold = rows.find((r) => r.low_stock_threshold === null)?.effective_low_stock_threshold;
 
   const [dialog, setDialog] = useState<Dialog>(null);
   const [saving, setSaving] = useState(false);
@@ -99,32 +114,6 @@ export default function AdminInventoryPage() {
     setTimeout(() => setToastMessage(null), 2500);
   };
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setSearch(searchInput);
-      setPage(1);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    adminInventory
-      .list({ q: search, lowStock: lowStockOnly, outOfStock: outOfStockOnly, page, perPage: PER_PAGE })
-      .then((result) => {
-        if (cancelled) return;
-        setRows(result.items);
-        setMeta(result.meta);
-      })
-      .catch((e) => !cancelled && toast.error(e))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, lowStockOnly, outOfStockOnly, page, reloadKey]);
-
   // Alert counts for the cards: one tiny query each (the API has no totals endpoint)
   useEffect(() => {
     let cancelled = false;
@@ -136,9 +125,7 @@ export default function AdminInventoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
-
-  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+  }, [list.items]);
 
   const loadMovements = useCallback(
     async (row: AdminInventoryRow, nextPage = 1) => {
@@ -232,6 +219,83 @@ export default function AdminInventoryPage() {
     }
   };
 
+  const columns: Column<AdminInventoryRow>[] = [
+    { key: "sku", header: "SKU", sortKey: "variant_id", cell: (item) => <span className="font-mono font-bold text-slate-900 dark:text-white">{item.sku}</span> },
+    {
+      key: "product",
+      header: { en: "Product & variant", bn: "প্রোডাক্ট ও ভ্যারিয়েন্ট" },
+      cell: (item) => (
+        <div className="flex items-center gap-2.5 min-w-[12rem]">
+          {item.thumbnail_url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={item.thumbnail_url} alt="" className="w-9 h-9 rounded-lg object-cover bg-slate-100 dark:bg-slate-800 shrink-0" />
+          )}
+          <div className="min-w-0">
+            <p className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.product_name_en}</p>
+            <p className="text-slate-500 dark:text-slate-400 text-[11px]">{variantLabel(item)}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "available",
+      header: { en: "Available", bn: "পাওয়া যাবে" },
+      sortKey: "available",
+      cell: (item) => <span className="font-mono text-base font-black text-slate-900 dark:text-white">{item.available}</span>,
+    },
+    { key: "on_hand", header: { en: "On hand", bn: "হাতে" }, sortKey: "on_hand", align: "right", cell: (item) => <span className="font-mono">{item.on_hand}</span> },
+    { key: "reserved", header: { en: "Reserved", bn: "রিজার্ভ" }, sortKey: "reserved", align: "right", cell: (item) => <span className="font-mono">{item.reserved}</span> },
+    {
+      key: "threshold",
+      header: { en: "Alert level", bn: "অ্যালার্ট লেভেল" },
+      sortKey: "low_stock_threshold",
+      cell: (item) => (item.low_stock_threshold === null ? (
+          <span className="text-slate-400" title="The store-wide level from Settings">{item.effective_low_stock_threshold !== undefined ? `≤ ${item.effective_low_stock_threshold} (store)` : "none"}</span>
+        ) : (
+          <span className="font-mono">{`≤ ${item.low_stock_threshold}`}</span>
+        )),
+    },
+    {
+      key: "health",
+      header: { en: "Health", bn: "অবস্থা" },
+      cell: (item) =>
+        item.is_out_of_stock ? (
+          <StatusBadge status="out_of_stock" label="Out of stock" />
+        ) : item.is_low_stock ? (
+          <StatusBadge status="low_stock" label={`Low stock (≤ ${item.effective_low_stock_threshold ?? item.low_stock_threshold})`} />
+        ) : (
+          <StatusBadge status="in_stock" label="Optimal" />
+        ),
+    },
+    {
+      key: "actions",
+      header: { en: "Stock", bn: "স্টক" },
+      align: "right",
+      cell: (item) => (
+        <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
+          {can("inventory.adjust") && (
+            <>
+              <button onClick={() => openDialog("receive", item)} className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-subtle">
+                <PackagePlus className="w-3.5 h-3.5" /> <span>Receive</span>
+              </button>
+              <button onClick={() => openDialog("adjust", item)} className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1">
+                <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> <span>Adjust</span>
+              </button>
+              <button onClick={() => openDialog("threshold", item)} title="Low-stock alert level" aria-label={`Alert level for ${item.sku}`} className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 p-1.5 rounded-lg transition inline-flex items-center">
+                <Gauge className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          <button onClick={() => openHistory(item)} title="Movement history" aria-label={`History of ${item.sku}`} className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 p-1.5 rounded-lg transition inline-flex items-center">
+            <History className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  if (!can("inventory.view")) return <NoPermission what="view inventory" />;
+
   const dialogTitle = dialog?.kind === "receive" ? "Receive Stock" : dialog?.kind === "adjust" ? "Adjust Warehouse Inventory" : "Low-Stock Alert Level";
 
   return (
@@ -243,7 +307,30 @@ export default function AdminInventoryPage() {
           <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">SKU Stock Control</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">Monitor real-time warehouse inventory, stock reserves, and low-inventory warnings</p>
         </div>
+        {view === "levels" && (
+          <div className="flex flex-wrap items-center gap-2">
+            {can("inventory.adjust") && (
+              <button type="button" onClick={() => setImporting(true)} className={`${smallButton} inline-flex items-center gap-1.5 py-2`} data-testid="inventory-import">
+                <FileUp className="w-3.5 h-3.5" /> Import CSV
+              </button>
+            )}
+            <ExportButton path="/admin/exports/inventory" filename="inventory.csv" visible={can("reports.export")} />
+          </div>
+        )}
       </div>
+
+      <Tabs
+        value={view}
+        onChange={(v) => {
+          setView(v as "levels" | "movements");
+          window.history.replaceState(window.history.state, "", v === "movements" ? "?view=movements" : window.location.pathname);
+        }}
+        label={{ en: "Inventory view", bn: "ইনভেন্টরি ভিউ" }}
+        tabs={[
+          { id: "levels", label: { en: "Stock levels", bn: "স্টক লেভেল" } },
+          { id: "movements", label: { en: "Stock movements", bn: "স্টক মুভমেন্ট" } },
+        ]}
+      />
 
       {/* Toast Alert */}
       {toastMessage && (
@@ -253,197 +340,58 @@ export default function AdminInventoryPage() {
         </div>
       )}
 
+      {view === "movements" ? (
+        <StockMovementsPanel />
+      ) : (
+      <>
       {/* KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-subtle transition-colors">
-          <p className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Total Tracked SKUs</p>
-          <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-1">{lowStockOnly || outOfStockOnly || search ? "-" : (meta?.total ?? "-")}</p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-subtle transition-colors">
-          <p className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Units On Hand (this page)</p>
-          <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">{rows.reduce((sum, r) => sum + r.on_hand, 0)}</p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-subtle transition-colors">
-          <p className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Low Stock Alerts</p>
-          <p className="text-xl font-black text-amber-500 font-mono mt-1">{counts?.low ?? "-"}</p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-subtle transition-colors">
-          <p className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">Out of Stock</p>
-          <p className="text-xl font-black text-red-500 font-mono mt-1">{counts?.out ?? "-"}</p>
-        </div>
+        <StatCard label="Total tracked SKUs" value={tab === "all" && !list.filters.q ? (meta?.total ?? "-") : "-"} />
+        <StatCard label="Units on hand (this page)" value={rows.reduce((sum, r) => sum + r.on_hand, 0)} />
+        <StatCard label="Low stock alerts" value={counts?.low ?? "-"} tone="warning" />
+        <StatCard label="Out of stock" value={counts?.out ?? "-"} tone="danger" />
       </div>
 
-      {/* Filter Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 shadow-subtle transition-colors">
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => {
-              setLowStockOnly(!lowStockOnly);
-              setPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-              lowStockOnly
-                ? "bg-amber-500 text-slate-950 font-extrabold shadow-sm"
-                : "bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white"
-            }`}
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Show Low Stock Alerts Only{counts ? ` (${counts.low})` : ""}</span>
-          </button>
-          <button
-            onClick={() => {
-              setOutOfStockOnly(!outOfStockOnly);
-              setPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-              outOfStockOnly
-                ? "bg-red-500 text-white font-extrabold shadow-sm"
-                : "bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white"
-            }`}
-          >
-            <PackageX className="w-3.5 h-3.5" />
-            <span>Out of Stock Only{counts ? ` (${counts.out})` : ""}</span>
-          </button>
-        </div>
+      <Tabs
+        value={tab}
+        onChange={(t) => setTab(t as "all" | "low" | "out")}
+        label={{ en: "Stock level", bn: "স্টকের অবস্থা" }}
+        tabs={[
+          { id: "all", label: { en: "All", bn: "সব" } },
+          { id: "low", label: { en: "Low stock", bn: "কম স্টক" }, count: counts?.low },
+          { id: "out", label: { en: "Out of stock", bn: "স্টক শেষ" }, count: counts?.out },
+        ]}
+      />
 
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search SKU code or Product..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-          />
-        </div>
-      </div>
+      <FilterBar values={list.filters} onChange={list.setFilters} search={{ placeholder: { en: "Search SKU code or product...", bn: "এসকেইউ বা প্রোডাক্ট..." } }} />
+      <p className="text-[11px] text-slate-500 dark:text-slate-400" data-testid="threshold-hint">
+        Variants without their own alert level use the store-wide level{storeThreshold !== undefined ? ` (currently ≤ ${storeThreshold})` : ""}. {can("settings.view") ? <Link href="/admin/settings" className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline">Change it in Settings</Link> : "Ask an admin to change it in Settings."}
+      </p>
 
-      {/* Inventory Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-subtle transition-colors">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
-            <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-800">
-              <tr>
-                <th className="py-3.5 px-4">SKU Code</th>
-                <th className="py-3.5 px-4">Product & Variant</th>
-                <th className="py-3.5 px-4">Current Stock</th>
-                <th className="py-3.5 px-4">Alert Level</th>
-                <th className="py-3.5 px-4">Health Status</th>
-                <th className="py-3.5 px-4 text-right">Adjust Stock</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80" aria-busy={loading}>
-              {loading && rows.length === 0
-                ? [0, 1, 2, 3].map((i) => (
-                    <tr key={i}>
-                      <td colSpan={6} className="py-3.5 px-4">
-                        <div className="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
-                      </td>
-                    </tr>
-                  ))
-                : rows.map((item) => (
-                    <tr key={item.variant_id} className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition ${loading ? "opacity-60" : ""}`}>
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-white text-xs">{item.sku}</td>
-
-                      <td className="py-3.5 px-4">
-                        <p className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.product_name_en}</p>
-                        <p className="text-slate-500 dark:text-slate-400 text-[11px]">{variantLabel(item)}</p>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <span className="font-mono text-base font-black text-slate-900 dark:text-white">{item.available}</span>{" "}
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400">available</span>
-                        <p className="text-[10px] text-slate-400 font-mono">
-                          {item.on_hand} on hand • {item.reserved} reserved
-                        </p>
-                      </td>
-
-                      <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-300">
-                        {item.low_stock_threshold === null ? <span className="text-slate-400">none</span> : `≤ ${item.low_stock_threshold}`}
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        {item.is_out_of_stock ? (
-                          <span className="bg-red-100 dark:bg-red-500/20 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold">Out of Stock</span>
-                        ) : item.is_low_stock ? (
-                          <span className="bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold animate-pulse">
-                            Low Stock (≤ {item.low_stock_threshold})
-                          </span>
-                        ) : (
-                          <span className="bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold">Optimal Stock</span>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                        {can("inventory.adjust") && (
-                          <>
-                            <button
-                              onClick={() => openDialog("receive", item)}
-                              className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-subtle"
-                            >
-                              <PackagePlus className="w-3.5 h-3.5" />
-                              <span>Receive</span>
-                            </button>
-                            <button
-                              onClick={() => openDialog("adjust", item)}
-                              className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-subtle"
-                            >
-                              <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                              <span>Adjust</span>
-                            </button>
-                            <button
-                              onClick={() => openDialog("threshold", item)}
-                              title="Low-stock alert level"
-                              aria-label={`Alert level for ${item.sku}`}
-                              className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 p-1.5 rounded-lg transition inline-flex items-center shadow-subtle"
-                            >
-                              <Gauge className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
-                        <button
-                          onClick={() => openHistory(item)}
-                          title="Movement history"
-                          aria-label={`History of ${item.sku}`}
-                          className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 p-1.5 rounded-lg transition inline-flex items-center shadow-subtle"
-                        >
-                          <History className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-              {!loading && rows.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-500 dark:text-slate-400">
-                    No stock records match these filters.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {meta && meta.last_page > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              Page {meta.current_page} of {meta.last_page} • {meta.total} SKUs
-            </span>
-            <div className="flex items-center gap-2">
-              <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1 || loading} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold disabled:opacity-40">
-                <ChevronLeft className="w-3.5 h-3.5" />
-                Prev
-              </button>
-              <button onClick={() => setPage((p) => Math.min(meta.last_page, p + 1))} disabled={page >= meta.last_page || loading} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold disabled:opacity-40">
-                Next
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      {list.error ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.variant_id}
+          loading={loading}
+          sort={list.sort}
+          onSortChange={list.setSort}
+          meta={meta}
+          onPage={list.setPage}
+          selectable={can("inventory.adjust")}
+          selected={selected}
+          onSelectionChange={setSelected}
+          bulkActions={() => (
+            <button type="button" onClick={() => setBulkAdjusting(true)} className={smallButton} data-testid="bulk-adjust-open">
+              Adjust selected
+            </button>
+          )}
+          caption="Inventory"
+          emptyTitle={{ en: "No stock records match these filters", bn: "ফিল্টারের সাথে কোনো স্টক মেলেনি" }}
+        />
+      )}
 
       {/* Stock Movement Audit Log */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl space-y-4 shadow-subtle transition-colors">
@@ -491,6 +439,41 @@ export default function AdminInventoryPage() {
           </button>
         )}
       </div>
+
+      </>
+      )}
+
+      {bulkAdjusting && (
+        <BulkAdjustDialog
+          rows={selectedRows}
+          onClose={() => setBulkAdjusting(false)}
+          onDone={(summary) => {
+            setBulkAdjusting(false);
+            setResult(summary);
+            if (summary.succeeded > 0) flash(bulkHeadline(summary));
+            setSelected(summary.failures.map((f) => seen.current.get(Number(f.id))?.variant_id ?? Number(f.id)));
+            reload();
+          }}
+        />
+      )}
+      {result && <BulkResultDialog summary={result} title={{ en: "Adjust selected stock", bn: "নির্বাচিত স্টক সমন্বয়" }} onClose={() => setResult(null)} />}
+      {importing && (
+        <ImportDialog
+          title={{ en: "Import stock from CSV", bn: "সিএসভি থেকে স্টক ইমপোর্ট" }}
+          hint={{ en: "Columns: sku, quantity (up to 2000 rows). Check the file first; nothing is written until you apply.", bn: "কলাম: sku, quantity (সর্বোচ্চ ২০০০ সারি)। আগে ফাইল যাচাই করুন; প্রয়োগ না করা পর্যন্ত কিছু লেখা হয় না।" }}
+          template={{ filename: "inventory-import.csv", text: inventoryImportTemplate() }}
+          modes={[
+            { value: "set", label: { en: "Set on hand to the quantity", bn: "হাতে থাকা স্টক = পরিমাণ" }, help: { en: "A stocktake: on hand becomes exactly the quantity.", bn: "স্টক গণনা: হাতে থাকা স্টক ঠিক ওই পরিমাণ হবে।" } },
+            { value: "add", label: { en: "Add the quantity", bn: "পরিমাণ যোগ করুন" }, help: { en: "A delivery: the quantity is added (it may be negative).", bn: "নতুন চালান: পরিমাণ যোগ হবে (ঋণাত্মকও হতে পারে)।" } },
+          ]}
+          run={async (file, mode, dryRun) => inventoryImportReport(await inventoryTools.importCsv(file, mode as InventoryImportMode, dryRun))}
+          onApplied={(report) => {
+            flash(`Import applied: ${report.applied} row(s) changed${report.errorRows ? `, ${report.errorRows} with errors` : ""}.`);
+            reload();
+          }}
+          onClose={() => setImporting(false)}
+        />
+      )}
 
       {/* Dialog: receive / adjust / threshold */}
       {dialog && (

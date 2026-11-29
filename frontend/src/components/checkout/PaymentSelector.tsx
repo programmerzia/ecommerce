@@ -3,7 +3,7 @@
 import React from "react";
 import { Banknote, CreditCard, ShieldCheck } from "lucide-react";
 import { PaymentMethod } from "@/types";
-import { reasonText, type PaymentMethodInfo } from "@/lib/api";
+import { reasonText, type Money, type PaymentMethodInfo } from "@/lib/api";
 import { useLocale } from "@/context/LocaleContext";
 
 interface PaymentSelectorProps {
@@ -11,12 +11,15 @@ interface PaymentSelectorProps {
   onChange: (method: PaymentMethod) => void;
   /** The server's list (GET /payment/methods) with `available` and `reason`; null while it loads. */
   methods: PaymentMethodInfo[] | null;
+  /** `quote.cod.min_order`: named in the "below the COD minimum" reason. */
+  codMinOrder?: Money | null;
 }
 
 export function PaymentSelector({
   selectedMethod,
   onChange,
   methods,
+  codMinOrder,
 }: PaymentSelectorProps) {
   const { language } = useLocale();
 
@@ -121,7 +124,7 @@ export function PaymentSelector({
                   </p>
                   {info && !info.available && (
                     <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1" data-testid={`method-reason-${method.id}`}>
-                      {reasonText(info.reason, language)}
+                      {reasonText(info.reason, language, codMinOrder)}
                     </p>
                   )}
                 </div>

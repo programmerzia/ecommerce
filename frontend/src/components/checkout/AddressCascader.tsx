@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { MapPin, AlertCircle } from "lucide-react";
 import { ApiLocation, locations } from "@/lib/api";
 import { Address } from "@/types";
@@ -12,6 +12,13 @@ interface AddressCascaderProps {
   onChange: (updated: Address) => void;
   /** Server validation message for the street address, shown under the field. */
   addressError?: string;
+  /**
+   * Areas to start on instead of the Dhaka defaults (a saved address). Read on mount only: change the component's `key`
+   * to start over from another address.
+   */
+  initial?: { divisionId: number; districtId: number; upazilaId: number };
+  /** Hide the "Delivery Address & Zone" heading (the address dialog has its own title). */
+  hideHeading?: boolean;
   /** Fee, ETA and COD for the chosen upazila come from the checkout quote, which the page shows. */
 }
 
@@ -19,13 +26,17 @@ export function AddressCascader({
   address,
   onChange,
   addressError,
+  initial,
+  hideHeading = false,
 }: AddressCascaderProps) {
   const { language } = useLocale();
+  // Each level takes its starting value from `initial` once, then falls back to the usual defaults.
+  const start = useRef(initial ? { district: initial.districtId, upazila: initial.upazilaId } : {});
 
   const [divisions, setDivisions] = useState<ApiLocation[]>([]);
   const [districts, setDistricts] = useState<ApiLocation[]>([]);
   const [upazilas, setUpazilas] = useState<ApiLocation[]>([]);
-  const [divisionId, setDivisionId] = useState<number | null>(null);
+  const [divisionId, setDivisionId] = useState<number | null>(initial?.divisionId ?? null);
   const [districtId, setDistrictId] = useState<number | null>(null);
   const [upazilaId, setUpazilaId] = useState<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -38,7 +49,7 @@ export function AddressCascader({
       .then((list) => {
         if (cancelled) return;
         setDivisions(list);
-        setDivisionId(pickDefaultId(list, "Dhaka"));
+        setDivisionId((current) => current ?? pickDefaultId(list, "Dhaka"));
       })
       .catch(() => !cancelled && setLoadFailed(true));
     return () => {
@@ -54,7 +65,9 @@ export function AddressCascader({
       .then((list) => {
         if (cancelled) return;
         setDistricts(list);
-        setDistrictId(pickDefaultId(list, "Dhaka"));
+        const wanted = start.current.district;
+        start.current.district = undefined;
+        setDistrictId(wanted !== undefined && list.some((d) => d.id === wanted) ? wanted : pickDefaultId(list, "Dhaka"));
       })
       .catch(() => !cancelled && setLoadFailed(true));
     return () => {
@@ -70,7 +83,9 @@ export function AddressCascader({
       .then((list) => {
         if (cancelled) return;
         setUpazilas(list);
-        setUpazilaId(pickDefaultId(list));
+        const wanted = start.current.upazila;
+        start.current.upazila = undefined;
+        setUpazilaId(wanted !== undefined && list.some((u) => u.id === wanted) ? wanted : pickDefaultId(list));
       })
       .catch(() => !cancelled && setLoadFailed(true));
     return () => {
@@ -116,12 +131,14 @@ export function AddressCascader({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-        <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-          {language === "bn" ? "ডেলিভারি ঠিকানা ও এলাকা" : "Delivery Address & Zone"}
-        </h4>
-      </div>
+      {!hideHeading && (
+        <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+          <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+            {language === "bn" ? "ডেলিভারি ঠিকানা ও এলাকা" : "Delivery Address & Zone"}
+          </h4>
+        </div>
+      )}
 
       {/* 3-Tier Cascading Selectors */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -208,7 +208,7 @@ function ShipmentCard({ shipment: s, canManage, busy, onMove }: { shipment: Admi
   );
 }
 
-function ConfirmMoveDialog({ move, shipment, busy, onClose, onConfirm }: { move: ShipmentMove; shipment: AdminShipment; busy: boolean; onClose: () => void; onConfirm: (note?: string) => void }) {
+export function ConfirmMoveDialog({ move, shipment, busy, onClose, onConfirm }: { move: ShipmentMove; shipment: AdminShipment; busy: boolean; onClose: () => void; onConfirm: (note?: string) => void }) {
   const [note, setNote] = useState("");
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Confirm shipment move">

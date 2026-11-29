@@ -176,6 +176,7 @@ function TrackOrderContent() {
             cancel={(reason, key) => ordersApi.cancelAsGuest(proof.orderNumber, proof.phone, reason, key)}
             onOrderChange={setOrder}
             onRefresh={refresh}
+            returnAs={proof}
           />
         )}
 

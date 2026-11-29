@@ -1,17 +1,27 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Providers } from "./providers";
+import { loadPublicSettings } from "@/lib/api/settings";
+import { siteOrigin } from "@/lib/api/sitemap";
 
-export const metadata: Metadata = {
-  title: "Bangladesh E-Commerce | Premium Nationwide Shopping",
-  description: "Official nationwide e-commerce store with Cash on Delivery, instant bKash/Nagad checkout, and 24-48h delivery across Bangladesh.",
-};
+/** The store settings come from the API and are cached for five minutes, so a changed name or strip shows without a rebuild. */
+export const revalidate = 300;
 
-export default function RootLayout({
+export async function generateMetadata(): Promise<Metadata> {
+  const { store_name } = await loadPublicSettings();
+  return {
+    metadataBase: new URL(siteOrigin()),
+    title: { default: `${store_name} | Nationwide Shopping`, template: `%s | ${store_name}` },
+    description: `${store_name}: nationwide online store with Cash on Delivery, bKash and Nagad checkout, and delivery across Bangladesh.`,
+  };
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const settings = await loadPublicSettings();
   return (
     <html lang="en" className="scroll-smooth" suppressHydrationWarning>
       <head>
@@ -34,7 +44,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-emerald-500 selection:text-white transition-colors duration-200"
       >
-        <Providers>{children}</Providers>
+        <Providers settings={settings}>{children}</Providers>
       </body>
     </html>
   );

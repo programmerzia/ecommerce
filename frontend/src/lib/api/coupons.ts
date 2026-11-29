@@ -7,6 +7,7 @@
  */
 
 import type { Language } from "@/types";
+import { toCsv } from "./bulk";
 import { api, type Paginated } from "./client";
 import { formatMoney, type Money } from "./money";
 import { firstFieldErrors, parseTakaToPoisha, poishaToTakaText } from "./admin-catalog";
@@ -67,6 +68,10 @@ export interface AdminCoupon {
   usage_limit: number | null;
   usage_limit_per_customer: number | null;
   used_count: number;
+  /** Orders that hold a use now (a cancelled order gives its use back). */
+  redeemed_count: number;
+  /** Item discount given on those orders. */
+  total_discount: Money;
   first_order_only: boolean;
   is_public: boolean;
   is_active: boolean;
@@ -77,6 +82,41 @@ export interface AdminCoupon {
   category_ids: number[];
   created_at: string;
   updated_at: string;
+}
+
+export interface CouponRedemption {
+  id: number;
+  order_id: string | null;
+  order_number: string | null;
+  customer_phone: string | null;
+  discount_amount: Money;
+  delivery_discount: Money;
+  state: "active" | "released";
+  redeemed_at: string;
+  released_at: string | null;
+}
+
+export const MAX_BULK_COUPONS = 500;
+
+export interface BulkGenerateCheck {
+  prefix: string;
+  count: number;
+  errors: { prefix?: string; count?: string };
+}
+
+/** Prefix 2 to 20 of A-Z 0-9 _ -, count 1 to 500: the server's rules, checked before the call. */
+export function checkBulkGenerate(prefixText: string, countText: string): BulkGenerateCheck {
+  const prefix = prefixText.trim().toUpperCase();
+  const errors: BulkGenerateCheck["errors"] = {};
+  if (!/^[A-Z0-9_-]{2,20}$/.test(prefix)) errors.prefix = "Use 2 to 20 characters: letters, digits, - or _.";
+  const count = /^\d+$/.test(countText.trim()) ? Number(countText.trim()) : NaN;
+  if (!(count >= 1 && count <= MAX_BULK_COUPONS)) errors.count = `Enter a whole number from 1 to ${MAX_BULK_COUPONS}.`;
+  return { prefix, count: Number.isNaN(count) ? 0 : count, errors };
+}
+
+/** The generated codes as a CSV (code, name, type, status), ready to download. */
+export function generatedCouponsCsv(coupons: Pick<AdminCoupon, "code" | "name_en" | "type" | "status">[]): string {
+  return toCsv(["code", "name", "type", "status"], coupons.map((c) => [c.code, c.name_en, c.type, c.status]));
 }
 
 export interface PublicCoupon {
@@ -101,6 +141,8 @@ export interface CouponQuery {
   type?: CouponType | "";
   status?: CouponStatus | "";
   isPublic?: "" | "1" | "0";
+  /** `created_at`, `code`, `used_count`, `starts_at`, `ends_at`, `name_en`; a leading `-` is descending. */
+  sort?: string;
   page?: number;
   perPage?: number;
 }
@@ -304,6 +346,7 @@ export const adminCoupons = {
         type: query.type || undefined,
         status: query.status || undefined,
         is_public: query.isPublic || undefined,
+        sort: query.sort || undefined,
         page: query.page,
         per_page: query.perPage ?? 20,
       },
@@ -313,6 +356,16 @@ export const adminCoupons = {
   update: (id: number, payload: Record<string, unknown>) => api.patch<AdminCoupon>(`/admin/coupons/${id}`, payload, staff),
   activate: (id: number) => api.post<AdminCoupon>(`/admin/coupons/${id}/activate`, undefined, staff),
   deactivate: (id: number) => api.post<AdminCoupon>(`/admin/coupons/${id}/deactivate`, undefined, staff),
+  /** Redemption history; `state` active or released (the order was cancelled). `sort`: `created_at`, `discount_amount`. */
+  redemptions: (id: number, query: { state?: "" | "active" | "released"; sort?: string; page?: number; perPage?: number } = {}): Promise<Paginated<CouponRedemption>> =>
+    api.paginated<CouponRedemption>(`/admin/coupons/${id}/redemptions`, {
+      ...staff,
+      query: { state: query.state || undefined, sort: query.sort || undefined, page: query.page && query.page > 1 ? query.page : undefined, per_page: query.perPage ?? 20 },
+    }),
+  /** A copy with the same terms, inactive, used_count 0. The code defaults to `<CODE>-COPY`. */
+  duplicate: (id: number, code?: string) => api.post<AdminCoupon>(`/admin/coupons/${id}/duplicate`, code?.trim() ? { code: code.trim().toUpperCase() } : {}, staff),
+  /** The fields of a coupon without `code`, plus `prefix` and `count` (1 to 500). Answers the created coupons. */
+  bulkGenerate: (payload: Record<string, unknown>) => api.post<AdminCoupon[]>("/admin/coupons/bulk-generate", payload, staff),
   /** Refused with COUPON_IN_USE (409) once the coupon has been used: deactivate it instead. */
   remove: (id: number) => api.delete<null>(`/admin/coupons/${id}`, staff),
 };

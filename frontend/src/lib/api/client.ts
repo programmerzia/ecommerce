@@ -211,6 +211,49 @@ export async function sessionPost<T>(path: string, body?: unknown, options: Requ
   return (await sendTo(BROWSER_SESSION_BASE + path, "POST", { ...options, body })).data as T;
 }
 
+/**
+ * Downloads a file (a CSV export, say) from an API path with the staff session and returns it as a Blob plus the
+ * file name the server suggested (Content-Disposition), or `fallbackName`. Browser only: it goes through the same-origin
+ * proxy like every other call. Failures throw `ApiError`, the same as `api.get`.
+ */
+export async function download(
+  path: string,
+  options: Pick<RequestOptions, "query" | "signal" | "auth"> & { fallbackName?: string } = {},
+): Promise<{ blob: Blob; filename: string }> {
+  if (typeof window === "undefined") throw new Error("download is browser-only");
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(BROWSER_PROXY_BASE, path, options.query), {
+      method: "GET",
+      headers: { Accept: "text/csv, application/octet-stream, application/json", "Accept-Language": currentLanguage() },
+      credentials: "same-origin",
+      signal: options.signal,
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError("NETWORK_ERROR", "Could not reach the server. Check your connection and try again.", 0);
+  }
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new ApiError(payload?.code ?? "SERVER_ERROR", payload?.message ?? "The download failed. Please try again.", response.status, payload?.errors, response.headers.get("X-Request-Id") ?? undefined);
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+  return { blob: await response.blob(), filename: match ? decodeURIComponent(match[1]) : options.fallbackName ?? "export.csv" };
+}
+
+/** Saves a Blob through a temporary link (browser only). */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const api = {
   get: async <T>(path: string, options: RequestOptions = {}): Promise<T> => (await send("GET", path, options)).data as T,
   post: async <T>(path: string, body?: unknown, options: RequestOptions = {}): Promise<T> =>

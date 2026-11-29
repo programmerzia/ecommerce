@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ExternalLink, FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 import { ErrorState } from "@/components/common/ErrorState";
 import { useStaff } from "@/context/StaffContext";
@@ -14,18 +14,17 @@ import {
   Modal,
   NoPermission,
   PageHeading,
-  Pager,
-  cardClass,
-  filterInputClass,
   ghostButton,
   inputClass,
   labelClass,
   primaryButton,
   smallButton,
-  useDebounced,
   useFlash,
   usePagedList,
 } from "@/components/admin/ui";
+import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FilterBar } from "@/components/admin/FilterBar";
+import { StatusBadge } from "@/components/admin/StatusBadge";
 
 const formatWhen = (iso: string): string =>
   new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(iso));
@@ -35,15 +34,14 @@ export default function AdminPagesPage() {
   const toast = useToast();
   const allowed = can("cms.manage");
 
-  const [published, setPublished] = useState("");
-  const [searchInput, setSearchInput] = useState("");
-  const search = useDebounced(searchInput);
   const [dialog, setDialog] = useState<{ page: AdminPage | null } | null>(null);
   const [deleting, setDeleting] = useState<AdminPage | null>(null);
   const [busy, setBusy] = useState(false);
   const [flashMessage, flash] = useFlash();
 
-  const list = usePagedList((page) => adminPages.list({ q: search, isPublished: published, page }), JSON.stringify([search, published]), allowed);
+  const list = usePagedList((page, signal, { sort, filters }) => adminPages.list({ q: filters.q, isPublished: filters.published ?? "", sort, page }), "", allowed);
+  const search = list.filters.q ?? "";
+  const published = list.filters.published ?? "";
 
   if (!allowed) return <NoPermission what="manage pages" />;
 
@@ -72,12 +70,46 @@ export default function AdminPagesPage() {
     }
   };
 
+  const columns: Column<AdminPage>[] = [
+    {
+      key: "page",
+      header: { en: "Page", bn: "পেজ" },
+      sortKey: "title_en",
+      cell: (p) => (
+        <div>
+          <p className="font-bold text-slate-900 dark:text-white">{p.title_en}</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">{p.title_bn}</p>
+        </div>
+      ),
+    },
+    { key: "address", header: { en: "Address", bn: "ঠিকানা" }, sortKey: "slug", cell: (p) => <span className="font-mono text-[11px]">/{p.slug}</span> },
+    { key: "updated", header: { en: "Updated", bn: "হালনাগাদ" }, sortKey: "updated_at", cell: (p) => <span className="text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(p.updated_at)}</span> },
+    { key: "status", header: { en: "Status", bn: "অবস্থা" }, cell: (p) => <StatusBadge status={p.is_published ? "published" : "draft"} label={p.is_published ? "Published" : "Draft"} /> },
+    {
+      key: "actions",
+      header: { en: "Actions", bn: "অ্যাকশন" },
+      align: "right",
+      cell: (p) => (
+        <div className="inline-flex items-center gap-1 whitespace-nowrap">
+          {p.is_published && (
+            <Link href={`/pages/${p.slug}`} target="_blank" className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`View ${p.slug}`}>
+              <ExternalLink className="w-4 h-4" />
+            </Link>
+          )}
+          <button onClick={() => void togglePublished(p)} className={smallButton}>{p.is_published ? "Unpublish" : "Publish"}</button>
+          <button onClick={() => setDialog({ page: p })} className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit ${p.slug}`}><Pencil className="w-4 h-4" /></button>
+          <button onClick={() => setDeleting(p)} className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Delete ${p.slug}`}><Trash2 className="w-4 h-4" /></button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <PageHeading
-        eyebrow="Content"
-        title="Static Pages"
-        subtitle="About, policies, FAQ and any other page the footer links to. Text is cleaned by the server before it is shown."
+        eyebrow={{ en: "Content", bn: "কনটেন্ট" }}
+        title={{ en: "Static Pages", bn: "স্ট্যাটিক পেজ" }}
+        subtitle={{ en: "About, policies, FAQ and any other page the footer links to. Text is cleaned by the server before it is shown.", bn: "আমাদের সম্পর্কে, নীতিমালা, FAQ ও ফুটারে লিংক করা অন্য পেজ। দেখানোর আগে সার্ভার টেক্সট পরিষ্কার করে।" }}
         action={
           <button onClick={() => setDialog({ page: null })} className={primaryButton} data-testid="page-create">
             <Plus className="w-4 h-4" />
@@ -87,74 +119,31 @@ export default function AdminPagesPage() {
       />
       <FlashBar message={flashMessage} />
 
-      <div className={`${cardClass} p-4 flex flex-col lg:flex-row lg:items-center gap-3`}>
-        <div className="relative w-full lg:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input type="text" placeholder="Search slug or title..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} aria-label="Search pages" className={`${filterInputClass} w-full pl-9`} />
-        </div>
-        <select value={published} onChange={(e) => setPublished(e.target.value)} aria-label="Published" className={filterInputClass}>
-          <option value="">Published and drafts</option>
-          <option value="1">Published</option>
-          <option value="0">Drafts</option>
-        </select>
-        {list.meta && <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{list.meta.total} page{list.meta.total === 1 ? "" : "s"}</span>}
-      </div>
+      <FilterBar
+        values={list.filters}
+        onChange={list.setFilters}
+        search={{ placeholder: "Search slug or title..." }}
+        selects={[{ key: "published", label: "Published", allLabel: "Published and drafts", options: [{ value: "1", label: "Published" }, { value: "0", label: "Drafts" }] }]}
+        extra={list.meta ? <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{list.meta.total} page{list.meta.total === 1 ? "" : "s"}</span> : undefined}
+      />
 
       {list.error ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : (
-        <div className={`${cardClass} overflow-hidden`}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300" data-testid="page-table">
-              <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-3.5 px-4">Page</th>
-                  <th className="py-3.5 px-4">Address</th>
-                  <th className="py-3.5 px-4">Updated</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y divide-slate-100 dark:divide-slate-800/80 ${list.loading ? "opacity-60" : ""}`}>
-                {list.items.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition" data-testid={`page-row-${p.slug}`}>
-                    <td className="py-3 px-4">
-                      <p className="font-bold text-slate-900 dark:text-white">{p.title_en}</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{p.title_bn}</p>
-                    </td>
-                    <td className="py-3 px-4 font-mono text-[11px]">/{p.slug}</td>
-                    <td className="py-3 px-4 text-[11px] text-slate-500 dark:text-slate-400">{formatWhen(p.updated_at)}</td>
-                    <td className="py-3 px-4">
-                      <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold border ${p.is_published ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30" : "bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700"}`}>
-                        {p.is_published ? "Published" : "Draft"}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        {p.is_published && (
-                          <Link href={`/pages/${p.slug}`} target="_blank" className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`View ${p.slug}`}>
-                            <ExternalLink className="w-4 h-4" />
-                          </Link>
-                        )}
-                        <button onClick={() => void togglePublished(p)} className={smallButton}>{p.is_published ? "Unpublish" : "Publish"}</button>
-                        <button onClick={() => setDialog({ page: p })} className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit ${p.slug}`}><Pencil className="w-4 h-4" /></button>
-                        <button onClick={() => setDeleting(p)} className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Delete ${p.slug}`}><Trash2 className="w-4 h-4" /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {!list.loading && list.items.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-500 dark:text-slate-400">
-                      <FileText className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
-                      {search || published ? "No page matches these filters." : "No pages yet."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <Pager meta={list.meta} loading={list.loading} onPage={list.setPage} />
+        <div data-testid="page-table">
+          <DataTable
+            columns={columns}
+            rows={list.items}
+            rowKey={(p) => p.id}
+            loading={list.loading}
+            sort={list.sort}
+            onSortChange={list.setSort}
+            meta={list.meta}
+            onPage={list.setPage}
+            rowProps={(p) => ({ "data-testid": `page-row-${p.slug}` })}
+            caption="Pages"
+            emptyTitle={search || published ? "No page matches these filters." : "No pages yet."}
+          />
         </div>
       )}
 

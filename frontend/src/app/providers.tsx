@@ -7,10 +7,13 @@ import { CartProvider } from "@/context/CartContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { WishlistProvider } from "@/context/WishlistContext";
 import { ToastProvider } from "@/components/common/ToastProvider";
+import { StoreSettingsProvider } from "@/context/StoreSettingsContext";
+import type { PublicSettings } from "@/lib/api/settings";
 import { PhoneLoginModal } from "@/components/auth/PhoneLoginModal";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ children, settings }: { children: React.ReactNode; settings: PublicSettings }) {
   return (
+    <StoreSettingsProvider settings={settings}>
     <ThemeProvider>
       <LocaleProvider>
         <ToastProvider>
@@ -25,5 +28,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
         </ToastProvider>
       </LocaleProvider>
     </ThemeProvider>
+    </StoreSettingsProvider>
   );
 }

@@ -2,9 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Mail, Phone, MapPin, Send, CheckCircle2 } from "lucide-react";
+import { Mail, Phone, MapPin, Send, CheckCircle2, Globe } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
 import { cms, pickLanguage, type PageLink } from "@/lib/api/cms";
+import { socialLinks, storeAddressFor, storeNameFor } from "@/lib/api/settings";
+import { StoreLogo } from "@/components/layout/StoreLogo";
 
 /** The published pages are read once per tab and shared by every footer on screen. */
 let pageLinksCache: PageLink[] | null = null;
@@ -33,6 +36,10 @@ function usePageLinks(): PageLink[] {
 export function Footer() {
   const { language } = useLocale();
   const pageLinks = usePageLinks();
+  const settings = useStoreSettings();
+  const storeName = storeNameFor(settings, language);
+  const address = storeAddressFor(settings, language);
+  const social = socialLinks(settings);
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
 
@@ -93,31 +100,44 @@ export function Footer() {
           {/* Brand Info */}
           <div className="lg:col-span-2 space-y-4">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center text-slate-950 font-black text-lg">
-                V
-              </div>
-              <span className="font-extrabold text-xl text-white tracking-tight">
-                VIVA<span className="text-emerald-400">COM</span>
-              </span>
+              <StoreLogo size="sm" />
+              <span className="font-extrabold text-xl text-white tracking-tight">{storeName}</span>
             </Link>
             <p className="text-xs text-slate-400 leading-relaxed pr-6">
               {language === "bn"
-                ? "ভিভাকম কমার্স বাংলাদেশের অন্যতম নির্ভরযোগ্য ই-কমার্স প্ল্যাটফর্ম। সারা দেশে ৬৪ জেলায় দ্রুততম সময়ে খাঁটি পণ্য ডেলিভারি এবং সহজ রিটার্ন পলিসি দিয়ে আমরা গ্রাহকের সন্তুষ্টি নিশ্চিত করি।"
-                : "Vivacom Commerce is an enterprise-grade digital retail platform serving 64 districts across Bangladesh. We deliver 100% genuine products with warranty, fast courier logistics, and trusted Cash on Delivery."}
+                ? `${storeName}: সারা বাংলাদেশে ক্যাশ অন ডেলিভারি, বিকাশ ও নগদে পেমেন্ট এবং সহজ রিটার্নের সুবিধা সহ আপনার অনলাইন শপ।`
+                : `${storeName} delivers across Bangladesh with Cash on Delivery, bKash and Nagad payments, and easy returns.`}
             </p>
             <div className="space-y-2 text-xs">
-              <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Level 7, Vivacom Tower, Gulshan-1, Dhaka-1212, Bangladesh</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Helpline: +880 9612-345678 (10 AM - 10 PM)</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Mail className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>support@vivacom-ecommerce.com.bd</span>
-              </div>
+              {address && (
+                <div className="flex items-center gap-2" data-testid="footer-address">
+                  <MapPin className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>{address}</span>
+                </div>
+              )}
+              {settings.store_phone && (
+                <div className="flex items-center gap-2" data-testid="footer-phone">
+                  <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <a href={`tel:${settings.store_phone.replace(/[^\d+]/g, "")}`} className="hover:text-emerald-400">
+                    {language === "bn" ? "হেল্পলাইন" : "Helpline"}: {settings.store_phone}
+                  </a>
+                </div>
+              )}
+              {settings.store_email && (
+                <div className="flex items-center gap-2" data-testid="footer-email">
+                  <Mail className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <a href={`mailto:${settings.store_email}`} className="hover:text-emerald-400">{settings.store_email}</a>
+                </div>
+              )}
+              {social.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1" data-testid="footer-social">
+                  {social.map((l) => (
+                    <a key={l.key} href={l.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 bg-slate-800 border border-slate-700 hover:border-emerald-500 text-slate-300 text-[11px] font-semibold px-2.5 py-1 rounded-lg transition">
+                      <Globe className="w-3 h-3" /> {l.label}
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -129,6 +149,8 @@ export function Footer() {
             <ul className="space-y-2 text-xs">
               <li><Link href="/track-order" className="hover:text-emerald-400 transition">{language === "bn" ? "অর্ডার ট্র্যাকিং" : "Track Order"}</Link></li>
               <li><Link href="/account/orders" className="hover:text-emerald-400 transition">{language === "bn" ? "অর্ডার হিস্ট্রি" : "Order History"}</Link></li>
+              <li><Link href="/contact" className="hover:text-emerald-400 transition">{language === "bn" ? "যোগাযোগ ও সহায়তা" : "Contact & Help"}</Link></li>
+              <li><Link href="/support/track" className="hover:text-emerald-400 transition">{language === "bn" ? "টিকিট ট্র্যাক করুন" : "Track a Ticket"}</Link></li>
               {pageLinks.map((page) => (
                 <li key={page.slug}>
                   <Link href={`/pages/${page.slug}`} className="hover:text-emerald-400 transition">
@@ -182,7 +204,7 @@ export function Footer() {
       {/* Copyright Subfooter */}
       <div className="border-t border-slate-800 py-4 bg-slate-950 text-xs">
         <div className="store-container flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-500">
-          <p>© 2026 Vivacom Technologies Ltd. All rights reserved. DBID Registration No: 88192039.</p>
+          <p>© {new Date().getFullYear()} {storeName}. All rights reserved.</p>
           <div className="flex items-center space-x-4">
             <Link href="/admin" className="text-emerald-500 hover:underline">Admin Console</Link>
             <span>·</span>

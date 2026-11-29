@@ -81,6 +81,8 @@ export default function AccountOrderDetailPage({ params }: { params: Promise<{ i
               toast.success(bn ? "অর্ডার বাতিল হয়েছে" : "Order cancelled");
             }}
             onRefresh={refresh}
+            reviewable
+            returnAs="customer"
           />
         )}
       </main>

@@ -25,6 +25,7 @@ import {
   serializeError,
   statusLabel,
   statusTone,
+  vatLine,
   STATUS_BADGE_CLASS,
   type AdminOrderDetail,
   type SerializedApiError,
@@ -180,7 +181,10 @@ export function AdminOrderModal({ orderId, zoneName, onClose, onChanged }: Admin
                   <Line label="Subtotal" value={formatMoney(order.subtotal, "en")} />
                   {order.discount_total.amount > 0 && <Line label={`Discount${order.coupon_code ? ` (${order.coupon_code})` : ""}`} value={`-${formatMoney(order.discount_total, "en")}`} />}
                   <Line label="Delivery" value={formatMoney(order.delivery_charge, "en")} />
-                  {order.tax_total.amount > 0 && <Line label="VAT" value={formatMoney(order.tax_total, "en")} />}
+                  {(() => {
+                    const vat = vatLine(order, "en");
+                    return vat ? <Line label={vat.label} value={formatMoney(vat.amount, "en")} /> : null;
+                  })()}
                   <div className="flex justify-between font-bold border-t border-slate-100 dark:border-slate-800 pt-1">
                     <span>Grand total</span>
                     <span className="font-mono text-emerald-600 dark:text-emerald-400">{formatMoney(order.grand_total, "en")}</span>

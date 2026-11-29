@@ -25,6 +25,8 @@ export interface NotificationLog {
   locale: string;
   body: string;
   status: NotificationLogStatus;
+  /** The SMS driver that handled the message (null while queued). */
+  driver?: string | null;
   provider_message_id: string | null;
   cost: unknown;
   error: string | null;
@@ -62,7 +64,13 @@ export const unknownPlaceholders = (body: string, allowed: string[]): string[] =
 
 const staff = { auth: "staff" as const };
 
+/** Only a failed row can be sent again (the API answers 409 NOTIFICATION_NOT_RESENDABLE otherwise). */
+export const canResend = (log: Pick<NotificationLog, "status">): boolean => log.status === "failed";
+
 export const adminNotifications = {
+  /** Re-queues a failed message. 409 `NOTIFICATION_NOT_RESENDABLE` when it is not failed. */
+  resend: (id: number) => api.post<NotificationLog>(`/admin/notification-logs/${id}/resend`, undefined, staff),
+
   templates: () => api.get<NotificationTemplate[]>("/admin/notification-templates", staff),
 
   updateTemplate: (id: number, patch: Partial<Pick<NotificationTemplate, "body_en" | "body_bn" | "is_active">>) =>

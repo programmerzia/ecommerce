@@ -39,10 +39,10 @@ export const adminRisk = {
 };
 
 export const adminBlockedPhones = {
-  list: (query: { q?: string; page?: number; perPage?: number } = {}): Promise<Paginated<BlockedPhone>> =>
+  list: (query: { q?: string; sort?: string; page?: number; perPage?: number } = {}): Promise<Paginated<BlockedPhone>> =>
     api.paginated<BlockedPhone>("/admin/blocked-phones", {
       ...staff,
-      query: { q: query.q?.trim() || undefined, page: query.page && query.page > 1 ? query.page : undefined, per_page: query.perPage ?? 20 },
+      query: { q: query.q?.trim() || undefined, sort: query.sort || undefined, page: query.page && query.page > 1 ? query.page : undefined, per_page: query.perPage ?? 20 },
     }),
   create: (phone: string, reason?: string) => api.post<BlockedPhone>("/admin/blocked-phones", { phone: phone.trim(), ...(reason?.trim() ? { reason: reason.trim() } : {}) }, staff),
   updateReason: (id: number, reason: string | null) => api.patch<BlockedPhone>(`/admin/blocked-phones/${id}`, { reason: reason?.trim() || null }, staff),

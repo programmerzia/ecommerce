@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { StoreShell } from "@/components/layout/StoreShell";
 import { ErrorState } from "@/components/common/ErrorState";
 import { ProductView } from "@/components/commerce/ProductView";
-import { catalog } from "@/lib/api/catalog";
+import { catalog, productSeo } from "@/lib/api/catalog";
 import { isNotFound, settle } from "@/lib/api/errors";
 
 /** Product pages are cached for a minute; the client refetches price and availability on mount. */
@@ -19,10 +19,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const result = await settle(catalog.product(slug));
   if (!result.ok) return { title: "Product not found" };
-  const p = result.data;
+  // The language lives in the browser (localStorage), so the server renders the English text; the SEO fields fall back to the product's own text.
+  const { title, description } = productSeo(result.data);
+  const image = result.data.images?.[0]?.url;
   return {
-    title: p.meta_title ?? `${p.name_en} | Bangladesh E-Commerce`,
-    description: p.meta_description ?? p.short_description_en ?? undefined,
+    title,
+    description,
+    alternates: { canonical: `/products/${slug}` },
+    openGraph: { title, description, type: "website", ...(image ? { images: [image] } : {}) },
   };
 }
 

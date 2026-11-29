@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ImageIcon, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 import { ErrorState } from "@/components/common/ErrorState";
 import { useStaff } from "@/context/StaffContext";
@@ -9,7 +9,6 @@ import {
   ApiError,
   BANNER_PLACEMENTS,
   SCHEDULE_STATES,
-  SCHEDULE_STATE_STYLE,
   adminBanners,
   bannerFormToPayload,
   bannerToForm,
@@ -26,18 +25,17 @@ import {
   Modal,
   NoPermission,
   PageHeading,
-  Pager,
-  cardClass,
-  filterInputClass,
   ghostButton,
   inputClass,
   labelClass,
   primaryButton,
   smallButton,
-  useDebounced,
   useFlash,
   usePagedList,
 } from "@/components/admin/ui";
+import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FilterBar } from "@/components/admin/FilterBar";
+import { StatusBadge } from "@/components/admin/StatusBadge";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
 
 const PLACEMENT_HELP: Record<BannerPlacement, string> = {
@@ -54,16 +52,15 @@ export default function AdminBannersPage() {
   const toast = useToast();
   const allowed = can("cms.manage");
 
-  const [placement, setPlacement] = useState("");
-  const [state, setState] = useState("");
-  const [searchInput, setSearchInput] = useState("");
-  const search = useDebounced(searchInput);
   const [dialog, setDialog] = useState<{ banner: AdminBanner | null } | null>(null);
   const [deleting, setDeleting] = useState<AdminBanner | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [flashMessage, flash] = useFlash();
 
-  const list = usePagedList((page, signal) => adminBanners.list({ q: search, placement, state, page }), JSON.stringify([search, placement, state]), allowed);
+  const list = usePagedList((page, signal, { sort, filters }) => adminBanners.list({ q: filters.q, placement: filters.placement ?? "", state: filters.state ?? "", sort, page }), "", allowed);
+  const search = list.filters.q ?? "";
+  const placement = list.filters.placement ?? "";
+  const state = list.filters.state ?? "";
 
   if (!allowed) return <NoPermission what="manage banners" />;
 
@@ -92,12 +89,65 @@ export default function AdminBannersPage() {
     }
   };
 
+  const columns: Column<AdminBanner>[] = [
+    {
+      key: "banner",
+      header: { en: "Banner", bn: "ব্যানার" },
+      sortKey: "title_en",
+      cell: (b) => (
+        <div className="flex items-center gap-3 min-w-[14rem]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={b.image_desktop_url} alt="" className="w-20 h-12 rounded-lg object-cover bg-slate-100 dark:bg-slate-800 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-bold text-slate-900 dark:text-white truncate">{b.title_en}</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{b.title_bn}</p>
+            {b.link_url && <p className="text-[10px] font-mono text-slate-400 truncate">{b.link_url}</p>}
+          </div>
+        </div>
+      ),
+    },
+    { key: "placement", header: { en: "Placement", bn: "অবস্থান" }, sortKey: "placement", cell: (b) => <span className="capitalize">{b.placement}</span> },
+    { key: "order", header: { en: "Order", bn: "ক্রম" }, sortKey: "sort_order", cell: (b) => <span className="font-mono">{b.sort_order}</span> },
+    {
+      key: "schedule",
+      header: { en: "Schedule", bn: "সময়সূচি" },
+      sortKey: "starts_at",
+      cell: (b) => (
+        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+          <div>From {formatWhen(b.starts_at)}</div>
+          <div>To {formatWhen(b.ends_at)}</div>
+        </div>
+      ),
+    },
+    {
+      key: "state",
+      header: { en: "State", bn: "অবস্থা" },
+      cell: (b) => (
+        <span data-testid={`banner-state-${b.id}`}>
+          <StatusBadge status={b.state === "live" ? "active" : b.state} label={b.state[0].toUpperCase() + b.state.slice(1)} />
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: { en: "Actions", bn: "অ্যাকশন" },
+      align: "right",
+      cell: (b) => (
+        <div className="inline-flex items-center gap-1 whitespace-nowrap">
+          <button onClick={() => void toggle(b)} className={smallButton}>{b.is_active ? "Switch off" : "Switch on"}</button>
+          <button onClick={() => setDialog({ banner: b })} className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit ${b.title_en}`}><Pencil className="w-4 h-4" /></button>
+          <button onClick={() => setDeleting(b)} className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Delete ${b.title_en}`}><Trash2 className="w-4 h-4" /></button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <PageHeading
-        eyebrow="Content"
-        title="Home Banners"
-        subtitle="Hero, promo and strip banners with an optional schedule. Only live banners reach the storefront, within a minute."
+        eyebrow={{ en: "Content", bn: "কনটেন্ট" }}
+        title={{ en: "Home Banners", bn: "হোম ব্যানার" }}
+        subtitle={{ en: "Hero, promo and strip banners with an optional schedule. Only live banners reach the storefront, within a minute.", bn: "হিরো, প্রোমো ও স্ট্রিপ ব্যানার, ঐচ্ছিক সময়সূচিসহ। শুধু লাইভ ব্যানার এক মিনিটের মধ্যে স্টোরফ্রন্টে যায়।" }}
         action={
           <button onClick={() => setDialog({ banner: null })} className={primaryButton} data-testid="banner-create">
             <Plus className="w-4 h-4" />
@@ -107,98 +157,35 @@ export default function AdminBannersPage() {
       />
       <FlashBar message={flashMessage} />
 
-      <div className={`${cardClass} p-4 flex flex-col lg:flex-row lg:items-center gap-3`}>
-        <div className="relative w-full lg:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input type="text" placeholder="Search title..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} aria-label="Search banners" className={`${filterInputClass} w-full pl-9`} />
-        </div>
-        <select value={placement} onChange={(e) => setPlacement(e.target.value)} aria-label="Placement" className={filterInputClass}>
-          <option value="">All placements</option>
-          {BANNER_PLACEMENTS.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-        <select value={state} onChange={(e) => setState(e.target.value)} aria-label="State" className={filterInputClass}>
-          <option value="">All states</option>
-          {SCHEDULE_STATES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-        {list.meta && <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{list.meta.total} banner{list.meta.total === 1 ? "" : "s"}</span>}
-      </div>
+      <FilterBar
+        values={list.filters}
+        onChange={list.setFilters}
+        search={{ placeholder: "Search title..." }}
+        selects={[
+          { key: "placement", label: "Placement", allLabel: "All placements", options: BANNER_PLACEMENTS.map((p) => ({ value: p, label: p })) },
+          { key: "state", label: "State", allLabel: "All states", options: SCHEDULE_STATES.map((st) => ({ value: st, label: st })) },
+        ]}
+        extra={list.meta ? <span className="text-xs text-slate-500 dark:text-slate-400 lg:ml-auto">{list.meta.total} banner{list.meta.total === 1 ? "" : "s"}</span> : undefined}
+      />
 
       {list.error ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : (
-        <div className={`${cardClass} overflow-hidden`}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300" data-testid="banner-table">
-              <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-3.5 px-4">Banner</th>
-                  <th className="py-3.5 px-4">Placement</th>
-                  <th className="py-3.5 px-4">Order</th>
-                  <th className="py-3.5 px-4">Schedule</th>
-                  <th className="py-3.5 px-4">State</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y divide-slate-100 dark:divide-slate-800/80 ${list.loading ? "opacity-60" : ""}`}>
-                {list.items.map((b) => (
-                  <tr key={b.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition" data-testid={`banner-row-${b.id}`}>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-3">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={b.image_desktop_url} alt="" className="w-20 h-12 rounded-lg object-cover bg-slate-100 dark:bg-slate-800 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="font-bold text-slate-900 dark:text-white truncate">{b.title_en}</p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{b.title_bn}</p>
-                          {b.link_url && <p className="text-[10px] font-mono text-slate-400 truncate">{b.link_url}</p>}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 capitalize">{b.placement}</td>
-                    <td className="py-3 px-4 font-mono">{b.sort_order}</td>
-                    <td className="py-3 px-4 text-[11px] text-slate-500 dark:text-slate-400">
-                      <div>From {formatWhen(b.starts_at)}</div>
-                      <div>To {formatWhen(b.ends_at)}</div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold border capitalize ${SCHEDULE_STATE_STYLE[b.state]}`} data-testid={`banner-state-${b.id}`}>
-                        {b.state}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button onClick={() => void toggle(b)} className={smallButton}>
-                          {b.is_active ? "Switch off" : "Switch on"}
-                        </button>
-                        <button onClick={() => setDialog({ banner: b })} className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit ${b.title_en}`}>
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button onClick={() => setDeleting(b)} className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Delete ${b.title_en}`}>
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {!list.loading && list.items.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500 dark:text-slate-400">
-                      <ImageIcon className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
-                      {search || placement || state ? "No banner matches these filters." : "No banners yet. The home page shows its built-in hero until you add one."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <Pager meta={list.meta} loading={list.loading} onPage={list.setPage} />
+        <div data-testid="banner-table">
+          <DataTable
+            columns={columns}
+            rows={list.items}
+            rowKey={(b) => b.id}
+            loading={list.loading}
+            sort={list.sort}
+            onSortChange={list.setSort}
+            meta={list.meta}
+            onPage={list.setPage}
+            rowProps={(b) => ({ "data-testid": `banner-row-${b.id}` })}
+            caption="Banners"
+            emptyTitle={search || placement || state ? "No banner matches these filters." : "No banners yet."}
+            emptyBody={search || placement || state ? undefined : "The home page shows its built-in hero until you add one."}
+          />
         </div>
       )}
 

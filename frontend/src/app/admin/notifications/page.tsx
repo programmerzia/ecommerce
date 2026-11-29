@@ -1,29 +1,30 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, MessageSquare, Save } from "lucide-react";
+import { MessageSquare, RotateCw, Save } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 import { ErrorState } from "@/components/common/ErrorState";
 import { useStaff } from "@/context/StaffContext";
+import { useLocale } from "@/context/LocaleContext";
+import { DataTable, type Column } from "@/components/admin/DataTable";
+import { FilterBar } from "@/components/admin/FilterBar";
+import { Drawer } from "@/components/admin/Drawer";
+import { StatusBadge } from "@/components/admin/StatusBadge";
+import { usePagedList } from "@/components/admin/ui";
 import { formatDate } from "@/lib/formatters";
 import {
   adminNotifications,
   ApiError,
+  canResend,
   notificationEventLabel,
   serializeError,
   unknownPlaceholders,
   type NotificationLog,
   type NotificationTemplate,
-  type PaginationMeta,
   type SerializedApiError,
 } from "@/lib/api";
 
 const inputClass = "w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:outline-none focus:border-emerald-500";
-const STATUS_CLASS: Record<string, string> = {
-  sent: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300",
-  queued: "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300",
-  failed: "bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300",
-};
 
 export default function AdminNotificationsPage() {
   const { can } = useStaff();
@@ -64,7 +65,7 @@ export default function AdminNotificationsPage() {
         </section>
       )}
 
-      <LogSection events={templates?.map((t) => t.event) ?? []} />
+      <LogSection events={templates?.map((t) => t.event) ?? []} canManage={canManage} />
     </div>
   );
 }
@@ -151,94 +152,129 @@ function TemplateCard({ template, canManage, onSaved }: { template: Notification
   );
 }
 
-function LogSection({ events }: { events: string[] }) {
-  const [status, setStatus] = useState("all");
-  const [event, setEvent] = useState("all");
-  const [recipientInput, setRecipientInput] = useState("");
-  const [recipient, setRecipient] = useState("");
-  const [page, setPage] = useState(1);
-  const [rows, setRows] = useState<NotificationLog[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<SerializedApiError | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+const when = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(iso)) : "-";
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setRecipient(recipientInput);
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(t);
-  }, [recipientInput]);
+function LogSection({ events, canManage }: { events: string[]; canManage: boolean }) {
+  const { language } = useLocale();
+  const bn = language === "bn";
+  const toast = useToast();
+  const [open, setOpen] = useState<NotificationLog | null>(null);
+  const [resending, setResending] = useState<number | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    adminNotifications
-      .logs({ status, event, recipient, page })
-      .then((r) => {
-        if (cancelled) return;
-        setRows(r.items);
-        setMeta(r.meta);
-        setError(null);
-      })
-      .catch((e) => !cancelled && setError(serializeError(e)))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [status, event, recipient, page, reloadKey]);
+  // the API filters by status, event and recipient (phone prefix); it has no date filter, so there is no date range here
+  const list = usePagedList((page, signal, { filters }) => adminNotifications.logs({ status: filters.status, event: filters.event, recipient: filters.recipient, page }), "");
+
+  const resend = async (log: NotificationLog) => {
+    setResending(log.id);
+    try {
+      await adminNotifications.resend(log.id);
+      toast.success(bn ? "মেসেজটি আবার কিউতে দেওয়া হয়েছে" : "Message queued again");
+      setOpen(null);
+    } catch (e) {
+      // 409 NOTIFICATION_NOT_RESENDABLE: somebody already resent it, or it was never failed; show the API's reason and refresh
+      toast.error(e instanceof ApiError && e.code === "NOTIFICATION_NOT_RESENDABLE" ? new ApiError(e.code, bn ? "শুধু ব্যর্থ মেসেজ আবার পাঠানো যায়। তালিকা হালনাগাদ করা হলো।" : e.message || "Only a failed message can be sent again. The list was refreshed.", e.status) : e);
+    } finally {
+      setResending(null);
+      list.reload();
+    }
+  };
+
+  const columns: Column<NotificationLog>[] = [
+    { key: "status", header: { en: "Status", bn: "অবস্থা" }, cell: (r) => <StatusBadge status={r.status} /> },
+    { key: "event", header: { en: "Event", bn: "ইভেন্ট" }, cell: (r) => <span className="font-bold">{notificationEventLabel(r.event)}</span> },
+    { key: "recipient", header: { en: "Recipient", bn: "প্রাপক" }, cell: (r) => <span className="font-mono">{r.recipient}</span> },
+    { key: "body", header: { en: "Message", bn: "মেসেজ" }, cell: (r) => <span className="line-clamp-1 max-w-xs inline-block align-bottom">{r.body}</span> },
+    { key: "when", header: { en: "When (Dhaka)", bn: "কখন (ঢাকা)" }, cell: (r) => <span className="whitespace-nowrap text-slate-500">{when(r.sent_at ?? r.created_at)}</span> },
+    {
+      key: "actions",
+      header: "",
+      align: "right",
+      cell: (r) =>
+        canManage && canResend(r) ? (
+          <button type="button" onClick={() => void resend(r)} disabled={resending === r.id} className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50" data-testid="log-resend">
+            <RotateCw className="w-3 h-3" /> {bn ? "আবার পাঠান" : "Resend"}
+          </button>
+        ) : null,
+    },
+  ];
 
   return (
     <section className="space-y-3" data-testid="logs">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 className="text-sm font-extrabold">Delivery log</h2>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={`${inputClass} w-auto`} aria-label="Status" data-testid="log-status">
-            <option value="all">All statuses</option>
-            <option value="queued">Queued</option>
-            <option value="sent">Sent</option>
-            <option value="failed">Failed</option>
-          </select>
-          <select value={event} onChange={(e) => { setEvent(e.target.value); setPage(1); }} className={`${inputClass} w-auto`} aria-label="Event" data-testid="log-event">
-            <option value="all">All events</option>
-            {events.map((ev) => <option key={ev} value={ev}>{notificationEventLabel(ev)}</option>)}
-          </select>
-          <input value={recipientInput} onChange={(e) => setRecipientInput(e.target.value)} placeholder="Recipient phone" inputMode="tel" className={`${inputClass} w-40 font-mono`} aria-label="Recipient" data-testid="log-recipient" />
-          <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="font-bold px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800">Refresh</button>
-        </div>
-      </div>
+      <h2 className="text-sm font-extrabold">{bn ? "ডেলিভারি লগ" : "Delivery log"}</h2>
+      <FilterBar
+        values={list.filters}
+        onChange={list.setFilters}
+        search={{ key: "recipient", placeholder: { en: "Recipient phone (starts with)", bn: "প্রাপকের ফোন (শুরু)" } }}
+        selects={[
+          {
+            key: "status",
+            label: { en: "Status", bn: "অবস্থা" },
+            options: [
+              { value: "queued", label: { en: "Queued", bn: "কিউতে" } },
+              { value: "sent", label: { en: "Sent", bn: "পাঠানো হয়েছে" } },
+              { value: "failed", label: { en: "Failed", bn: "ব্যর্থ" } },
+            ],
+          },
+          { key: "event", label: { en: "Event", bn: "ইভেন্ট" }, options: events.map((ev) => ({ value: ev, label: notificationEventLabel(ev) })) },
+        ]}
+      />
 
-      {error && <ErrorState error={error} onRetry={() => setReloadKey((k) => k + 1)} />}
+      {list.error ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={list.items}
+          rowKey={(r) => r.id}
+          loading={list.loading}
+          meta={list.meta}
+          onPage={list.setPage}
+          onRowClick={setOpen}
+          caption={{ en: "Notification delivery log", bn: "নোটিফিকেশন ডেলিভারি লগ" }}
+          emptyTitle={{ en: "No messages match", bn: "কোনো মেসেজ মেলেনি" }}
+          rowProps={() => ({ "data-testid": "log-row" })}
+        />
+      )}
 
-      {!error && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800" aria-busy={loading}>
-          {!loading && rows.length === 0 && <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">No messages match.</p>}
-          {rows.map((r) => (
-            <div key={r.id} className="p-4 text-xs space-y-1" data-testid="log-row">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${STATUS_CLASS[r.status] ?? ""}`}>{r.status}</span>
-                <span className="font-bold">{notificationEventLabel(r.event)}</span>
-                <span className="font-mono text-slate-500 dark:text-slate-400">{r.recipient}</span>
-                <span className="text-[10px] uppercase text-slate-400">{r.locale}</span>
-                <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">{formatDate(r.sent_at ?? r.created_at, "en")}</span>
-              </div>
-              <p className="text-slate-700 dark:text-slate-300">{r.body}</p>
-              {r.error && <p className="text-red-600 dark:text-red-400">Error: {r.error}</p>}
+      <Drawer open={open !== null} onClose={() => setOpen(null)} title={open ? notificationEventLabel(open.event) : ""} subtitle={open ? when(open.sent_at ?? open.created_at) : undefined}>
+        {open && (
+          <div className="space-y-4" data-testid="log-detail">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+              <Field label={bn ? "অবস্থা" : "Status"}><StatusBadge status={open.status} /></Field>
+              <Field label={bn ? "প্রাপক" : "Recipient"}><span className="font-mono">{open.recipient}</span></Field>
+              <Field label={bn ? "ড্রাইভার" : "Driver"}>{open.driver || "-"}</Field>
+              <Field label={bn ? "ভাষা" : "Language"}>{open.locale.toUpperCase()}</Field>
+              <Field label={bn ? "প্রোভাইডার রেফারেন্স" : "Provider reference"}><span className="font-mono break-all">{open.provider_message_id || "-"}</span></Field>
+              <Field label={bn ? "তৈরি" : "Created"}>{when(open.created_at)}</Field>
+            </dl>
+            <div>
+              <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">{bn ? "পূর্ণ মেসেজ" : "Full message"}</p>
+              <p className="whitespace-pre-wrap rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 text-slate-800 dark:text-slate-200">{open.body}</p>
             </div>
-          ))}
-        </div>
-      )}
-
-      {meta && meta.last_page > 1 && (
-        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-          <span>Page {meta.current_page} of {meta.last_page} · {meta.total} messages</span>
-          <div className="flex gap-2">
-            <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1 || loading} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold disabled:opacity-40"><ChevronLeft className="w-3.5 h-3.5" /> Previous</button>
-            <button onClick={() => setPage((p) => Math.min(meta.last_page, p + 1))} disabled={page >= meta.last_page || loading} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold disabled:opacity-40">Next <ChevronRight className="w-3.5 h-3.5" /></button>
+            {open.error && (
+              <div>
+                <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">{bn ? "ত্রুটি" : "Error"}</p>
+                <p className="rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 p-3 text-red-800 dark:text-red-300 break-words" data-testid="log-error">{open.error}</p>
+              </div>
+            )}
+            {canManage && canResend(open) && (
+              <button type="button" onClick={() => void resend(open)} disabled={resending === open.id} className="inline-flex items-center gap-1.5 font-bold px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white" data-testid="log-resend-drawer">
+                <RotateCw className="w-3.5 h-3.5" /> {resending === open.id ? (bn ? "পাঠানো হচ্ছে..." : "Sending...") : bn ? "আবার পাঠান" : "Resend"}
+              </button>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </Drawer>
     </section>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-[10px] font-bold uppercase text-slate-400">{label}</dt>
+      <dd className="text-slate-800 dark:text-slate-200">{children}</dd>
+    </div>
   );
 }

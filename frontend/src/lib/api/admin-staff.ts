@@ -4,6 +4,7 @@
  */
 
 import { api, ApiError, type Paginated } from "./client";
+import type { SavedAddress } from "./addresses";
 import type { Money } from "./money";
 
 export interface StaffMember {
@@ -18,7 +19,10 @@ export interface StaffMember {
 }
 
 export interface StaffRole {
+  id?: number;
   name: string;
+  is_built_in?: boolean;
+  staff_count?: number;
   permissions: string[];
 }
 
@@ -27,6 +31,8 @@ export interface StaffQuery {
   role?: string;
   /** "" = all */
   isActive?: "" | "1" | "0";
+  /** `name`, `email`, `created_at`, `last_login_at`; a leading `-` is descending. */
+  sort?: string;
   page?: number;
   perPage?: number;
 }
@@ -121,6 +127,7 @@ export const adminStaff = {
         q: query.q?.trim() || undefined,
         role: query.role || undefined,
         is_active: query.isActive || undefined,
+        sort: query.sort || undefined,
         page: query.page && query.page > 1 ? query.page : undefined,
         per_page: query.perPage ?? 20,
       },
@@ -147,6 +154,10 @@ export interface AdminCustomerRow {
   locale: "en" | "bn";
   status: CustomerStatus;
   phone_verified: boolean;
+  /** Orders placed, money spent (cancelled orders excluded) and the last order, read from Orders. */
+  orders_count: number;
+  total_spent: Money;
+  last_order_at: string | null;
   last_login_at: string | null;
   created_at: string;
 }
@@ -165,16 +176,19 @@ export interface AdminCustomerDetail extends AdminCustomerRow {
   recent_orders: CustomerOrderRow[];
 }
 
+export const customerAddresses = (id: string) => api.get<SavedAddress[]>(`/admin/customers/${encodeURIComponent(id)}/addresses`, { auth: "staff" });
+
 export const MAX_BLOCK_REASON = 500;
 
 /** Block and unblock answer with the customer row only (no stats or orders): the screen keeps what it loaded. */
 const body = (reason?: string) => (reason?.trim() ? { reason: reason.trim() } : {});
 
 export const adminCustomers = {
-  list: (query: { q?: string; status?: "" | CustomerStatus; page?: number; perPage?: number } = {}): Promise<Paginated<AdminCustomerRow>> =>
+  /** `sort`: `created_at`, `name`, `last_login_at`, `phone`; a leading `-` is descending. */
+  list: (query: { q?: string; status?: "" | CustomerStatus; sort?: string; page?: number; perPage?: number } = {}): Promise<Paginated<AdminCustomerRow>> =>
     api.paginated<AdminCustomerRow>("/admin/customers", {
       ...staff,
-      query: { q: query.q?.trim() || undefined, status: query.status || undefined, page: query.page && query.page > 1 ? query.page : undefined, per_page: query.perPage ?? 20 },
+      query: { q: query.q?.trim() || undefined, status: query.status || undefined, ...(query.sort ? { sort: query.sort } : {}), page: query.page && query.page > 1 ? query.page : undefined, per_page: query.perPage ?? 20 },
     }),
   get: (id: string) => api.get<AdminCustomerDetail>(`/admin/customers/${encodeURIComponent(id)}`, staff),
   orders: (id: string, page = 1, perPage = 20): Promise<Paginated<CustomerOrderRow>> =>

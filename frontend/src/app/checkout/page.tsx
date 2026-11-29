@@ -16,17 +16,23 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { AddressCascader } from "@/components/checkout/AddressCascader";
 import { PaymentSelector } from "@/components/checkout/PaymentSelector";
+import { SavedAddressPicker } from "@/components/checkout/SavedAddressPicker";
 import { etaLabel } from "@/components/checkout/address-logic";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useLocale } from "@/context/LocaleContext";
 import {
+  addressesApi,
+  ADDRESS_LIMIT,
   checkoutApi,
   classifyCheckoutError,
+  isAlreadySaved,
+  pickCheckoutAddress,
   couponErrorText,
   createAttemptKeys,
   failureText,
   formatMoney,
+  vatLine,
   cartItemImage,
   itemName,
   itemVariantLabel,
@@ -36,6 +42,7 @@ import {
   type CheckoutQuote,
   type PaymentMethodInfo,
   type PlaceOrderBody,
+  type SavedAddress,
 } from "@/lib/api";
 import { Address, PaymentMethod } from "@/types";
 
@@ -91,6 +98,56 @@ export default function CheckoutPage() {
     deliveryZone: "inside_dhaka",
   });
   const upazilaId = address.upazilaId ?? null;
+
+  // Saved addresses (signed-in customers): the default is preselected and fills the inline form below.
+  const [saved, setSaved] = useState<SavedAddress[]>([]);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  /** Remounts the area selects so they start on a picked address. */
+  const [cascaderKey, setCascaderKey] = useState(0);
+  const [saveForLater, setSaveForLater] = useState(false);
+  const preselected = useRef(false);
+
+  const pickSaved = useCallback((a: SavedAddress | null) => {
+    setSavedId(a?.id ?? null);
+    if (a) {
+      setAddress((prev) => ({ ...prev, divisionId: a.division.id, districtId: a.district.id, upazilaId: a.upazila.id, streetAddress: a.address_line }));
+      setCascaderKey((k) => k + 1);
+      setSaveForLater(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setSaved([]);
+      setSavedId(null);
+      return;
+    }
+    let cancelled = false;
+    addressesApi
+      .list()
+      .then((list) => {
+        if (cancelled) return;
+        setSaved(list);
+        const first = pickCheckoutAddress(list);
+        if (first && !preselected.current) {
+          preselected.current = true;
+          pickSaved(first);
+        }
+      })
+      .catch(() => {
+        // the inline form still works without the saved list
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, pickSaved]);
+
+  const selectedSaved = saved.find((a) => a.id === savedId) ?? null;
+  // Editing the area or street after picking a saved address makes it a different address.
+  useEffect(() => {
+    if (selectedSaved && (address.upazilaId !== selectedSaved.upazila.id || address.streetAddress !== selectedSaved.address_line)) setSavedId(null);
+  }, [address.upazilaId, address.streetAddress, selectedSaved]);
+  const canOfferSave = !!user && saved.length < ADDRESS_LIMIT && !savedId && !!address.streetAddress.trim() && !isAlreadySaved(saved, { upazilaId, addressLine: address.streetAddress, phone: customerPhone });
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [methods, setMethods] = useState<PaymentMethodInfo[] | null>(null);
@@ -178,9 +235,9 @@ export default function CheckoutPage() {
       address: {
         upazila_id: upazilaId,
         address_line: address.streetAddress.trim(),
-        landmark: null,
-        recipient_name: customerName.trim(),
-        phone: customerPhone.trim(),
+        landmark: selectedSaved?.landmark ?? null,
+        recipient_name: selectedSaved?.recipient_name ?? customerName.trim(),
+        phone: selectedSaved?.phone ?? customerPhone.trim(),
       },
       payment_method: paymentMethod,
       expected_total: quote.grand_total,
@@ -206,6 +263,7 @@ export default function CheckoutPage() {
         address_line: body.address.address_line,
         area: [address.upazila, address.district].filter(Boolean).join(", "),
       });
+      if (saveForLater && canOfferSave) await saveAddressQuietly(body);
       setPlaced(true); // keeps the page from flashing "no items" while the emptied cart is read back
       void refreshCart();
       if (result.payment.redirect_url) {
@@ -231,6 +289,28 @@ export default function CheckoutPage() {
       } else if (f.kind === "cod_not_available" || f.kind === "payment_method_unavailable") {
         setReload((n) => n + 1);
       }
+    }
+  };
+
+  /** "Save this address": never blocks or fails the order, and waits at most 3 seconds so a payment redirect is not held up. */
+  const saveAddressQuietly = async (body: PlaceOrderBody) => {
+    try {
+      await Promise.race([
+        addressesApi.create({
+          label: "home",
+          recipient_name: body.address.recipient_name,
+          phone: body.address.phone,
+          division_id: address.divisionId,
+          district_id: address.districtId,
+          upazila_id: body.address.upazila_id,
+          address_line: body.address.address_line,
+          landmark: body.address.landmark,
+          is_default: saved.length === 0,
+        }),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+    } catch {
+      // the order is placed; the address can be saved later from the account page
     }
   };
 
@@ -380,11 +460,20 @@ export default function CheckoutPage() {
 
               {/* Step 2: 3-Tier Address Cascader */}
               <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-subtle transition-colors">
+                {saved.length > 0 && <SavedAddressPicker addresses={saved} selectedId={savedId} onSelect={pickSaved} />}
                 <AddressCascader
+                  key={cascaderKey}
                   address={address}
                   onChange={setAddress}
                   addressError={fieldErrors.address}
+                  initial={cascaderKey > 0 && address.divisionId && address.districtId && address.upazilaId ? { divisionId: address.divisionId, districtId: address.districtId, upazilaId: address.upazilaId } : undefined}
                 />
+                {canOfferSave && (
+                  <label className="flex items-center gap-2 mt-4 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer" data-testid="save-address">
+                    <input type="checkbox" checked={saveForLater} onChange={(e) => setSaveForLater(e.target.checked)} className="accent-emerald-600" />
+                    {bn ? "পরের বার ব্যবহারের জন্য ঠিকানাটি সংরক্ষণ করুন" : "Save this address for next time"}
+                  </label>
+                )}
               </div>
 
               {/* Step 3: Payment Method Selector */}
@@ -392,6 +481,7 @@ export default function CheckoutPage() {
                 <PaymentSelector
                   selectedMethod={paymentMethod}
                   methods={methods}
+                  codMinOrder={quote?.cod.min_order ?? null}
                   onChange={setPaymentMethod}
                 />
               </div>
@@ -475,12 +565,15 @@ export default function CheckoutPage() {
                           {bn ? `${formatMoney(quote.free_delivery.threshold, language)} বা বেশি অর্ডারে ডেলিভারি ফ্রি` : `Free delivery on orders of ${formatMoney(quote.free_delivery.threshold, language)} or more`}
                         </p>
                       )}
-                      {quote.tax_total.amount > 0 && (
-                        <div className="flex justify-between">
-                          <span>{bn ? "ভ্যাট" : "VAT"}</span>
-                          <span className="font-bold text-slate-900 dark:text-white font-mono">{formatMoney(quote.tax_total, language)}</span>
-                        </div>
-                      )}
+                      {(() => {
+                        const vat = vatLine(quote, language);
+                        return vat ? (
+                          <div className={`flex justify-between ${vat.added ? "" : "text-[11px] text-slate-500 dark:text-slate-400"}`} data-testid="vat-line">
+                            <span>{vat.label}</span>
+                            <span className={`font-mono ${vat.added ? "font-bold text-slate-900 dark:text-white" : ""}`}>{formatMoney(vat.amount, language)}</span>
+                          </div>
+                        ) : null;
+                      })()}
                       <div className="flex justify-between text-base font-black text-slate-950 dark:text-white border-t border-slate-200 dark:border-slate-800 pt-3">
                         <span>{t("total")}</span>
                         <span className="font-mono text-emerald-600 dark:text-emerald-400 text-xl" data-testid="grand-total">

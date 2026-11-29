@@ -3,8 +3,10 @@
 import React from "react";
 import { Printer } from "lucide-react";
 import { formatDate } from "@/lib/formatters";
-import { formatMoney, orderItemName, orderItemVariant, localPhone, paymentMethodLabel, paymentStatusLabel, placeName, type OrderDetail } from "@/lib/api";
+import { formatMoney, orderItemName, orderItemVariant, localPhone, paymentMethodLabel, paymentStatusLabel, placeName, vatLine, type OrderDetail } from "@/lib/api";
 import { useLocale } from "@/context/LocaleContext";
+import { useStoreInfo } from "@/context/StoreSettingsContext";
+import { StoreLogo } from "@/components/layout/StoreLogo";
 
 interface InvoiceViewProps {
   order: OrderDetail;
@@ -12,6 +14,7 @@ interface InvoiceViewProps {
 
 export function InvoiceView({ order }: InvoiceViewProps) {
   const { language } = useLocale();
+  const store = useStoreInfo();
 
   const handlePrint = () => {
     if (typeof window !== "undefined") {
@@ -25,15 +28,11 @@ export function InvoiceView({ order }: InvoiceViewProps) {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800 print:border-slate-300">
         <div>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white font-black text-lg flex items-center justify-center">
-              V
-            </div>
-            <span className="font-extrabold text-2xl text-slate-900 dark:text-white print:text-black tracking-tight">
-              VIVA<span className="text-emerald-600 dark:text-emerald-400">COM</span>
-            </span>
+            <StoreLogo size="sm" />
+            <span className="font-extrabold text-2xl text-slate-900 dark:text-white print:text-black tracking-tight">{store.name}</span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Vivacom Technologies Ltd · DBID: 88192039</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Gulshan-1, Dhaka-1212, Bangladesh · +880 9612-345678</p>
+          {store.vatBin && <p className="text-xs text-slate-500 dark:text-slate-400 mt-1" data-testid="invoice-vat-bin">VAT BIN: {store.vatBin}</p>}
+          {(store.address || store.phone) && <p className="text-xs text-slate-500 dark:text-slate-400">{[store.address, store.phone].filter(Boolean).join(" · ")}</p>}
         </div>
 
         <div className="sm:text-right space-y-1">
@@ -117,12 +116,15 @@ export function InvoiceView({ order }: InvoiceViewProps) {
             <span>Delivery Fee:</span>
             <span className="font-mono font-bold text-slate-900 dark:text-white">{formatMoney(order.delivery_charge, language)}</span>
           </div>
-          {order.tax_total.amount > 0 && (
-            <div className="flex justify-between">
-              <span>VAT:</span>
-              <span className="font-mono font-bold text-slate-900 dark:text-white">{formatMoney(order.tax_total, language)}</span>
-            </div>
-          )}
+          {(() => {
+            const vat = vatLine(order, language);
+            return vat ? (
+              <div className={`flex justify-between ${vat.added ? "" : "text-[11px]"}`} data-testid="invoice-vat">
+                <span>{vat.label}:</span>
+                <span className={`font-mono ${vat.added ? "font-bold text-slate-900 dark:text-white" : ""}`}>{formatMoney(vat.amount, language)}</span>
+              </div>
+            ) : null;
+          })()}
           <div className="flex justify-between text-base font-black text-slate-950 dark:text-white border-t border-slate-200 dark:border-slate-800 pt-2">
             <span>Grand Total (BDT):</span>
             <span className="font-mono text-emerald-600 dark:text-emerald-400">{formatMoney(order.grand_total, language)}</span>

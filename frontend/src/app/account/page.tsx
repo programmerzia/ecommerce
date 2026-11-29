@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { ApiError, formatMoney, ordersApi, statusLabel, statusTone, STATUS_BADGE_CLASS, type OrderSummary } from "@/lib/api";
+import { AccountNav } from "@/components/account/AccountShell";
+import { ApiError, addressArea, addressLabelText, addressesApi, formatMoney, ordersApi, sortAddresses, statusLabel, statusTone, STATUS_BADGE_CLASS, type OrderSummary, type SavedAddress } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useLocale } from "@/context/LocaleContext";
 
@@ -43,29 +44,21 @@ export default function AccountOverviewPage() {
     setEmail(user.email || "");
   }, [user]);
 
-  // Address state
-  const [addresses] = useState([
-    {
-      id: "addr-1",
-      title: "Home",
-      isDefault: true,
-      division: "Dhaka",
-      district: "Dhaka (City)",
-      upazila: "Dhanmondi",
-      street: "House 42, Road 7/A, Dhanmondi R/A",
-      phone: "01712345678",
-    },
-    {
-      id: "addr-2",
-      title: "Office",
-      isDefault: false,
-      division: "Dhaka",
-      district: "Dhaka (City)",
-      upazila: "Gulshan-1",
-      street: "Level 8, Concord Tower, Gulshan Avenue",
-      phone: "01819876543",
-    },
-  ]);
+  // Saved addresses: the same list as /account/addresses, shown here as a preview.
+  const [addresses, setAddresses] = useState<SavedAddress[]>([]);
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    addressesApi
+      .list()
+      .then((r) => !cancelled && setAddresses(sortAddresses(r)))
+      .catch(() => {
+        // the card shows its empty state; the addresses page reports real errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,26 +104,9 @@ export default function AccountOverviewPage() {
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 w-full py-8 flex-1 space-y-6">
         {/* Navigation Tabs Bar */}
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div className="flex items-center gap-6">
-            <Link
-              href="/account"
-              className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400 border-b-2 border-emerald-600 dark:border-emerald-400 pb-3 -mb-3.5"
-            >
-              {language === "bn" ? "প্রোফাইল সারাংশ" : "Account Overview"}
-            </Link>
-            <Link
-              href="/account/orders"
-              className="text-sm font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white pb-3 -mb-3.5 transition"
-            >
-              {language === "bn" ? "অর্ডার হিস্ট্রি" : "Order History"}
-            </Link>
-            <Link
-              href="/account/wishlist"
-              className="text-sm font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white pb-3 -mb-3.5 transition"
-            >
-              {language === "bn" ? "উইশলিস্ট" : "Saved Wishlist"}
-            </Link>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <AccountNav />
           </div>
 
           {/* Quick link to Admin Operations */}
@@ -283,33 +259,34 @@ export default function AccountOverviewPage() {
               <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
                 {language === "bn" ? "সংরক্ষিত ডেলিভারি ঠিকানা" : "Saved Delivery Addresses"}
               </h3>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">64-District Coverage</span>
+              <Link href="/account/addresses" className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline">{language === "bn" ? "ঠিকানা পরিচালনা" : "Manage addresses"}</Link>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {addresses.map((addr) => (
+              {addresses.length === 0 && (
+                <p className="sm:col-span-2 py-4 text-center text-xs text-slate-500 dark:text-slate-400">{language === "bn" ? "কোনো সংরক্ষিত ঠিকানা নেই।" : "No saved addresses yet."}</p>
+              )}
+              {addresses.slice(0, 4).map((addr) => (
                 <div
                   key={addr.id}
                   className={`p-4 rounded-xl border relative text-xs space-y-1.5 ${
-                    addr.isDefault
+                    addr.is_default
                       ? "border-emerald-500 bg-emerald-50/20 dark:bg-emerald-950/20"
                       : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 dark:text-white">{addr.title}</span>
-                    {addr.isDefault && (
+                    <span className="font-bold text-slate-900 dark:text-white">{addressLabelText(addr.label, language)}</span>
+                    {addr.is_default && (
                       <span className="bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                        Default
+                        {language === "bn" ? "ডিফল্ট" : "Default"}
                       </span>
                     )}
                   </div>
-                  <p className="text-slate-700 dark:text-slate-300 font-medium">{addr.street}</p>
-                  <p className="text-slate-500 dark:text-slate-400 text-[11px]">
-                    {addr.upazila}, {addr.district}, {addr.division}
-                  </p>
+                  <p className="text-slate-700 dark:text-slate-300 font-medium">{addr.address_line}</p>
+                  <p className="text-slate-500 dark:text-slate-400 text-[11px]">{addressArea(addr, language)}</p>
                   <p className="font-mono text-slate-600 dark:text-slate-400 text-[11px] pt-1">
-                    Phone: {addr.phone}
+                    {language === "bn" ? "ফোন:" : "Phone:"} {addr.phone}
                   </p>
                 </div>
               ))}
