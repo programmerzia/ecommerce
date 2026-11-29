@@ -21,7 +21,7 @@ const pickFirstCategory = () =>
 try {
   let guestTicket = "";
   await step(ctx, page, "guest creates a ticket on /contact and sees a ticket number", async () => {
-    await page.goto(`${BASE}/contact`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/contact`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector("#c-name", { visible: true });
     await setInput(page, "#c-name", "E2E Guest Support");
     const guestPhone = randomPhone();
@@ -42,7 +42,7 @@ try {
   await step(ctx, page, "support/track finds the guest ticket by number and phone", async () => {
     const { guestTicket: num } = loadState();
     const phone = await page.evaluate(() => null);
-    await page.goto(`${BASE}/support/track`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/support/track`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await setInput(page, "#t-number", num);
     // The phone of the guest ticket is not kept in state; reuse a fresh guest ticket phone is not possible,
     // so look the ticket up with the same phone the form used: read it back from the contact page is not allowed.
@@ -60,7 +60,7 @@ try {
 
   await step(ctx, page, "signed-in customer opens a ticket in /account/support and replies", async () => {
     await signInCustomer(page, randomPhone());
-    await page.goto(`${BASE}/contact`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/contact`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector("#c-subject", { visible: true });
     const cat = await pickFirstCategory();
     await page.select("#c-category", cat);
@@ -71,7 +71,7 @@ try {
     await page.waitForSelector('[data-testid="ticket-number"]', { visible: true });
     const number = (await page.$eval('[data-testid="ticket-number"]', (e) => e.innerText)).trim();
     console.log(`  signed-in ticket: ${number}`);
-    await page.goto(`${BASE}/account/support`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/support`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForFunction((n) => document.body.innerText.includes(n), { timeout: 20000 }, number);
     await clickByText(page, "a", "E2E signed-in ticket|" + number);
     await page.waitForFunction(() => location.pathname.startsWith("/account/support/"), { timeout: 20000 });

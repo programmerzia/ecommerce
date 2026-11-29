@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/clipboard";
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -130,7 +131,7 @@ export function ProductView({ detail: initialDetail, related }: { detail: ApiPro
 
   const handleShare = () => {
     if (typeof window !== "undefined") {
-      navigator.clipboard.writeText(window.location.href);
+      void copyText(window.location.href).catch(() => {});
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }

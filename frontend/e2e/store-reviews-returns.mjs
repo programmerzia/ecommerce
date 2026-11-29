@@ -22,7 +22,7 @@ try {
 
   let itemHref = "";
   await step(ctx, page, "delivered order shows a Review link and a Return button with a deadline", async () => {
-    await page.goto(`${BASE}/account/orders/${customerOrderId}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/orders/${customerOrderId}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('[data-testid="order-detail"]', { visible: true });
     await netIdle(page);
     const text = await bodyText();
@@ -40,7 +40,7 @@ try {
   }, { fatal: true });
 
   await step(ctx, page, "review: submit with rating and text, shows as pending", async () => {
-    await page.goto(`${BASE}${itemHref}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}${itemHref}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     if (await page.$('[data-testid="review-form"]')) {
       await page.click('[role="radio"][aria-label="4"]');
@@ -52,14 +52,14 @@ try {
     }
     await page.waitForFunction(() => !document.querySelector('[data-testid="review-form"]') || document.querySelector('[data-testid="my-reviews"], [data-testid="review-banner"]'), { timeout: 20000 });
     await netIdle(page);
-    await page.goto(`${BASE}/account/reviews`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/reviews`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     await clickByText(page, "button", "My reviews");
     await page.waitForFunction(() => /pending/i.test(document.body.innerText), { timeout: 20000 });
   });
 
   await step(ctx, page, "return: request one item with a reason and a bKash refund preference", async () => {
-    await page.goto(`${BASE}/account/orders/${customerOrderId}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/orders/${customerOrderId}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     if (!(await page.$('[data-testid="return-items"]'))) {
       console.log("  no returnable quantity left: the return from an earlier run is already open");
@@ -97,7 +97,7 @@ try {
   });
 
   await step(ctx, page, "/account/returns lists the return", async () => {
-    await page.goto(`${BASE}/account/returns`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/returns`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('[data-testid="return-row"], [data-testid="return-list"]', { timeout: 20000 });
     const rows = await page.$$eval('[data-testid="return-row"]', (els) => els.length);
     console.log(`  return rows: ${rows}`);

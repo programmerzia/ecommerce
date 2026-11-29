@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/clipboard";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -81,7 +82,7 @@ export default function AdminOrderDetailPage() {
   if (!can("orders.view")) return <NoPermission what="view orders" />;
 
   const zoneName = (code: string) => zones.find((z) => z.code === code)?.[bn ? "name_bn" : "name_en"] ?? code.replace(/_/g, " ");
-  const copy = (text: string) => void navigator.clipboard?.writeText(text).then(() => toast.success(bn ? "কপি হয়েছে" : `Copied ${text}`)).catch(() => {});
+  const copy = (text: string) => void copyText(text).then(() => toast.success(bn ? "কপি হয়েছে" : `Copied ${text}`)).catch(() => {});
 
   const saveNote = async (e: React.FormEvent) => {
     e.preventDefault();

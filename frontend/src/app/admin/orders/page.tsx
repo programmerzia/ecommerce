@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/clipboard";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -145,7 +146,7 @@ export default function AdminOrdersPage() {
   // The row follows the server's answer: status, label and payment status come from it.
   const syncRow = useCallback((detail: AdminOrderDetail) => list.setItems((current) => current.map((r) => (r.id === detail.id ? applyOrderUpdate(r, detail) : r))), [list.setItems]);
 
-  const copyPhone = (phone: string) => void navigator.clipboard?.writeText(phone).then(() => toast.success(`Copied ${phone}`)).catch(() => {});
+  const copyPhone = (phone: string) => void copyText(phone).then(() => toast.success(`Copied ${phone}`)).catch(() => {});
 
   const needsReview = list.filters.review === "1";
   const f = list.filters;

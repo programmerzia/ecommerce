@@ -15,7 +15,7 @@ const noOverflow = () =>
 
 try {
   await step(ctx, page, "home renders sections, banners and products from the API", async () => {
-    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('[data-testid="home-section"], a[href^="/products/"]');
     const sections = await count('[data-testid="home-section"]');
     const products = await count('a[href^="/products/"]');
@@ -30,11 +30,11 @@ try {
   });
 
   await step(ctx, page, "category and product listing render with pagination", async () => {
-    await page.goto(`${BASE}/products`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/products`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('a[href^="/products/"]');
     const n = await count('a[href^="/products/"]');
     if (n < 2) throw new Error(`only ${n} product links on /products`);
-    await page.goto(`${BASE}/products?per_page=5&page=2`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/products?per_page=5&page=2`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('a[href^="/products/"]');
     const page2 = page.url();
     if (!/page=2/.test(page2)) throw new Error(`page=2 not kept in URL: ${page2}`);
@@ -44,7 +44,7 @@ try {
   });
 
   await step(ctx, page, "category filter narrows the listing", async () => {
-    await page.goto(`${BASE}/products`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/products`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('a[href^="/products/"]');
     const all = await count('a[href^="/products/"]');
     await clickByText(page, "button", "Smartphones");
@@ -56,7 +56,7 @@ try {
   });
 
   await step(ctx, page, "sort changes the order via the URL", async () => {
-    await page.goto(`${BASE}/products`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/products`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('select[aria-label="Sort"]');
     await page.select('select[aria-label="Sort"]', "price_asc").catch(async () => {
       const opts = await page.$$eval('select[aria-label="Sort"] option', (os) => os.map((o) => o.value));
@@ -68,7 +68,7 @@ try {
   });
 
   await step(ctx, page, "search from the navbar finds products", async () => {
-    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     const input = await page.waitForSelector('input[placeholder]:not([type=tel]):not([type=email])', { visible: true });
     await input.click();
     await page.keyboard.type("briefcase", { delay: 30 });
@@ -82,14 +82,14 @@ try {
   });
 
   await step(ctx, page, "search with no hits shows an empty state", async () => {
-    await page.goto(`${BASE}/products?q=zzqxnothingmatches`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/products?q=zzqxnothingmatches`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     const n = await count('a[href^="/products/"]');
     if (n !== 0) throw new Error(`expected no results, got ${n}`);
   });
 
   await step(ctx, page, "product page: images, variants, price, stock, reviews, return window", async () => {
-    await page.goto(`${BASE}/products/bengal-craft-executive-leather-laptop-briefcase`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/products/${process.env.E2E_PRODUCT_SLUG || "bengal-craft-executive-leather-laptop-briefcase"}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector("h1");
     const text = await bodyText();
     if (!/৳\s?[\d,]+/.test(text)) throw new Error("no ৳ price on product page");
@@ -110,7 +110,7 @@ try {
   });
 
   await step(ctx, page, "variant picker switches the selected variant", async () => {
-    await page.goto(`${BASE}/products/bengal-craft-executive-leather-laptop-briefcase`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/products/${process.env.E2E_PRODUCT_SLUG || "bengal-craft-executive-leather-laptop-briefcase"}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector("h1");
     const before = await bodyText();
     const clicked = await page.evaluate(() => {
@@ -126,7 +126,7 @@ try {
   });
 
   await step(ctx, page, "language switch EN and BN", async () => {
-    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await clickByText(page, "button", "বাংলা");
     await page.waitForFunction(() => /[ঀ-৿]/.test(document.body.innerText), { timeout: 20000 });
     await clickByText(page, "button", "English");
@@ -135,10 +135,10 @@ try {
 
   await step(ctx, page, "mobile 390px: home, product, cart and checkout without horizontal scroll", async () => {
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-    const paths = ["/", "/products/bengal-craft-executive-leather-laptop-briefcase", "/cart", "/checkout"];
+    const paths = ["/", `/products/${process.env.E2E_PRODUCT_SLUG || "bengal-craft-executive-leather-laptop-briefcase"}`, "/cart", "/checkout"];
     const bad = [];
     for (const p of paths) {
-      await page.goto(`${BASE}${p}`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${BASE}${p}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
       await netIdle(page);
       if (!(await noOverflow())) bad.push(p);
       console.log(`  mobile ${p}: overflow-free=${!bad.includes(p)}`);

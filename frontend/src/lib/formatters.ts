@@ -21,7 +21,7 @@ export function toBengaliNumber(num: number | string): string {
 export function formatPrice(amount: number, language: Language = "en"): string {
   const rounded = Math.round(amount * 100) / 100;
   const formatted = new Intl.NumberFormat("en-IN", {
-    minimumFractionDigits: 0,
+    minimumFractionDigits: Number.isInteger(rounded) ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(rounded);
 

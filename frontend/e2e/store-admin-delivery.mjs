@@ -14,7 +14,7 @@ const MOVES = ["pickup-requested", "picked-up", "in-transit", "out-for-delivery"
 
 try {
   await step(ctx, page, "admin signs in", async () => {
-    await page.goto(`${BASE}/admin/login`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/admin/login`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('input[type="email"]', { visible: true });
     await setInput(page, 'input[type="email"]', ADMIN.email);
     await setInput(page, 'input[type="password"]', ADMIN.password);
@@ -27,7 +27,7 @@ try {
   console.log(`  order ${customerOrderNumber} (${customerOrderId})`);
 
   await step(ctx, page, "admin confirms the order", async () => {
-    await page.goto(`${BASE}/admin/orders/${customerOrderId}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/admin/orders/${customerOrderId}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('[data-testid="order-details"], [data-testid="order-history"], [data-testid="order-confirm"]', { timeout: 20000 });
     if (await page.$('[data-testid="order-confirm"]')) {
       await page.click('[data-testid="order-confirm"]');
@@ -71,7 +71,7 @@ try {
       await netIdle(page);
       // The queue completes the order a few seconds after delivery; give it time between moves.
       await new Promise((r) => setTimeout(r, 2500));
-      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.reload({ waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
       await netIdle(page);
     }, { fatal: move === "pickup_requested" });
   }
@@ -79,7 +79,7 @@ try {
   await step(ctx, page, "order shows delivered after the queue completes", async () => {
     let ok = false;
     for (let i = 0; i < 10 && !ok; i++) {
-      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.reload({ waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
       await netIdle(page);
       ok = /Delivered/i.test(await bodyText());
       if (!ok) await new Promise((r) => setTimeout(r, 3000));

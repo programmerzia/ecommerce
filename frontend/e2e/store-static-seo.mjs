@@ -10,7 +10,7 @@ instrument(page, ctx);
 
 try {
   await step(ctx, page, "footer CMS page links open a real page", async () => {
-    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector("footer", { timeout: 20000 });
     // The footer reads the CMS page list on the client, so the links arrive after the first paint.
     await page.waitForSelector("footer a[href^='/pages/']", { timeout: 20000 }).catch(() => {});
@@ -19,7 +19,7 @@ try {
     if (links.length === 0) throw new Error("no /pages/ links in the footer");
     const bad = [];
     for (const href of links) {
-      await page.goto(`${BASE}${href}`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${BASE}${href}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
       await netIdle(page);
       const t = await page.evaluate(() => document.body.innerText.trim());
       const status = /not found|404|Something went wrong/i.test(t.slice(0, 400)) ? "BAD" : "ok";
@@ -30,21 +30,21 @@ try {
   });
 
   await step(ctx, page, "/sitemap.xml responds with a urlset", async () => {
-    const res = await page.goto(`${BASE}/sitemap.xml`, { waitUntil: "domcontentloaded" });
+    const res = await page.goto(`${BASE}/sitemap.xml`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     const body = await page.content();
     console.log(`  status ${res.status()}, urls: ${(body.match(/<loc>/g) ?? []).length}`);
     if (res.status() !== 200 || !body.includes("<urlset")) throw new Error(`status ${res.status()}, no urlset`);
   });
 
   await step(ctx, page, "/robots.txt responds", async () => {
-    const res = await page.goto(`${BASE}/robots.txt`, { waitUntil: "domcontentloaded" });
+    const res = await page.goto(`${BASE}/robots.txt`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     const text = await page.evaluate(() => document.body.innerText);
     console.log(`  status ${res.status()}: ${text.replace(/\s+/g, " ").slice(0, 160)}`);
     if (res.status() !== 200 || !/User-agent/i.test(text)) throw new Error("robots.txt missing or malformed");
   });
 
   await step(ctx, page, "unknown URL shows a proper 404 page", async () => {
-    const res = await page.goto(`${BASE}/this-page-does-not-exist-e2e`, { waitUntil: "domcontentloaded" });
+    const res = await page.goto(`${BASE}/this-page-does-not-exist-e2e`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     const t = await page.evaluate(() => document.body.innerText);
     console.log(`  status ${res.status()}: ${t.replace(/\s+/g, " ").slice(0, 120)}`);
@@ -53,7 +53,7 @@ try {
   });
 
   await step(ctx, page, "footer and top bar show no hardcoded demo contact details", async () => {
-    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     const info = await page.evaluate(() => {
       const footer = document.querySelector("footer")?.innerText ?? "";

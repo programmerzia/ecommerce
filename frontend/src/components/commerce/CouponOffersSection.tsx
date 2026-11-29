@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/clipboard";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Ticket, Copy, Check, ArrowRight, Sparkles, Tag } from "lucide-react";
@@ -55,8 +56,8 @@ export function CouponOffersSection({ showHeaderLink = true }: CouponOffersSecti
   const bn = language === "bn";
 
   const handleCopyAndApply = async (code: string) => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(code).catch(() => {});
+    if (typeof navigator !== "undefined") {
+      copyText(code).catch(() => {});
     }
     setCopiedCode(code);
     setTimeout(() => setCopiedCode(null), 2200);

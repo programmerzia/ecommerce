@@ -24,7 +24,7 @@ page.on("framenavigated", (f) => {
 
 await page.goto(BASE + "/admin/login", { waitUntil: "networkidle2" });
 await page.type("input[type=email]", "admin@example.com");
-await page.type("input[type=password]", "change-me-now");
+await page.type("input[type=password]", process.env.E2E_ADMIN_PASSWORD || "change-me-now");
 await Promise.all([page.waitForNavigation({ waitUntil: "networkidle2" }), page.click("button[type=submit]")]);
 await page.goto(BASE + "/admin/shipments", { waitUntil: "networkidle2" });
 

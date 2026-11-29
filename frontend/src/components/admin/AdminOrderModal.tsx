@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/clipboard";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, PhoneCall, Printer, StickyNote, X } from "lucide-react";
 import { useLocale } from "@/context/LocaleContext";
@@ -101,7 +102,7 @@ export function AdminOrderModal({ orderId, zoneName, onClose, onChanged }: Admin
   };
 
   const copyPhone = (phone: string) => {
-    void navigator.clipboard?.writeText(phone).then(() => toast.success(bn ? "নম্বর কপি হয়েছে" : `Copied ${phone}`)).catch(() => {});
+    void copyText(phone).then(() => toast.success(bn ? "নম্বর কপি হয়েছে" : `Copied ${phone}`)).catch(() => {});
   };
 
   return (

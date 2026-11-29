@@ -10,7 +10,7 @@ export const ARTIFACTS = path.join(E2E_DIR, "artifacts");
 export const STATE_FILE = path.join(ARTIFACTS, "store-state.json");
 export const BASE = process.env.E2E_BASE_URL || "http://localhost:3000";
 export const API = process.env.E2E_API_URL || "http://localhost:8010/api/v1";
-export const ADMIN = { email: "admin@example.com", password: "change-me-now" };
+export const ADMIN = { email: process.env.E2E_ADMIN_EMAIL || "admin@example.com", password: process.env.E2E_ADMIN_PASSWORD || "change-me-now" };
 export const OTP = "123456";
 
 fs.mkdirSync(ARTIFACTS, { recursive: true });

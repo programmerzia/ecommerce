@@ -157,7 +157,7 @@ test("every coupon code has its own English and Bangla sentence", () => {
 
 test("min spend says how much more to add, from short_by", () => {
   const details = { min_order_amount: money(300000), short_by: money(125050) };
-  assert.equal(couponErrorText({ code: "COUPON_MIN_SPEND", details }, "en"), "Add ৳ 1,250.5 more to use this coupon.");
+  assert.equal(couponErrorText({ code: "COUPON_MIN_SPEND", details }, "en"), "Add ৳ 1,250.50 more to use this coupon.");
   assert.match(couponErrorText({ code: "COUPON_MIN_SPEND", details }, "en"), /^Add ৳.*more to use this coupon\.$/);
   assert.match(couponErrorText({ code: "COUPON_MIN_SPEND", details }, "bn"), /আরও/);
   // only the minimum known

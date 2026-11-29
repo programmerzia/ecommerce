@@ -397,7 +397,7 @@ export default function CheckoutPage() {
           </div>
           <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-full shadow-subtle">
             <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>256-Bit SSL Encrypted</span>
+            <span>{language === "bn" ? "নিরাপদ চেকআউট" : "Secure Checkout"}</span>
           </div>
         </div>
 

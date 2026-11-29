@@ -10,7 +10,7 @@ fs.mkdirSync(ARTIFACTS, { recursive: true });
 
 export const BASE = process.env.E2E_BASE_URL || 'http://localhost:3000';
 export const API = process.env.E2E_API_URL || 'http://localhost:8010/api/v1';
-export const ADMIN = { email: 'admin@example.com', password: 'change-me-now' };
+export const ADMIN = { email: process.env.E2E_ADMIN_EMAIL || 'admin@example.com', password: process.env.E2E_ADMIN_PASSWORD || 'change-me-now' };
 export const TAG = 'E2E';
 
 export const failures = [];
@@ -47,7 +47,7 @@ export function instrument(page, label = '') {
   });
   page.on('response', async (res) => {
     const u = res.url();
-    if (!u.includes('/api/proxy') && !u.includes('localhost:8010')) return;
+    if (!u.includes('/api/proxy') && !u.includes('/api/v1')) return;
     const status = res.status();
     if (status < 400) return;
     const req = res.request();

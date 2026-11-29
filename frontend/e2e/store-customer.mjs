@@ -7,7 +7,7 @@ import {
 } from "./lib/store-helpers.mjs";
 
 const ctx = { name: "customer" };
-const PRODUCT = "/products/bengal-craft-executive-leather-laptop-briefcase";
+const PRODUCT = `/products/${process.env.E2E_PRODUCT_SLUG || "bengal-craft-executive-leather-laptop-briefcase"}`;
 const { browser, page } = await launch({ width: 1366, height: 900 });
 instrument(page, ctx);
 expectStatus(ctx, 422, "coupon");
@@ -20,7 +20,7 @@ const addr = { line1: "Flat 4B, House 9, Road 3, Banani", line2: "Edited landmar
 try {
   await step(ctx, page, "sign in by phone OTP", async () => {
     await signInCustomer(page, phone);
-    await page.goto(`${BASE}/account`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     const t = await bodyText();
     if (/Login|লগইন/.test(t) && !/Log ?out|Sign out|সাইন আউট/i.test(t)) throw new Error("still signed out on /account");
@@ -28,28 +28,28 @@ try {
   }, { fatal: true });
 
   await step(ctx, page, "account overview shows the signed-in phone", async () => {
-    await page.goto(`${BASE}/account`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     const t = await bodyText();
     console.log(`  overview has phone: ${t.includes(phone.slice(-8))}`);
   });
 
   await step(ctx, page, "wishlist: add from product page and remove", async () => {
-    await page.goto(`${BASE}${PRODUCT}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}${PRODUCT}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector("h1");
     await page.evaluate(() => {
       const b = [...document.querySelectorAll("button")].find((x) => /wishlist|heart|favourite|favorite/i.test(x.getAttribute("aria-label") ?? "") );
       b?.click();
     });
     await netIdle(page);
-    await page.goto(`${BASE}/account/wishlist`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/wishlist`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     const n = await count('a[href^="/products/"]');
     console.log(`  wishlist links after add: ${n}`);
     if (n < 1) throw new Error("product not in wishlist after adding");
     await page.evaluate(() => document.querySelector('[title="Remove from wishlist"]')?.click());
     await netIdle(page);
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.reload({ waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     const after = await count('a[href^="/products/"]');
     console.log(`  wishlist links after remove: ${after}`);
@@ -57,7 +57,7 @@ try {
   });
 
   await step(ctx, page, "addresses: add a new address", async () => {
-    await page.goto(`${BASE}/account/addresses`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/addresses`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     await clickByText(page, "button", "Add address|নতুন ঠিকানা");
     await page.waitForSelector("#addr-name", { visible: true });
@@ -114,11 +114,11 @@ try {
   });
 
   await step(ctx, page, "checkout: saved address picker and place a second order signed in", async () => {
-    await page.goto(`${BASE}${PRODUCT}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}${PRODUCT}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector("h1");
     await clickByText(page, "button", "Add to Cart");
     await netIdle(page);
-    await page.goto(`${BASE}/checkout`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/checkout`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('[data-testid="saved-address-picker"]', { visible: true });
     const options = await count('[data-testid="saved-address-option"]');
     console.log(`  saved address options in checkout: ${options}`);
@@ -140,7 +140,7 @@ try {
 
   await step(ctx, page, "orders list and order detail", async () => {
     const { customerOrderNumber } = loadState();
-    await page.goto(`${BASE}/account/orders`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/orders`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForFunction((n) => document.body.innerText.includes(n), { timeout: 20000 }, customerOrderNumber);
     const { customerOrderId } = loadState();
     await clickByText(page, "a", "View & Track");
@@ -154,11 +154,11 @@ try {
   await step(ctx, page, "notification bell and notifications page", async () => {
     // Give the queue a few seconds to send the order notifications, and let the API rate limiter cool down.
     await new Promise((r) => setTimeout(r, 8000));
-    await page.goto(`${BASE}/account/notifications`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/notifications`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await netIdle(page);
     const rows = await count('[data-testid="inbox-item"]');
     console.log(`  inbox rows: ${rows}`);
-    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('[data-testid="notification-bell"]', { visible: true });
     const badge = await count('[data-testid="notification-badge"]');
     console.log(`  bell badge elements: ${badge}`);
@@ -169,7 +169,7 @@ try {
 
   await step(ctx, page, "security: sessions list shows the current device", async () => {
     await new Promise((r) => setTimeout(r, 15000));
-    await page.goto(`${BASE}/account/security`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/account/security`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="session-row"]').length > 0, { timeout: 20000 });
     const n = await count('[data-testid="session-row"]');
     console.log(`  session rows: ${n}`);

@@ -1,5 +1,6 @@
 "use client";
 
+import { copyText } from "@/lib/clipboard";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Plus,
@@ -126,7 +127,7 @@ export default function AdminCouponsPage() {
   const reload = list.reload;
 
   const handleCopy = (code: string) => {
-    navigator.clipboard?.writeText(code).catch(() => {});
+    copyText(code).catch(() => {});
     flash(`Copied "${code}"`);
   };
 

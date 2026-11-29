@@ -6,7 +6,7 @@ import {
 } from "./lib/store-helpers.mjs";
 
 const ctx = { name: "guest" };
-const PRODUCT = "/products/bengal-craft-executive-leather-laptop-briefcase";
+const PRODUCT = `/products/${process.env.E2E_PRODUCT_SLUG || "bengal-craft-executive-leather-laptop-briefcase"}`;
 const { browser, page } = await launch({ width: 1366, height: 900 });
 instrument(page, ctx);
 // Invalid coupon is rejected by design; the API answers it with a 4xx.
@@ -45,14 +45,14 @@ const selectByLabel = async (labelRe, optionRe) => {
 
 try {
   await step(ctx, page, "add product to cart", async () => {
-    await page.goto(`${BASE}${PRODUCT}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}${PRODUCT}`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector("h1");
     await clickByText(page, "button", "Add to Cart");
     await netIdle(page);
   }, { fatal: true });
 
   await step(ctx, page, "cart: change quantity", async () => {
-    await page.goto(`${BASE}/cart`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/cart`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await page.waitForSelector('button[aria-label="Increase quantity"]', { visible: true });
     const before = await bodyText();
     await page.click('button[aria-label="Increase quantity"]');
@@ -131,7 +131,7 @@ try {
 
   await step(ctx, page, "track the order by number and phone", async () => {
     const { guestOrderNumber } = loadState();
-    await page.goto(`${BASE}/track-order`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/track-order`, { waitUntil: process.env.E2E_WAIT || "domcontentloaded" });
     await setInput(page, 'input[name="order_number"]', guestOrderNumber);
     await setInput(page, 'input[type="tel"], input[placeholder="017XXXXXXXX"]', phone);
     await page.click('[data-testid="track-submit"]');
