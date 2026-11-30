@@ -21,7 +21,7 @@ async function HomeContent() {
 
   const [counts, flash, featured, bestSellers, everything] = await Promise.all([
     settle(catalog.products(q({ perPage: 1 }))),
-    settle(catalog.products(q({ onSale: true, sort: "popular", perPage: 24 }))),
+    settle(catalog.products(q({ onSale: true, sort: "popular", perPage: 100 }))),
     needsDefaultShelves ? settle(catalog.products(q({ perPage: 12 }))) : Promise.resolve(null),
     needsDefaultShelves ? settle(catalog.products(q({ sort: "best_selling", perPage: 6 }))) : Promise.resolve(null),
     settle(catalog.products(q({ sort: "newest", perPage: 24 }))),
