@@ -44,14 +44,12 @@ class DemoSeed extends Command
 
     /** Staff accounts: email => [name, role]. */
     public const STAFF = [
-        'admin@demo.test' => ['Demo Admin', 'admin'],
-        'products@demo.test' => ['Demo Product Manager', 'product-manager'],
-        'inventory@demo.test' => ['Demo Inventory Manager', 'inventory-manager'],
+        'manager@demo.test' => ['Demo Store Manager', 'admin'],
         'orders@demo.test' => ['Demo Order Manager', 'order-manager'],
-        'accounts@demo.test' => ['Demo Accounts Manager', 'accounts-manager'],
-        'support@demo.test' => ['Demo Support Agent', 'customer-support'],
-        'delivery@demo.test' => ['Demo Delivery Manager', 'delivery-manager'],
     ];
+
+    /** Roles the seeder acts as. Those without a demo account of their own are played by the super admin. */
+    private const ACTING_ROLES = ['admin', 'product-manager', 'inventory-manager', 'order-manager', 'accounts-manager', 'customer-support', 'delivery-manager'];
 
     /** @var array<string, string> role => bearer token */
     private array $bearer = [];
@@ -82,10 +80,10 @@ class DemoSeed extends Command
             $this->step('Staff accounts', fn () => $this->staff());
             $this->step('Store settings and pages', fn () => $this->settings());
             $this->step('Catalogue (categories, brands, products, images, opening stock)', function (): void {
-                $catalog = new DemoCatalogBuilder(new DemoImages);
+                $catalog = new DemoCatalogBuilder(new DemoImages, (string) config('platform.demo.photos_dir'));
                 $catalog->build();
                 $this->catalog = $catalog;
-                $this->line("    {$catalog->created} new product(s)");
+                $this->line("    {$catalog->created} new product(s), {$catalog->withPhotos} with photos from ".config('platform.demo.photos_dir'));
             });
             $this->step('Banners and home sections', fn () => $this->cms());
             $this->step('Coupons', fn () => $this->coupons());
@@ -144,6 +142,9 @@ class DemoSeed extends Command
             $super->assignRole('super-admin');
         }
         $this->bearer['super-admin'] = $this->token($super);
+        foreach (self::ACTING_ROLES as $role) {
+            $this->bearer[$role] ??= $this->bearer['super-admin'];
+        }
         $this->superAdmin = $super;
     }
 
@@ -180,7 +181,7 @@ class DemoSeed extends Command
         $hero = [
             ['mobiles-tablets', 'Latest smartphones, best prices', 'Official warranty, free delivery over ৳5,000', 'সেরা দামে সর্বশেষ স্মার্টফোন', 'অফিশিয়াল ওয়ারেন্টি, ৫,০০০ টাকার উপরে ফ্রি ডেলিভারি', '/products?category=smartphones', 'Shop phones', 'ফোন কিনুন'],
             ['audio-wearables', 'Sound that moves you', 'Earbuds, speakers and watches up to 18% off', 'গানের সঙ্গে চলুন', 'ইয়ারবাড, স্পিকার ও ওয়াচে ১৮% পর্যন্ত ছাড়', '/products?category=audio-wearables', 'Explore audio', 'অডিও দেখুন'],
-            ['mens-fashion', 'Eid collection is here', 'Panjabi, sarees and more from Aarong', 'ঈদ কালেকশন এসে গেছে', 'আড়ংয়ের পাঞ্জাবি, শাড়ি ও আরও অনেক কিছু', '/products?category=mens-fashion', 'Shop fashion', 'ফ্যাশন দেখুন'],
+            ['mens-fashion', 'Eid collection is here', 'Shirts, dresses and more from Aarong', 'ঈদ কালেকশন এসে গেছে', 'আড়ংয়ের শার্ট, ড্রেস ও আরও অনেক কিছু', '/products?category=mens-fashion', 'Shop fashion', 'ফ্যাশন দেখুন'],
             ['laptops-computers', 'Work and study, upgraded', 'Laptops and monitors with brand warranty', 'কাজ ও পড়াশোনা হোক আরও দ্রুত', 'ব্র্যান্ড ওয়ারেন্টিসহ ল্যাপটপ ও মনিটর', '/products?category=laptops-computers', 'View laptops', 'ল্যাপটপ দেখুন'],
         ];
         foreach ($hero as $i => [$pal, $en, $sub, $bn, $subBn, $link, $cta, $ctaBn]) {
@@ -196,7 +197,7 @@ class DemoSeed extends Command
             ]);
         }
         $promo = [
-            ['home-lifestyle', 'Home essentials', 'Kitchen and bedding deals', 'ঘরের প্রয়োজনীয় জিনিস', 'কিচেন ও বিছানাপত্রে অফার', '/products?category=home-lifestyle'],
+            ['home-lifestyle', 'Home essentials', 'Kitchen and furniture deals', 'ঘরের প্রয়োজনীয় জিনিস', 'কিচেন ও আসবাবপত্রে অফার', '/products?category=home-lifestyle'],
             ['beauty-personal-care', 'Beauty picks', 'Authentic Nivea and Philips', 'বিউটি পিক্স', 'আসল নিভিয়া ও ফিলিপস', '/products?category=beauty-personal-care'],
         ];
         foreach ($promo as $i => [$pal, $en, $sub, $bn, $subBn, $link]) {
@@ -228,7 +229,7 @@ class DemoSeed extends Command
             ['manual_products', 'Hot deals', 'হট ডিল', ['product_ids' => $deals]],
             ['new_arrivals', 'New arrivals', 'নতুন পণ্য', ['limit' => 8]],
             ['category_products', 'Smartphones', 'স্মার্টফোন', ['category_id' => $cat('smartphones'), 'limit' => 8]],
-            ['category_products', 'Panjabi & shirts', 'পাঞ্জাবি ও শার্ট', ['category_id' => $cat('panjabi-shirts'), 'limit' => 6]],
+            ['category_products', 'Shirts', 'শার্ট', ['category_id' => $cat('panjabi-shirts'), 'limit' => 6]],
             ['best_selling', 'Best sellers', 'সেরা বিক্রিত', ['limit' => 8]],
         ];
         foreach ($sections as $i => [$type, $en, $bn, $config]) {

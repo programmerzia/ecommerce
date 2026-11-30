@@ -76,6 +76,23 @@ final class DemoImages
         return $this->store($img, 'product', $name);
     }
 
+    /** A real photo from disk, centred on a white 1000x1000 square (transparent backgrounds become white). */
+    public function photo(string $file): Upload
+    {
+        $src = imagecreatefromstring((string) file_get_contents($file));
+        if ($src === false) {
+            throw new \RuntimeException("Not a readable image: {$file}");
+        }
+        $img = imagecreatetruecolor(1000, 1000);
+        imagefill($img, 0, 0, (int) imagecolorallocate($img, 255, 255, 255));
+        [$w, $h] = [imagesx($src), imagesy($src)];
+        $scale = min(920 / $w, 920 / $h);
+        [$nw, $nh] = [(int) round($w * $scale), (int) round($h * $scale)];
+        imagecopyresampled($img, $src, intdiv(1000 - $nw, 2), intdiv(1000 - $nh, 2), 0, 0, $nw, $nh, $w, $h);
+
+        return $this->store($img, 'product', basename($file));
+    }
+
     public function category(string $palette, string $name): Upload
     {
         $img = $this->gradient(800, 800, $palette, 1);

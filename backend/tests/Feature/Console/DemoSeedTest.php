@@ -27,7 +27,7 @@ it('loads a complete demo store, twice, with the same result', function () {
     expect($first['products'])->toBeGreaterThanOrEqual(60)->toBeLessThanOrEqual(80)
         ->and($first['orders'])->toBeGreaterThanOrEqual(40)
         ->and($first['customers'])->toBe(12)
-        ->and($first['staff'])->toBeGreaterThanOrEqual(8);
+        ->and($first['staff'])->toBe(3);
 
     // Every main order state, and the shipment, return and payment states that go with them.
     foreach (['pending_confirmation', 'confirmed', 'processing', 'completed', 'cancelled'] as $status) {
@@ -52,7 +52,7 @@ it('loads a complete demo store, twice, with the same result', function () {
     expect(collect($this->getJson('/api/v1/products?per_page=100')->json('data'))->filter(fn ($p) => ($p['rating']['count'] ?? $p['reviews_count'] ?? 0) > 0)->count())->toBeGreaterThan(3);
 
     // The dashboard and reports see revenue.
-    $token = DB::table('staff')->where('email', 'admin@demo.test')->value('id');
+    $token = DB::table('staff')->where('email', 'manager@demo.test')->value('id');
     $admin = Staff::find($token);
     $this->actingAs($admin, 'staff');
     $this->getJson('/api/v1/home')->assertOk();

@@ -37,7 +37,10 @@ final class DemoCatalogBuilder
 
     public int $created = 0;
 
-    public function __construct(private DemoImages $images) {}
+    public int $withPhotos = 0;
+
+    /** @param  string  $photosDir  optional folder of real photos: <product-slug>/1.jpg, 2.jpg ... (jpg, png or webp) */
+    public function __construct(private DemoImages $images, private string $photosDir = '') {}
 
     public function build(): void
     {
@@ -127,10 +130,20 @@ final class DemoCatalogBuilder
             $product->refresh();
             $this->descriptionBn($product, $bn, $blurb[4]);
 
-            $imageCount = 2 + ($index % 2);
-            for ($n = 0; $n < $imageCount; $n++) {
-                $upload = $this->images->product(DemoImages::palette($top), $brand, $en, $n);
-                app(AddProductImage::class)->handle($product, ['path' => $upload->path, 'alt_en' => $en, 'alt_bn' => $bn]);
+            $photos = $this->photos($slug);
+            if ($photos !== []) {
+                $this->withPhotos++;
+                foreach ($photos as $file) {
+                    $upload = $this->images->photo($file);
+                    app(AddProductImage::class)->handle($product, ['path' => $upload->path, 'alt_en' => $en, 'alt_bn' => $bn]);
+                }
+            } else {
+                // No photo folder for this product: fall back to drawn placeholder cards.
+                $imageCount = 2 + ($index % 2);
+                for ($n = 0; $n < $imageCount; $n++) {
+                    $upload = $this->images->product(DemoImages::palette($top), $brand, $en, $n);
+                    app(AddProductImage::class)->handle($product, ['path' => $upload->path, 'alt_en' => $en, 'alt_bn' => $bn]);
+                }
             }
 
             if (! str_contains($flags, 'o')) {
@@ -142,6 +155,18 @@ final class DemoCatalogBuilder
             $this->created++;
         }
         Carbon::setTestNow();
+    }
+
+    /** @return list<string> up to four photo files for the product, in name order */
+    private function photos(string $slug): array
+    {
+        if ($this->photosDir === '' || ! is_dir("{$this->photosDir}/{$slug}")) {
+            return [];
+        }
+        $files = glob("{$this->photosDir}/{$slug}/*.{jpg,jpeg,png,webp}", GLOB_BRACE) ?: [];
+        sort($files, SORT_NATURAL);
+
+        return array_slice($files, 0, 4);
     }
 
     private function descriptionBn(Product $product, string $bn, string $blurbBn): void

@@ -77,6 +77,8 @@ return [
 
     // Local/test-server demo data (php artisan demo:seed). The staff password comes from DEMO_STAFF_PASSWORD.
     'demo' => [
-        'staff_password' => env('DEMO_STAFF_PASSWORD') ?: 'Demo@12345',
+        'staff_password' => env('DEMO_STAFF_PASSWORD') ?: 'abc123AB',
+        // Optional real product photos: <dir>/<product-slug>/1.jpg ... Without them the seeder draws placeholder cards.
+        'photos_dir' => env('DEMO_PHOTOS_DIR') ?: storage_path('app/demo-photos'),
     ],
 ];

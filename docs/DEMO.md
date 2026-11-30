@@ -1,6 +1,6 @@
 # Demo store (php artisan demo:seed)
 
-`php artisan demo:seed` (run in `backend/`) loads a complete, believable store called Vivacom Shop so every screen has something to click: about 80 products in 8 categories, 12 brands, staff for every role, 12 customers, and 45 orders spread over 45 days in every state, with shipments, payments, returns, refunds, reviews and support tickets.
+`php artisan demo:seed` (run in `backend/`) loads a complete, believable store called Vivacom Shop so every screen has something to click: 66 products in 8 categories, 13 brands, two demo staff accounts, 12 customers, and 45 orders spread over 45 days in every state, with shipments, payments, returns, refunds, reviews and support tickets.
 
 - Safe to run twice: nothing is duplicated (the second run takes about two seconds).
 - Refuses to run when `APP_ENV=production` unless you pass `--force`.
@@ -8,20 +8,19 @@
 - Nothing is really sent: the SMS gateway is switched to the log driver for the run, and queued jobs run inline (no worker needed).
 - Takes about 30 seconds on a local MySQL.
 
+## Product photos
+
+The seeder uses real photos when it finds them in `backend/storage/app/demo-photos/<product-slug>/` (`1.jpg`, `2.jpg` ...; jpg, png or webp; up to four per product; another folder can be set with `DEMO_PHOTOS_DIR`). The folder is not in git: copy it to the server (for example with `scp -r`) before running the command, and delete it afterwards if you like, since the photos are copied into the media store. A product without a folder gets drawn placeholder cards.
+
 ## Sign-in
 
-**Admin panel** (`/admin`), password for every demo staff account: the value of `DEMO_STAFF_PASSWORD` (default `Demo@12345` locally). Set `DEMO_STAFF_PASSWORD` in `backend/.env` before running the command on a public server. The command prints the password it used.
+**Admin panel** (`/admin`), password for the demo staff accounts: the value of `DEMO_STAFF_PASSWORD` (default `abc123AB`). The command prints the password it used.
 
 | Email | Role | Good for |
 |---|---|---|
-| `admin@demo.test` | admin | everything except staff and role management |
-| `products@demo.test` | product-manager | catalogue, reviews |
-| `inventory@demo.test` | inventory-manager | stock, adjustments, low stock |
+| `manager@demo.test` | admin | everything except staff and role management |
 | `orders@demo.test` | order-manager | confirm, process, cancel, returns |
-| `accounts@demo.test` | accounts-manager | payments, refunds, reports |
-| `support@demo.test` | customer-support | support tickets, customers |
-| `delivery@demo.test` | delivery-manager | shipments, delivery zones |
-| `admin@example.com` | super-admin | the account created at install |
+| `admin@example.com` | super-admin | the account created at install (its own password) |
 
 **Storefront.** Sign in with a phone number and OTP. The OTP is always `123456` on the demo server (this needs `OTP_FIXED_CODE=123456` and `APP_ENV` set to `local` or `testing`; the fixed code is ignored in production).
 
@@ -46,7 +45,7 @@ Guests placed orders with 01700000101 to 01700000106 (use Track order with an or
 
 **Storefront**
 1. Home: hero banners, promo banners, category grid, featured, hot deals, new arrivals, per-category rows, best sellers. Switch language to see Bangla.
-2. Browse a category, filter by brand and price, search ("galaxy", "panjabi"). Open a product: variants (colour, storage, size), gallery, rating and reviews, bilingual text. A few products are out of stock or low stock.
+2. Browse a category, filter by brand and price, search ("galaxy", "shirt"). Open a product: variants (colour, storage, size), gallery, rating and reviews, bilingual text. A few products are out of stock or low stock.
 3. Add to cart, apply coupons `WELCOME200` (first order), `EID10`, `FREESHIP`, `SMART15` (smartphones). `OLDDEAL20` is expired and is refused.
 4. Check out as a guest and as a signed-in customer; pick an address in each delivery zone and watch the delivery charge change. COD above the review threshold (৳10,000) is flagged for review.
 5. Account: orders in every state with the timeline, cancel a pending order, request a return on a delivered order (within 7 days), write a review, saved addresses, notifications inbox, support tickets, wishlist.
