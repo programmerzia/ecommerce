@@ -26,7 +26,7 @@ The seeder uses real photos when it finds them in `backend/storage/app/demo-phot
 
 | Phone | Name | Notes |
 |---|---|---|
-| 01700000001 | Rahim Uddin | inside Dhaka, many orders, a ticket |
+| 01712345678 | Rahim Uddin | inside Dhaka, many orders, a ticket |
 | 01700000002 | Fatema Akter | inside Dhaka |
 | 01700000003 | Tanvir Ahmed | inside Dhaka |
 | 01700000004 | Nusrat Jahan | inside Dhaka |

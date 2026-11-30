@@ -82,7 +82,8 @@ final class DemoOrders
     public function customers(): void
     {
         foreach (self::CUSTOMERS as $i => [$name, $bn, $join, $place, $second]) {
-            $phone = '88017000000'.str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT);
+            // The first customer uses the number the login page offers as its demo number.
+            $phone = $i === 0 ? '8801712345678' : '88017000000'.str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT);
             Carbon::setTestNow(Carbon::instance($this->real)->subDays($join)->setTime(10 + $i % 8, 20));
             $customer = Customer::query()->where('phone', $phone)->first()
                 ?? Customer::create(['phone' => $phone, 'name' => $name, 'email' => $i % 3 === 0 ? Str::slug($name, '.').'@example.test' : null, 'locale' => $i % 4 === 3 ? 'bn' : 'en']);

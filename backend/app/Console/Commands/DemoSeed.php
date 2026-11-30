@@ -289,7 +289,7 @@ class DemoSeed extends Command
         $staff[] = ['admin@example.com', 'super-admin', 'Existing super admin (its own password)'];
         $this->table(['Email', 'Role', 'Name'], $staff);
 
-        $customers = DB::table('customers')->where('phone', 'like', '880170000%')->orderBy('phone')->get(['phone', 'name', 'status']);
+        $customers = DB::table('customers')->where(fn ($q) => $q->where('phone', 'like', '880170000%')->orWhere('phone', '8801712345678'))->orderBy('id')->get(['phone', 'name', 'status']);
         $this->info('Customer sign-in: phone + OTP (123456 where OTP_FIXED_CODE is honoured: APP_ENV local or testing)');
         $this->table(['Phone', 'Name', 'Status'], $customers->map(fn ($c) => [BdPhone::local($c->phone), $c->name, $c->status])->all());
         $this->line('Demo guest phones: 01700000101 to 01700000106. Blocked phone: 01700000199.');
