@@ -155,20 +155,20 @@ export function Navbar() {
 
       {/* Main Navigation Header */}
       <div className="store-container py-3">
-        <div className="flex items-center justify-between gap-3 lg:gap-6">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 lg:gap-6">
           {/* Logo, Mobile Menu & Arogga-style Deliver-To Selector */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 md:shrink-0">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-1.5 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="lg:hidden shrink-0 p-1.5 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               aria-label="Toggle menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
 
-            <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+            <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0 md:shrink-0">
               <StoreLogo />
-              <span className="font-extrabold text-xl tracking-tight text-slate-900 dark:text-white leading-none">{storeName}</span>
+              <span className="font-extrabold text-base sm:text-xl tracking-tight text-slate-900 dark:text-white leading-tight truncate">{storeName}</span>
             </Link>
 
             <DeliveryZonesMenu />
@@ -325,7 +325,7 @@ export function Navbar() {
           </div>
 
           {/* Right Header Navigation Icons */}
-          <div className="flex items-center space-x-2 sm:space-x-3">
+          <div className="flex items-center shrink-0 space-x-1.5 sm:space-x-3">
             {/* Theme Toggle Button */}
             <ThemeToggle className="hidden sm:inline-flex" />
 
@@ -432,7 +432,7 @@ export function Navbar() {
             {/* Cart Drawer Button */}
             <button
               onClick={openDrawer}
-              className="flex items-center gap-2.5 bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white pl-3.5 pr-4 py-2 rounded-full font-bold text-sm shadow-sm transition active:scale-95"
+              className="flex items-center gap-2.5 bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white px-3 sm:pl-3.5 sm:pr-4 py-2 rounded-full font-bold text-sm shadow-sm transition active:scale-95"
               aria-label="Open Cart"
             >
               <div className="relative">
