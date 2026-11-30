@@ -79,6 +79,7 @@ class DemoSeed extends Command
             $this->step('Base data', fn () => $this->callSilent('db:seed', ['--class' => DatabaseSeeder::class, '--force' => true]));
             $this->step('Staff accounts', fn () => $this->staff());
             $this->step('Store settings and pages', fn () => $this->settings());
+            Cache::flush();   // nothing later may read settings cached before this run
             $this->step('Catalogue (categories, brands, products, images, opening stock)', function (): void {
                 $catalog = new DemoCatalogBuilder(new DemoImages, (string) config('platform.demo.photos_dir'));
                 $catalog->build();
