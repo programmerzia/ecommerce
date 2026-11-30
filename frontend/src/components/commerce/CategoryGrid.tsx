@@ -42,7 +42,7 @@ export function CategoryGrid({
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            {language === "bn" ? "জনপ্রিয় ক্যাটাগরি ব্রাউজ করুন" : "Browse Popular Categories"}
+            {title ? (language === "bn" ? title.bn || title.en : title.en) : language === "bn" ? "জনপ্রিয় ক্যাটাগরি ব্রাউজ করুন" : "Browse Popular Categories"}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {language === "bn" ? "আপনার পছন্দের ক্যাটাগরি নির্বাচন করুন" : "Carefully selected premium categories for nationwide shoppers"}
@@ -69,9 +69,9 @@ export function CategoryGrid({
               alt={cat.name_en}
               fill
               sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 16vw"
-              className="object-cover group-hover:scale-110 transition-transform duration-500 opacity-80"
+              className="object-cover group-hover:scale-110 transition-transform duration-500"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/10 to-transparent" />
             
             <div className="relative z-10 text-white">
               <h3 className="text-xs sm:text-sm font-bold leading-tight group-hover:text-emerald-300 transition">

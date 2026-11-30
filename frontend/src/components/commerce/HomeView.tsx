@@ -105,7 +105,7 @@ export function HomeView({ data }: { data: HomeData }) {
         <FlashSaleSection products={data.flashDeals} error={data.errors.flashDeals} />
 
         {/* Featured categories (the top-level categories staff keep active) */}
-        {feed && <CategoryGrid categories={feed.featured_categories} counts={data.categoryCounts} />}
+        {feed && !sections.some((s) => s.type === "category_grid") && <CategoryGrid categories={feed.featured_categories} counts={data.categoryCounts} />}
 
         {/* Staff-managed sections, in their display order */}
         {sections.map((section, index) => {
