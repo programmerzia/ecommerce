@@ -155,6 +155,38 @@ final class DemoImages
         return $this->store($img, 'banner', $headline);
     }
 
+    /**
+     * Banner artwork without any lettering (the storefront draws the headline itself): a gradient with product photos on it.
+     * `$align` is "center" for hero slides (the storefront crops them to the middle) or "right" for promo cards.
+     *
+     * @param  list<string>  $files  product photos, transparent backgrounds preferred
+     */
+    public function bannerArt(string $palette, array $files, int $width, int $height, int $variant = 0, string $align = 'center'): Upload
+    {
+        $img = $this->gradient($width, $height, $palette, $variant);
+        $this->circles($img, $width, $height, $variant + 1);
+        imagealphablending($img, true);
+
+        $files = array_slice($files, 0, $width >= $height * 2 ? 3 : 1);
+        $box = (int) ($height * 0.82);
+        $gap = (int) ($box * 0.08);
+        $total = count($files) * $box + (count($files) - 1) * $gap;
+        $x = $align === 'right' ? $width - $total - (int) ($height * 0.12) : intdiv($width - $total, 2);
+        foreach ($files as $file) {
+            $src = imagecreatefromstring((string) file_get_contents($file));
+            if ($src === false) {
+                continue;
+            }
+            [$w, $h] = [imagesx($src), imagesy($src)];
+            $scale = min($box / $w, $box / $h);
+            [$nw, $nh] = [(int) round($w * $scale), (int) round($h * $scale)];
+            imagecopyresampled($img, $src, $x + intdiv($box - $nw, 2), intdiv($height - $nh, 2), 0, 0, $nw, $nh, $w, $h);
+            $x += $box + $gap;
+        }
+
+        return $this->store($img, 'banner', 'banner-art');
+    }
+
     public static function palette(string $topCategorySlug): string
     {
         return array_key_exists($topCategorySlug, self::PALETTES) ? $topCategorySlug : 'default';

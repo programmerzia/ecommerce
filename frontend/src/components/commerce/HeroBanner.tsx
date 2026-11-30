@@ -163,7 +163,7 @@ export function HeroBanner({ hero, promo, strip }: HeroBannerProps) {
               {/* Hero Image Showcase */}
               {slide.image && (
                 <div className="md:col-span-5 relative flex justify-center">
-                  <div className="relative w-full max-w-[260px] aspect-[4/3] rounded-2xl overflow-hidden border border-white/15 shadow-2xl bg-slate-900">
+                  <div className="relative w-full max-w-[360px] aspect-[4/3] rounded-2xl overflow-hidden border border-white/15 shadow-2xl bg-slate-900">
                     <Image
                       src={slide.image}
                       alt={slide.titleEn}
@@ -225,7 +225,7 @@ export function HeroBanner({ hero, promo, strip }: HeroBannerProps) {
                 const cta = pickLanguage(b.cta_label_en, b.cta_label_bn, language);
                 return (
                   <BannerLink key={b.id} href={safeBannerLink(b.link_url)} className={`group relative overflow-hidden rounded-2xl border p-5 flex flex-col justify-between shadow-subtle hover:shadow-card transition text-white min-h-[140px] ${style.card}`}>
-                    <Image src={b.image_desktop_url} alt="" fill sizes="(max-width: 1024px) 100vw, 400px" className="object-cover opacity-30 group-hover:opacity-40 transition" />
+                    <Image src={b.image_desktop_url} alt="" fill sizes="(max-width: 1024px) 100vw, 400px" className="object-cover opacity-70 group-hover:opacity-80 transition" />
                     <div className="relative space-y-1.5">
                       <h3 className={`text-base font-extrabold text-white transition ${style.hover}`}>{pickLanguage(b.title_en, b.title_bn, language)}</h3>
                       {sub && <p className={`text-xs leading-relaxed ${style.text}`}>{sub}</p>}

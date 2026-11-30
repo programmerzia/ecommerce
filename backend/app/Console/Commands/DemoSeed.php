@@ -179,6 +179,36 @@ class DemoSeed extends Command
     {
         $images = new DemoImages;
         $now = now();
+        // Product photos for the banner artwork; without them the banners fall back to drawn cards with lettering.
+        $dir = (string) config('platform.demo.photos_dir');
+        $photos = function (array $slugs) use ($dir): array {
+            $files = [];
+            foreach ($slugs as $slug) {
+                $found = glob("{$dir}/{$slug}/*.{jpg,jpeg,png,webp}", GLOB_BRACE) ?: [];
+                sort($found, SORT_NATURAL);
+                if ($found !== []) {
+                    $files[] = $found[0];
+                }
+            }
+
+            return $files;
+        };
+        $art = [
+            'mobiles-tablets' => ['xiaomi-redmi-note-13', 'samsung-galaxy-s24-fe', 'samsung-galaxy-tab-a9'],
+            'audio-wearables' => ['jbl-tune-235nc-tws', 'sony-wh-ch520-wireless-headphones', 'samsung-galaxy-watch6'],
+            'mens-fashion' => ['aarong-check-shirt', 'aarong-evening-gown', 'aarong-leather-handbag'],
+            'laptops-computers' => ['hp-22-full-hd-ips-monitor', 'lenovo-ideapad-slim-3-core-i5', 'walton-tamarind-ex-core-i5'],
+            'home-lifestyle' => ['aarong-three-seat-sofa'],
+            'beauty-personal-care' => ['aarong-noir-eau-de-parfum'],
+        ];
+        $picture = function (string $pal, string $en, string $sub, int $w, int $h, int $variant, string $align = 'center') use ($images, $photos, $art) {
+            $files = $photos($art[$pal] ?? []);
+            if ($align === 'center' && $w < $h * 2 && count($files) > 1) {
+                $files = [$files[1]];   // a square (mobile) slide shows the middle product only
+            }
+
+            return $files !== [] ? $images->bannerArt($pal, $files, $w, $h, $variant, $align) : $images->banner($pal, $en, $sub, $w, $h, $variant);
+        };
         $hero = [
             ['mobiles-tablets', 'Latest smartphones, best prices', 'Official warranty, free delivery over ৳5,000', 'সেরা দামে সর্বশেষ স্মার্টফোন', 'অফিশিয়াল ওয়ারেন্টি, ৫,০০০ টাকার উপরে ফ্রি ডেলিভারি', '/products?category=smartphones', 'Shop phones', 'ফোন কিনুন'],
             ['audio-wearables', 'Sound that moves you', 'Earbuds, speakers and watches up to 18% off', 'গানের সঙ্গে চলুন', 'ইয়ারবাড, স্পিকার ও ওয়াচে ১৮% পর্যন্ত ছাড়', '/products?category=audio-wearables', 'Explore audio', 'অডিও দেখুন'],
@@ -192,8 +222,8 @@ class DemoSeed extends Command
             app(CreateBanner::class)->handle([
                 'placement' => 'hero', 'title_en' => $en, 'title_bn' => $bn, 'subtitle_en' => $sub, 'subtitle_bn' => $subBn,
                 'cta_label_en' => $cta, 'cta_label_bn' => $ctaBn, 'link_url' => $link, 'sort_order' => $i + 1,
-                'image_desktop_path' => $images->banner($pal, $en, $sub, 1600, 600, $i)->path,
-                'image_mobile_path' => $images->banner($pal, $en, $sub, 800, 800, $i)->path,
+                'image_desktop_path' => $picture($pal, $en, $sub, 1600, 600, $i)->path,
+                'image_mobile_path' => $picture($pal, $en, $sub, 800, 800, $i)->path,
                 'is_active' => true,
             ]);
         }
@@ -208,7 +238,7 @@ class DemoSeed extends Command
             app(CreateBanner::class)->handle([
                 'placement' => 'promo', 'title_en' => $en, 'title_bn' => $bn, 'subtitle_en' => $sub, 'subtitle_bn' => $subBn,
                 'link_url' => $link, 'sort_order' => $i + 1, 'is_active' => true,
-                'image_desktop_path' => $images->banner($pal, $en, $sub, 800, 400, $i + 1)->path,
+                'image_desktop_path' => $picture($pal, $en, $sub, 800, 400, $i + 1, 'right')->path,
             ]);
         }
         if (! Banner::query()->where('placement', 'strip')->exists()) {
