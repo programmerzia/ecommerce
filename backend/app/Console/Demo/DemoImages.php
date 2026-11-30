@@ -77,7 +77,7 @@ final class DemoImages
     }
 
     /** A real photo from disk, centred on a white 1000x1000 square (transparent backgrounds become white). */
-    public function photo(string $file): Upload
+    public function photo(string $file, string $purpose = 'product'): Upload
     {
         $src = imagecreatefromstring((string) file_get_contents($file));
         if ($src === false) {
@@ -90,7 +90,7 @@ final class DemoImages
         [$nw, $nh] = [(int) round($w * $scale), (int) round($h * $scale)];
         imagecopyresampled($img, $src, intdiv(1000 - $nw, 2), intdiv(1000 - $nh, 2), 0, 0, $nw, $nh, $w, $h);
 
-        return $this->store($img, 'product', basename($file));
+        return $this->store($img, $purpose, basename($file));
     }
 
     public function category(string $palette, string $name): Upload

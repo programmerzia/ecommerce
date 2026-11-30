@@ -72,7 +72,7 @@ final class DemoCatalogBuilder
 
         return app(CreateCategory::class)->handle([
             'parent_id' => $parent, 'slug' => $slug, 'name_en' => $en, 'name_bn' => $bn, 'sort_order' => $order,
-            'image_path' => $this->images->category(DemoImages::palette($palette), $en)->path,
+            'image_path' => $this->categoryPhoto($slug) ?? $this->images->category(DemoImages::palette($palette), $en)->path,
             'meta_title' => $en.' | Vivacom Shop', 'meta_description' => 'Shop '.$en.' online in Bangladesh. '.$blurb,
         ]);
     }
@@ -155,6 +155,19 @@ final class DemoCatalogBuilder
             $this->created++;
         }
         Carbon::setTestNow();
+    }
+
+    /** A stored copy of the first photo of the first product in the category (or in one of its sub-categories), if there is one. */
+    public function categoryPhoto(string $slug): ?string
+    {
+        $subs = array_keys(DemoCatalogData::CATEGORIES[$slug][2] ?? [$slug => true]);
+        foreach (DemoCatalogData::products() as $row) {
+            if (in_array($row[0], $subs, true) && ($photos = $this->photos(Str::slug($row[2]))) !== []) {
+                return $this->images->photo($photos[0], 'category')->path;
+            }
+        }
+
+        return null;
     }
 
     /** @return list<string> up to four photo files for the product, in name order */
