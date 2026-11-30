@@ -98,8 +98,8 @@ export function ProductEditorPage({ productId }: { productId: number | null }) {
         <div className="h-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 animate-pulse" aria-busy="true" />
       ) : (
         <>
-          <Tabs tabs={tabs} value={tab} onChange={(t) => setTab(t as TabId)} panelId="product-panel" label={{ en: "Product sections", bn: "প্রোডাক্টের অংশ" }} />
-          <div id="product-panel" role="tabpanel" className={`${cardClass} p-5`}>
+          {productId !== null && <Tabs tabs={tabs} value={tab} onChange={(t) => setTab(t as TabId)} panelId="product-panel" label={{ en: "Product sections", bn: "প্রোডাক্টের অংশ" }} />}
+          <div id="product-panel" role="tabpanel" className={`${cardClass} p-3.5 sm:p-5`}>
             {/* One mounted form: switching tabs only changes which section it shows, so typed values stay. */}
             <div hidden={tab === "stock"}>
               <ProductForm
@@ -108,6 +108,12 @@ export function ProductEditorPage({ productId }: { productId: number | null }) {
                 brands={brands}
                 attributes={attributes}
                 section={tab === "stock" ? "general" : tab}
+                onSectionChange={(next) => {
+                  setTab(next);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                wizard={productId === null}
+                canStock={can("inventory.adjust")}
                 onClose={() => router.push("/admin/products")}
                 onSaved={(saved, final) => {
                   setProduct(saved);

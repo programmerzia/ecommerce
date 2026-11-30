@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ImagePlus, Plus, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 import { ProductSeoFields } from "./ProductSeoFields";
 import {
   ApiError,
   adminCatalog,
+  adminInventory,
   categoryOptionLabel,
   emptyProductForm,
   emptyVariantForm,
@@ -46,9 +47,25 @@ export interface ProductFormProps {
    * state is shared, so switching tabs keeps what was typed.
    */
   section?: ProductFormSection;
+  /** Tell the parent to show another section (after Next, Back, or a failed save whose first error is elsewhere). */
+  onSectionChange?: (section: ProductFormSection) => void;
+  /** Creating on the full page: sections become numbered steps with Back and Next, each step checked before moving on. */
+  wizard?: boolean;
+  /** Staff may receive stock: a new product can be given its opening quantity per variant. */
+  canStock?: boolean;
   /** Render the form only, without the page chrome of the modal. Always true here; kept for clarity. */
   className?: string;
 }
+
+const STEPS: { id: ProductFormSection; label: string; hint: string }[] = [
+  { id: "general", label: "General", hint: "Name and category" },
+  { id: "variants", label: "Price and stock", hint: "SKU, price, quantity" },
+  { id: "images", label: "Images", hint: "Optional" },
+  { id: "seo", label: "SEO", hint: "Optional" },
+];
+
+/** Which section holds the input a field error belongs to. */
+const sectionOfError = (field: string): ProductFormSection => (field.startsWith("variants") ? "variants" : field.startsWith("meta_") ? "seo" : "general");
 
 function FieldError({ message }: { message?: string }) {
   return message ? <p className="text-[11px] font-medium text-red-500 mt-1">{message}</p> : null;
@@ -59,13 +76,18 @@ function FieldError({ message }: { message?: string }) {
  * /admin/products/new and /admin/products/[id]. State lives here, so a parent that shows one `section` at a time must keep this
  * component mounted and only change `section` (use `<ProductFormSections>` below, which does exactly that).
  */
-export function ProductForm({ product, categories, brands, attributes, onClose, onSaved, section }: ProductFormProps) {
+export function ProductForm({ product, categories, brands, attributes, onClose, onSaved, section, onSectionChange, wizard = false, canStock = false }: ProductFormProps) {
   const toast = useToast();
   const [form, setForm] = useState<ProductForm>(() => (product ? productToForm(product) : emptyProductForm()));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [slugTouched, setSlugTouched] = useState(Boolean(product));
   const [saved, setSaved] = useState<AdminProduct | null>(product);
+  // Opening quantity per variant row, as typed. Only for a product that does not exist yet; afterwards stock is changed in Inventory.
+  const [stocks, setStocks] = useState<string[]>([]);
+  const stockEnabled = canStock && !saved;
+  const steps = wizard && !saved;
+  const stepIndex = Math.max(0, STEPS.findIndex((s) => s.id === section));
 
   // Images: an existing product manages its gallery live; a new one queues files to upload right after it is created.
   const [gallery, setGallery] = useState<AdminImage[]>(product?.images ?? []);
@@ -76,13 +98,69 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
   const queuedPreviews = useMemo(() => queued.map((f) => URL.createObjectURL(f)), [queued]);
   useEffect(() => () => queuedPreviews.forEach((u) => URL.revokeObjectURL(u)), [queuedPreviews]);
 
-  const set = <K extends keyof ProductForm>(key: K, value: ProductForm[K]) => setForm((f) => ({ ...f, [key]: value }));
-  const setVariant = (index: number, changes: Partial<VariantForm>) =>
+  // An error goes away as soon as its field is edited; it is checked again on Next or Save.
+  const snake = (key: string) => key.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
+  const clearErrors = (fields: string[]) =>
+    setErrors((current) => (fields.some((f) => f in current) ? Object.fromEntries(Object.entries(current).filter(([f]) => !fields.includes(f))) : current));
+
+  const set = <K extends keyof ProductForm>(key: K, value: ProductForm[K]) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    clearErrors([snake(key)]);
+  };
+  const setVariant = (index: number, changes: Partial<VariantForm>) => {
     setForm((f) => ({ ...f, variants: f.variants.map((v, i) => (i === index ? { ...v, ...changes } : v)) }));
+    clearErrors(Object.keys(changes).map((k) => `variants.${index}.${k === "options" ? "attribute_value_ids" : snake(k)}`));
+  };
 
   const chosenAttributes = attributes.filter((a) => form.attributeIds.includes(a.id));
   const toggleAttribute = (id: number) =>
     set("attributeIds", form.attributeIds.includes(id) ? form.attributeIds.filter((a) => a !== id) : [...form.attributeIds, id]);
+
+  /** Shows the errors and, when the form is split into sections, opens the first section that has one. */
+  const showErrors = (found: Record<string, string>, among: ProductFormSection[] = STEPS.map((s) => s.id)) => {
+    setErrors(found);
+    const first = among.find((id) => Object.keys(found).some((field) => sectionOfError(field) === id));
+    if (first && section && first !== section) onSectionChange?.(first);
+  };
+
+  /** The whole form checked: the API payload when it is valid, and every field error when it is not. */
+  const validate = () => {
+    // An empty selling price means "no discount": it sells at the regular price.
+    const prepared: ProductForm = { ...form, variants: form.variants.map((v) => (v.sellingPrice.trim() === "" ? { ...v, sellingPrice: v.regularPrice } : v)) };
+    const result = productFormToPayload(prepared);
+    const found: Record<string, string> = result.ok ? {} : { ...result.errors };
+    // A blank selling price is not itself a mistake; the regular price above it carries the message.
+    form.variants.forEach((v, i) => {
+      if (v.sellingPrice.trim() === "") delete found[`variants.${i}.selling_price`];
+    });
+    if (stockEnabled) {
+      form.variants.forEach((_, i) => {
+        const typed = (stocks[i] ?? "").trim();
+        if (typed !== "" && !/^\d{1,6}$/.test(typed)) found[`variants.${i}.opening_stock`] = "Enter a whole number, e.g. 25.";
+      });
+    }
+    return { result, found };
+  };
+
+  /** Moves to another step. Going forward needs the steps before it to be valid; going back is always allowed. */
+  const goTo = (target: ProductFormSection) => {
+    const to = STEPS.findIndex((s) => s.id === target);
+    if (to > stepIndex) {
+      const before = STEPS.slice(0, to).map((s) => s.id);
+      const { found } = validate();
+      const blocking = Object.fromEntries(Object.entries(found).filter(([field]) => before.includes(sectionOfError(field))));
+      if (Object.keys(blocking).length) {
+        showErrors(blocking, before);
+        return;
+      }
+    }
+    setErrors({});
+    // A first SKU is suggested from the slug so the step does not open on an empty required field.
+    if (target === "variants" && form.variants.length > 0 && !form.variants[0].sku.trim() && form.slug.trim()) {
+      setVariant(0, { sku: form.slug.trim().toUpperCase().slice(0, 40) });
+    }
+    onSectionChange?.(target);
+  };
 
   const reportApiError = (e: unknown) => {
     if (e instanceof ApiError && e.code === "VARIANT_HAS_STOCK") {
@@ -91,7 +169,7 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
       return;
     }
     if (e instanceof ApiError && e.code === "VALIDATION_FAILED") {
-      setErrors(firstFieldErrors(e.errors));
+      showErrors(firstFieldErrors(e.errors));
       toast.error(e);
       return;
     }
@@ -111,11 +189,19 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
     return latest;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const result = productFormToPayload(form);
-    if (!result.ok) {
-      setErrors(result.errors);
+    // Enter inside a step moves on, like its Next button; only the last step creates.
+    if (steps && stepIndex < STEPS.length - 1) goTo(STEPS[stepIndex + 1].id);
+    else void save();
+  };
+
+  const save = async () => {
+    const { result, found } = validate();
+    if (!result.ok || Object.keys(found).length) {
+      showErrors(found);
+      const count = Object.keys(found).length;
+      toast.error({ code: "VALIDATION_FAILED", status: 422, message: `${count} field${count === 1 ? " needs" : "s need"} attention before this can be saved.` });
       return;
     }
     setErrors({});
@@ -133,6 +219,18 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
           const images = await uploadAndAttach(created.id, queued);
           if (images) final = { ...created, images };
           setQueued([]);
+        }
+        if (stockEnabled) {
+          for (const [i, v] of form.variants.entries()) {
+            const quantity = Number((stocks[i] ?? "").trim() || 0);
+            const variant = created.variants.find((x) => x.sku === v.sku.trim());
+            if (quantity < 1 || !variant) continue;
+            try {
+              await adminInventory.receive(variant.id, { quantity, reason: "opening" });
+            } catch (e) {
+              reportApiError(e);
+            }
+          }
         }
         toast.success(`Product "${final.name_en}" created${final.status === "active" ? " and live on the storefront" : " as " + final.status}.`);
         setSaved(final);
@@ -185,10 +283,48 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
   };
 
   const show = (name: ProductFormSection) => !section || section === name;
+  const errorSections = STEPS.filter((s) => Object.keys(errors).some((field) => sectionOfError(field) === s.id));
+  const elsewhere = section ? errorSections.filter((s) => s.id !== section) : [];
+  const primaryButton =
+    "inline-flex items-center gap-1.5 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold rounded-xl transition shadow-sm active:scale-95 disabled:opacity-60";
+  const quietButton = "inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60";
 
   return (
     <div>
         <form onSubmit={handleSubmit} className="space-y-4 text-xs" noValidate>
+          {steps && (
+            <ol className="grid grid-cols-4 gap-1.5 sm:gap-3 pb-1" data-testid="product-steps">
+              {STEPS.map((s, i) => {
+                const done = i < stepIndex;
+                const current = i === stepIndex;
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => goTo(s.id)}
+                      aria-current={current ? "step" : undefined}
+                      className={`w-full flex flex-col sm:flex-row items-center sm:items-start gap-1.5 sm:gap-2.5 text-center sm:text-left p-2 sm:p-2.5 rounded-xl border transition ${
+                        current ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30" : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                      }`}
+                    >
+                      <span
+                        className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black ${
+                          done || current ? "bg-emerald-600 text-white" : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {done ? <Check className="w-3.5 h-3.5" /> : i + 1}
+                      </span>
+                      <span className="min-w-0">
+                        <span className={`block font-bold leading-tight text-[11px] sm:text-xs ${current ? "text-emerald-800 dark:text-emerald-300" : "text-slate-700 dark:text-slate-300"}`}>{s.label}</span>
+                        <span className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400">{s.hint}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
           {show("general") && (
           <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -326,7 +462,7 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
 
             {form.variants.map((v, i) => (
               <div key={v.id ?? `new-${i}`} className="border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2.5 bg-slate-50/50 dark:bg-slate-950/40">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className={`grid grid-cols-2 ${stockEnabled ? "sm:grid-cols-5" : "sm:grid-cols-4"} gap-2.5`}>
                   <div className="col-span-2 sm:col-span-1">
                     <label className={labelClass}>SKU *</label>
                     <input type="text" value={v.sku} onChange={(e) => setVariant(i, { sku: e.target.value })} placeholder="MBA-M3-15-SLV" className={`${inputClass} font-mono`} />
@@ -338,8 +474,8 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
                     <FieldError message={errors[`variants.${i}.regular_price`]} />
                   </div>
                   <div>
-                    <label className={labelClass}>Selling (৳) *</label>
-                    <input type="text" inputMode="decimal" value={v.sellingPrice} onChange={(e) => setVariant(i, { sellingPrice: e.target.value })} placeholder="1299" className={`${inputClass} font-mono font-bold`} />
+                    <label className={labelClass}>Selling (৳)</label>
+                    <input type="text" inputMode="decimal" value={v.sellingPrice} onChange={(e) => setVariant(i, { sellingPrice: e.target.value })} placeholder="same as regular" className={`${inputClass} font-mono font-bold`} />
                     <FieldError message={errors[`variants.${i}.selling_price`]} />
                   </div>
                   <div>
@@ -347,6 +483,24 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
                     <input type="text" inputMode="decimal" value={v.purchaseCost} onChange={(e) => setVariant(i, { purchaseCost: e.target.value })} placeholder="optional" className={`${inputClass} font-mono`} />
                     <FieldError message={errors[`variants.${i}.purchase_cost`]} />
                   </div>
+                  {stockEnabled && (
+                    <div>
+                      <label className={labelClass}>Opening stock</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={stocks[i] ?? ""}
+                        onChange={(e) => {
+                          setStocks((all) => Object.assign([...all], { [i]: e.target.value }));
+                          clearErrors([`variants.${i}.opening_stock`]);
+                        }}
+                        placeholder="0"
+                        className={`${inputClass} font-mono`}
+                        data-testid="variant-opening-stock"
+                      />
+                      <FieldError message={errors[`variants.${i}.opening_stock`]} />
+                    </div>
+                  )}
                 </div>
 
                 {chosenAttributes.length > 0 && (
@@ -394,7 +548,10 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
                   {form.variants.length > 1 && (
                     <button
                       type="button"
-                      onClick={() => set("variants", form.variants.filter((_, j) => j !== i))}
+                      onClick={() => {
+                        set("variants", form.variants.filter((_, j) => j !== i));
+                        setStocks((all) => all.filter((_, j) => j !== i));
+                      }}
                       className="inline-flex items-center gap-1 text-slate-400 hover:text-red-500 font-bold"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -480,17 +637,51 @@ export function ProductForm({ product, categories, brands, attributes, onClose, 
             </div>
           )}
 
-          <div className="pt-2 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold">
+          {elsewhere.length > 0 && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span className="font-bold">Some fields need attention in:</span>
+              {elsewhere.map((s) => (
+                <button key={s.id} type="button" onClick={() => onSectionChange?.(s.id)} className="underline font-bold">
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="pt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
+            <button type="button" onClick={onClose} className="px-2 py-2 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold">
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold rounded-xl transition shadow-sm active:scale-95 disabled:opacity-60"
-            >
-              {saving ? "Saving..." : saved ? "Save Changes" : "Create Product"}
-            </button>
+            {steps ? (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {stepIndex > 0 && (
+                  <button type="button" onClick={() => goTo(STEPS[stepIndex - 1].id)} disabled={saving} className={quietButton}>
+                    <ArrowLeft className="w-3.5 h-3.5" /> Back
+                  </button>
+                )}
+                {stepIndex < STEPS.length - 1 ? (
+                  <>
+                    {stepIndex > 0 && (
+                      <button type="button" onClick={() => void save()} disabled={saving} className={quietButton}>
+                        {saving ? "Saving..." : "Create Product"}
+                      </button>
+                    )}
+                    <button type="submit" disabled={saving} className={primaryButton} data-testid="product-next">
+                      Next <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                ) : (
+                  <button type="submit" disabled={saving} className={primaryButton}>
+                    {saving ? "Saving..." : "Create Product"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button type="submit" disabled={saving} className={primaryButton}>
+                {saving ? "Saving..." : saved ? "Save Changes" : "Create Product"}
+              </button>
+            )}
           </div>
         </form>
     </div>

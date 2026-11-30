@@ -111,21 +111,22 @@ await step('product create: general, two variants, image, SEO', async () => {
   await setSelect('Brand', 1);
   await setSelect('Status', 2); // active
   // Variants tab
-  await clickByText('Variants and pricing', { exact: false });
+  await clickByText("Next");
   await waitIdle(page, 400);
   const sku1 = `E2E-${U}-A`;
   const sku2 = `E2E-${U}-B`;
   const skuInputs = await page.$$('input[placeholder="MBA-M3-15-SLV"]');
   if (skuInputs.length === 0) throw new Error('no variant SKU input');
+  await skuInputs[0].click({ clickCount: 3 }); // the first SKU is suggested from the slug
   await skuInputs[0].type(sku1);
   await (await page.$$('input[placeholder="1450"]'))[0].type('1450');
-  await (await page.$$('input[placeholder="1299"]'))[0].type('1299');
+  await (await page.$$('input[placeholder="same as regular"]'))[0].type('1299');
   await clickByText('Add variant');
   await waitIdle(page, 400);
   const skuAll = await page.$$('input[placeholder="MBA-M3-15-SLV"]');
   await skuAll[skuAll.length - 1].type(sku2);
   await (await page.$$('input[placeholder="1450"]'))[1].type('2000');
-  await (await page.$$('input[placeholder="1299"]'))[1].type('1800');
+  await (await page.$$('input[placeholder="same as regular"]'))[1].type('1800');
   // Variants differ by the Finish attribute: enable it, then give each variant a different value.
   await clickByText(ATTR.en, { exact: true });
   await waitIdle(page, 400);
@@ -140,14 +141,14 @@ await step('product create: general, two variants, image, SEO', async () => {
     await sel.select(optionValue);
   }
   // Images tab
-  await clickByText('Images', { exact: true });
+  await clickByText('Next');
   await waitIdle(page, 400);
   const file = await page.$('input[type="file"]');
   if (!file) throw new Error('no file input on Images tab');
   await file.uploadFile(pngPath);
   await waitIdle(page, 1200);
   // SEO tab
-  await clickByText('SEO', { exact: true });
+  await clickByText('Next');
   await waitIdle(page, 400);
   const seo = await page.$$('[data-testid="seo-fields"] input, [data-testid="seo-fields"] textarea');
   if (seo.length >= 2) {
